@@ -23,9 +23,9 @@ The feature pool is a long-term vision, not a launch scope.
 | Account skin colors, hair and custom head/face | Playtested on developer avatar |
 | Restriction of account clothing and non-allowed accessories | Playtested on developer avatar |
 | Temporary classic clothing | Playtested; latest shirt asset failed approval and fallback appeared |
-| ClothingDatabase module | Installed; integration committed, awaiting Studio test |
-| ClothingService and equip/unequip | Implemented in repository; awaiting installation and playtest |
-| Wardrobe interface and respawn retention | Pending |
+| ClothingDatabase module | Integrated; spawn outfit playtested |
+| ClothingService and equip/unequip | Installed; spawn integration playtested, requests pending test |
+| Wardrobe interface and respawn retention | Prototype UI committed; awaiting installation and tests |
 | Original starter clothes and modesty fallback assets | Deferred until system works |
 | Custom movement, camera and animations | Pending |
 | Economy, vehicles and other gameplay systems | Planned |
@@ -42,6 +42,7 @@ StarterPlayer
   StarterCharacter             (R15 Block Avatar 2012 model)
   StarterCharacterScripts
   StarterPlayerScripts
+    WardrobeController         (LocalScript)
 ```
 
 ## Source files
@@ -50,9 +51,11 @@ StarterPlayer
 - [ClothingDatabase](ReplicatedStorage/ClothingDatabase.lua): defines Top and Bottom slots, starter and fallback item IDs, an alternate bottom and lookup functions. Used by ClothingService to populate avatar descriptions.
 - [ClothingService](ServerScriptService/ClothingService.lua): maintains per-session wardrobe state, supplies spawn clothing, validates slot/item requests, applies fallback items on unequip, supports reset, and publishes equipped item attributes. Creates WardrobeRequest RemoteEvent automatically in ReplicatedStorage.
 
+- [WardrobeController](StarterPlayer/StarterPlayerScripts/WardrobeController.client.lua): builds a temporary wardrobe UI, toggled with U or an on-screen button, sends equip/unequip/reset requests and displays server-replicated selection state.
+
 ## Known issues and limitations
 
-- Shirt asset 6558603469 failed approval in earlier testing. The integrated database uses previously rendered shirt 1804747 instead; the new integration is untested.
+- Shirt asset 6558603469 failed approval in earlier testing. The integrated database uses previously rendered shirt 1804747 instead; spawn integration has been playtested without visible errors.
 - Starter and fallback items currently share their visual assets. A distinct permanent modesty outfit is not implemented yet.
 - Classic clothing cannot independently stack multiple shirt or pants textures; fallback items will substitute for removed clothing.
 - In-experience avatar switching is not supported by the current account-description workflow.
@@ -61,9 +64,9 @@ StarterPlayer
 
 ## Next milestone: Wardrobe V0.1
 
-1. Install the ClothingService ModuleScript and replace CharacterAppearance with the integrated version; verify spawn clothing.
-2. Playtest server-side equip and unequip requests, including fallback clothing.
-3. Provide a basic wardrobe interface (proposed U key).
+1. Install WardrobeController as a LocalScript under StarterPlayerScripts.
+2. Open with U or the on-screen button; test alternate jeans, remove/reset and selection indicators.
+3. Verify server-side equip and unequip requests, including fallback clothing.
 4. Test reset, respawn retention and visibility to other players.
 5. Return to character feel: acceleration, rotation, camera, custom locomotion animations and movement feedback.
 

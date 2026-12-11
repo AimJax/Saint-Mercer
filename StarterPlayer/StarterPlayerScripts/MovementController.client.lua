@@ -3,7 +3,6 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
-local controls = require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule")):GetControls()
 local playerGui = player:WaitForChild("PlayerGui")
 local WALK_SPEED = 7
 local JOG_SPEED = 14
@@ -20,6 +19,7 @@ local lastDirection = Vector3.zero
 local walking = false
 local sprinting = false
 local locked = false
+local jumpWasEnabled = true
 
 local function bindCharacter(model)
 	character = model
@@ -35,7 +35,10 @@ local function bindCharacter(model)
 	walking = false
 	sprinting = false
 	humanoid.AutoRotate = false
-	humanoid.WalkSpeed = 0
+	humanoid.WalkSpeed = JOG_SPEED
+	jumpWasEnabled = humanoid:GetStateEnabled(Enum.HumanoidStateType.Jumping)
+	if locked then humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, false) end
+	print("[Movement] Controller ready")
 end
 
 local function wardrobeOpen()
@@ -66,15 +69,18 @@ local function approach(current, target, amount)
 	return current + math.clamp(target - current, -amount, amount)
 end
 
-RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Input.Value + 2, function(dt)
+RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character.Value + 1, function(dt)
 	local shouldLock = wardrobeOpen() == true
 	if shouldLock ~= locked then
 		locked = shouldLock
 		if locked then
-			controls:Disable()
+			if humanoid then
+				jumpWasEnabled = humanoid:GetStateEnabled(Enum.HumanoidStateType.Jumping)
+				humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+			end
 			sprinting = false
 		else
-			controls:Enable()
+			if humanoid then humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, jumpWasEnabled) end
 		end
 	end
 

@@ -16,6 +16,7 @@ local character
 local humanoid
 local root
 local speed = 0
+local lastDirection = Vector3.zero
 local walking = false
 local sprinting = false
 local locked = false
@@ -30,6 +31,7 @@ local function bindCharacter(model)
 	humanoid = h
 	root = r
 	speed = 0
+	lastDirection = Vector3.zero
 	walking = false
 	sprinting = false
 	humanoid.AutoRotate = false
@@ -82,6 +84,7 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Input.Val
 
 	if locked then
 		speed = 0
+		lastDirection = Vector3.zero
 		humanoid.WalkSpeed = 0
 		humanoid:Move(Vector3.zero, false)
 		humanoid.Jump = false
@@ -90,6 +93,7 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Input.Val
 
 	if humanoid.SeatPart then
 		speed = 0
+		lastDirection = Vector3.zero
 		humanoid.AutoRotate = true
 		return
 	end
@@ -101,6 +105,14 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Input.Val
 	local rate = target > speed and ACCELERATION or DECELERATION
 	speed = approach(speed, target, rate * math.min(dt, 0.1))
 	humanoid.WalkSpeed = speed
+
+	if moving then
+		lastDirection = direction
+	elseif speed > 0.05 then
+		humanoid:Move(lastDirection, false)
+	else
+		lastDirection = Vector3.zero
+	end
 
 	if moving then
 		local flat = Vector3.new(direction.X, 0, direction.Z)

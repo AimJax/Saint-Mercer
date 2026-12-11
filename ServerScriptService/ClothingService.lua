@@ -59,15 +59,19 @@ local function handleRequest(player, action, slotName, itemId)
 		for name, slot in pairs(Database.Slots) do
 			proposed[name] = slot.Starter
 		end
-	elseif action == "Equip" or action == "Unequip" then
+	elseif action == "Equip" or action == "Unequip" or action == "Toggle" then
 		if type(slotName) ~= "string" then return end
 		local slot = Database.GetSlot(slotName)
 		if not slot then return end
-		if action == "Equip" then
+		if action == "Equip" or action == "Toggle" then
 			if type(itemId) ~= "string" then return end
 			local item = Database.GetItem(itemId)
 			if not item or item.Slot ~= slotName or item.BaseOnly then return end
-			proposed[slotName] = itemId
+			if action == "Toggle" and state.equipped[slotName] == itemId then
+				proposed[slotName] = slot.Fallback
+			else
+				proposed[slotName] = itemId
+			end
 		else
 			proposed[slotName] = slot.Fallback
 		end

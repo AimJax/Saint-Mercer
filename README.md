@@ -25,9 +25,10 @@ The feature pool is a long-term vision, not a launch scope.
 | Temporary classic clothing | Playtested; latest shirt asset failed approval and fallback appeared |
 | ClothingDatabase module | Integrated; spawn outfit playtested |
 | ClothingService and equip/unequip | Hot swapping and visible classic clothing removal verified in Studio |
-| Wardrobe interface and respawn retention | Hot swapping verified; body-aligned circular menu committed, awaiting playtest; respawn retention unverified |
+| Wardrobe interface and respawn retention | Body-aligned menu and front-facing camera visually verified; respawn retention and camera restoration unverified |
 | Original starter clothes and modesty fallback assets | Deferred until system works |
-| Custom movement, camera and animations | Pending |
+| Custom movement | Initial controller committed; awaiting Studio playtest |
+| Custom gameplay camera and animations | Pending |
 | Economy, vehicles and other gameplay systems | Planned |
 
 ## Studio hierarchy
@@ -43,6 +44,7 @@ StarterPlayer
   StarterCharacterScripts
   StarterPlayerScripts
     WardrobeController         (LocalScript)
+    MovementController         (LocalScript)
 ```
 
 ## Source files
@@ -53,6 +55,8 @@ StarterPlayer
 
 - [WardrobeController](StarterPlayer/StarterPlayerScripts/WardrobeController.client.lua): opens a body-aligned circular wardrobe using U only, temporarily frames the live character from the front and restores the previous camera when closed. Slot circles use projected R15 body-part heights. Upper Body and Lower Body open their available item lists, with server-confirmed green/grey states and hot swapping. Headwear, Facewear, Outerwear, Hands and Footwear are inactive placeholders pending real clothing slots.
 
+- [MovementController](StarterPlayer/StarterPlayerScripts/MovementController.client.lua): retains native Humanoid controls, ramps movement speed, smooths facing direction, provides jogging (default, 14 studs/s), walking (Left Alt toggle, 7 studs/s), and sprinting (hold Left Shift, 22 studs/s). Disables movement controls while wardrobe is open and restores them on close.
+
 ## Known issues and limitations
 
 - Shirt asset 6558603469 failed approval in earlier testing. The integrated database uses previously rendered shirt 1804747 instead; spawn integration has been playtested without visible errors.
@@ -60,16 +64,17 @@ StarterPlayer
 - Classic clothing cannot independently stack multiple shirt or pants textures; fallback items will substitute for removed clothing.
 - In-experience avatar switching is not supported by the current account-description workflow.
 - Other avatar types, respawn behavior, multiplayer replication and asset permissions require further testing.
-- The new wardrobe camera is an untested temporary override of the default camera, not the future locomotion camera. Movement remains enabled while the menu is open. Touch/gamepad opening controls are deferred; U is currently the only toggle.
+- The wardrobe front-facing camera has been visually verified; restoration still needs testing. It temporarily overrides the default camera, not the future locomotion camera. The new movement controller adds a wardrobe movement lock, awaiting testing. Touch/gamepad opening controls are deferred; U is currently the only toggle.
 - Server-side catalog/slot validation and request throttling are implemented but untested. All non-base catalog items are available for prototype testing; paid ownership checks and persistent storage are not implemented. Wardrobe state is session-only.
 
-## Next milestone: Wardrobe V0.1
+## Next milestone: Character locomotion
 
-1. Replace WardrobeController with the body-aligned circular interface and test U-only visibility, slot placement, hot swapping and camera restoration.
-2. Verify the interface at different viewport sizes. Empty-slot clothing removal and hot swapping have been confirmed in the previous prototype.
-3. Test respawn retention and visibility to other players.
-4. Create distinct original starter and fallback clothing when ready.
-5. Return to character feel: acceleration, rotation, camera, custom locomotion animations and movement feedback.
+1. Install MovementController as a LocalScript and test acceleration, stopping, turning, walk/jog/sprint and wardrobe movement lock.
+2. Tune movement values through playtesting; implement custom gameplay camera.
+3. Create custom locomotion animations, blending, jump/landing and movement feedback.
+4. Deferred wardrobe work: verify respawn retention, replication, camera restoration, additional viewport sizes and create original starter/modesty assets.
+
+Movement is currently a client-side feel prototype, not a secure authoritative movement system. Default animations and camera remain in place. Server-side movement validation, mobile sprint/walk inputs and vehicle integration are pending.
 
 ## Development workflow
 

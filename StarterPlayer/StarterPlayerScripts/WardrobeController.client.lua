@@ -19,6 +19,7 @@ local function makeButton(parent, label, callback)
 	button.Font = Enum.Font.GothamMedium
 	button.TextSize = 14
 	button.Text = label
+	button.LayoutOrder = #parent:GetChildren()
 	button.Parent = parent
 	button.Activated:Connect(callback)
 	local corner = Instance.new("UICorner")
@@ -35,13 +36,13 @@ toggle.Position = UDim2.new(1, -16, 1, -16)
 local panel = Instance.new("Frame")
 panel.AnchorPoint = Vector2.new(1, 0.5)
 panel.Position = UDim2.new(1, -16, 0.5, 0)
-panel.Size = UDim2.new(0.85, 0, 0.8, 0)
+panel.Size = UDim2.new(0.85, 0, 0.65, 0)
 panel.BackgroundColor3 = Color3.fromRGB(24, 26, 31)
 panel.Visible = false
 panel.Parent = gui
 
 local constraint = Instance.new("UISizeConstraint")
-constraint.MaxSize = Vector2.new(340, 500)
+constraint.MaxSize = Vector2.new(270, 280)
 constraint.Parent = panel
 
 local corner = Instance.new("UICorner")
@@ -78,6 +79,7 @@ local function makeLabel(text, height)
 	label.Font = Enum.Font.GothamMedium
 	label.TextSize = 14
 	label.Text = text
+	label.LayoutOrder = #scroll:GetChildren()
 	label.Parent = scroll
 	return label
 end
@@ -93,9 +95,8 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	end
 end)
 
-local title = makeLabel("WARDROBE", 30)
+local title = makeLabel("WARDROBE", 26)
 title.TextSize = 22
-local status = makeLabel("Loading character...", 28)
 local buttons = {}
 local lastRequest = -math.huge
 
@@ -110,10 +111,12 @@ end
 local function refresh()
 	local character = player.Character
 	local ready = character and character:GetAttribute("WardrobeReady")
-	status.Text = ready and "Select an item to change clothes." or "Loading character..."
+	
 	for _, entry in ipairs(buttons) do
 		local equipped = player:GetAttribute("Clothing_" .. entry.slot) == entry.id
-		entry.button.Text = entry.label .. (equipped and "  [Equipped]" or "")
+		entry.button.Text = entry.label
+		entry.button.Active = ready == true
+		entry.button.AutoButtonColor = ready == true
 		entry.button.BackgroundColor3 = equipped and Color3.fromRGB(54, 90, 74) or Color3.fromRGB(48, 52, 59)
 	end
 end
@@ -130,21 +133,13 @@ for _, slotName in ipairs({"Top", "Bottom"}) do
 	for _, itemId in ipairs(ids) do
 		local item = database.GetItem(itemId)
 		local button = makeButton(scroll, item.Name, function()
-			request("Equip", slotName, itemId)
+			request("Toggle", slotName, itemId)
 		end)
 		table.insert(buttons, {button = button, label = item.Name, slot = slotName, id = itemId})
 	end
-	local button = makeButton(scroll, "Remove " .. string.lower(slotName), function()
-		request("Unequip", slotName)
-	end)
-	table.insert(buttons, {button = button, label = "Remove " .. string.lower(slotName), slot = slotName, id = database.Slots[slotName].Fallback})
 	player:GetAttributeChangedSignal("Clothing_" .. slotName):Connect(refresh)
 end
 
-makeButton(scroll, "Reset outfit", function()
-	request("Reset")
-end)
-makeButton(scroll, "Close", togglePanel)
 
 local readyConnection
 local function bindCharacter(character)

@@ -23,7 +23,20 @@ local function applyAppearance(player, character)
 	appearance.RightLegColor = avatar.RightLegColor
 
 	appearance.Face = avatar.Face
-	appearance.HairAccessory = avatar.HairAccessory
+	-- Include both rigid and layered hair, not just the legacy property.
+	local hair = {}
+	for _, accessory in ipairs(avatar:GetAccessories(true)) do
+		print("[Appearance] Avatar accessory:", accessory.AssetId, accessory.AccessoryType, accessory.IsLayered)
+		if accessory.AccessoryType == Enum.AccessoryType.Hair then
+			table.insert(hair, accessory)
+		end
+	end
+	appearance:SetAccessories(hair, true)
+
+	print("[Appearance] UserId:", player.UserId, "Face:", avatar.Face, "Head:", avatar.Head, "Hair count:", #hair)
+	if avatar.Face == 0 and avatar.Head ~= 0 then
+		print("[Appearance] Custom head detected; keeping block head for now.")
+	end
 
 	-- Enforce classic blocky proportions
 	appearance.HeightScale = 1
@@ -44,6 +57,9 @@ local function applyAppearance(player, character)
 	end)
 
 	if applied then
+		for _, accessory in ipairs(humanoid:GetAccessories()) do
+			print("[Appearance] Applied accessory:", accessory.Name, accessory.AccessoryType)
+		end
 		print("Saint Mercer appearance loaded: " .. player.Name)
 	else
 		warn("Appearance failed: " .. tostring(err))

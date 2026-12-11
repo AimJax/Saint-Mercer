@@ -24,8 +24,8 @@ The feature pool is a long-term vision, not a launch scope.
 | Restriction of account clothing and non-allowed accessories | Playtested on developer avatar |
 | Temporary classic clothing | Playtested; latest shirt asset failed approval and fallback appeared |
 | ClothingDatabase module | Integrated; spawn outfit playtested |
-| ClothingService and equip/unequip | Installed; spawn integration playtested, requests pending test |
-| Wardrobe interface and respawn retention | Prototype UI committed; awaiting installation and tests |
+| ClothingService and equip/unequip | Equip, unequip and reset requests logged successfully; jeans/shorts swapping verified |
+| Wardrobe interface and respawn retention | Initial UI playtested; simplified item-toggle revision committed; respawn retention unverified |
 | Original starter clothes and modesty fallback assets | Deferred until system works |
 | Custom movement, camera and animations | Pending |
 | Economy, vehicles and other gameplay systems | Planned |
@@ -51,12 +51,12 @@ StarterPlayer
 - [ClothingDatabase](ReplicatedStorage/ClothingDatabase.lua): defines Top and Bottom slots, starter and fallback item IDs, an alternate bottom and lookup functions. Used by ClothingService to populate avatar descriptions.
 - [ClothingService](ServerScriptService/ClothingService.lua): maintains per-session wardrobe state, supplies spawn clothing, validates slot/item requests, applies fallback items on unequip, supports reset, and publishes equipped item attributes. Creates WardrobeRequest RemoteEvent automatically in ReplicatedStorage.
 
-- [WardrobeController](StarterPlayer/StarterPlayerScripts/WardrobeController.client.lua): builds a temporary wardrobe UI, toggled with U or an on-screen button, sends equip/unequip/reset requests and displays server-replicated selection state.
+- [WardrobeController](StarterPlayer/StarterPlayerScripts/WardrobeController.client.lua): builds a temporary wardrobe UI, toggled with U or an on-screen button, sends item toggle requests and displays server-confirmed selection with green (equipped) and grey (unequipped) buttons. Selecting another item in the same slot swaps it; selecting the equipped item restores fallback clothing.
 
 ## Known issues and limitations
 
 - Shirt asset 6558603469 failed approval in earlier testing. The integrated database uses previously rendered shirt 1804747 instead; spawn integration has been playtested without visible errors.
-- Starter and fallback items currently share their visual assets. A distinct permanent modesty outfit is not implemented yet.
+- Starter and fallback items currently share their visual assets, so toggling off the starter shirt or shorts does not visibly change the character. Selecting an equipped item still changes the logical equipment state to fallback. A distinct permanent modesty outfit is not implemented yet.
 - Classic clothing cannot independently stack multiple shirt or pants textures; fallback items will substitute for removed clothing.
 - In-experience avatar switching is not supported by the current account-description workflow.
 - Other avatar types, respawn behavior, multiplayer replication and asset permissions require further testing.
@@ -64,10 +64,10 @@ StarterPlayer
 
 ## Next milestone: Wardrobe V0.1
 
-1. Install WardrobeController as a LocalScript under StarterPlayerScripts.
-2. Open with U or the on-screen button; test alternate jeans, remove/reset and selection indicators.
-3. Verify server-side equip and unequip requests, including fallback clothing.
-4. Test reset, respawn retention and visibility to other players.
+1. Replace the installed WardrobeController and ClothingService with the simplified toggle versions.
+2. Test green/grey selection, same-slot hot swapping and clicking equipped items to restore fallback.
+3. Test respawn retention and visibility to other players.
+4. Create distinct original starter and fallback clothing when ready.
 5. Return to character feel: acceleration, rotation, camera, custom locomotion animations and movement feedback.
 
 ## Development workflow

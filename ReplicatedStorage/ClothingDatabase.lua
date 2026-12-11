@@ -1,7 +1,3 @@
--- Saint Mercer wardrobe catalog V0.1
--- Catalog IDs, not texture IDs. Temporary test assets only.
--- All entries are free test items; the server must validate ownership
--- when paid or unlockable clothing is introduced.
 local ClothingDatabase = {}
 
 ClothingDatabase.Slots = {

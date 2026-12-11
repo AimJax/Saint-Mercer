@@ -89,3 +89,7 @@ GitHub is the source-code repository; Roblox Studio is the runtime editor. There
 - Inspect Output and report errors before further changes.
 - Keep source files clean: no version banners or unnecessary explanatory comments. Document implementation notes here and record changes in commit history.
 - Maintain local .rbxl backups separately from the source repository.
+
+## Third-party asset credits
+
+- **godofsun95** — R15 Animation Pack (candidate locomotion assets, imported for evaluation). Source: [Roblox Developer Forum](https://devforum.roblox.com/t/r15-animation-pack/2690333), file `lol_r15_anims.rbxm`. The source author requests in-game attribution. The imported demo rig is named `godofsun95`; the forum author is currently displayed as `anon91967745`, so confirm the preferred credit name before release. Add in-game credits if any clips are retained. Imported clips: Climb, Fall, Idle, Jump, Land, Sprint, Walk. No clips have been approved or published yet.

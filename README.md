@@ -23,8 +23,8 @@ The feature pool is a long-term vision, not a launch scope.
 | Account skin colors, hair and custom head/face | Playtested on developer avatar |
 | Restriction of account clothing and non-allowed accessories | Playtested on developer avatar |
 | Temporary classic clothing | Playtested; latest shirt asset failed approval and fallback appeared |
-| ClothingDatabase module | Created and installed; integration pending |
-| ClothingService and equip/unequip | Next |
+| ClothingDatabase module | Installed; integration committed, awaiting Studio test |
+| ClothingService and equip/unequip | Implemented in repository; awaiting installation and playtest |
 | Wardrobe interface and respawn retention | Pending |
 | Original starter clothes and modesty fallback assets | Deferred until system works |
 | Custom movement, camera and animations | Pending |
@@ -37,6 +37,7 @@ ReplicatedStorage
   ClothingDatabase             (ModuleScript)
 ServerScriptService
   CharacterAppearance          (Script)
+  ClothingService              (ModuleScript)
 StarterPlayer
   StarterCharacter             (R15 Block Avatar 2012 model)
   StarterCharacterScripts
@@ -45,22 +46,23 @@ StarterPlayer
 
 ## Source files
 
-- [CharacterAppearance](ServerScriptService/CharacterAppearance.server.lua): retrieves account avatar description on the server, preserves skin colors, head, classic face, mood animation and allowed hair/facial accessories, standardizes body scales and applies temporary clothing.
-- [ClothingDatabase](ReplicatedStorage/ClothingDatabase.lua): defines Top and Bottom slots, starter and fallback item IDs, an alternate bottom and lookup functions. It does not yet control the live character.
+- [CharacterAppearance](ServerScriptService/CharacterAppearance.server.lua): retrieves account avatar description on the server, preserves skin colors, head, classic face, mood animation and allowed hair/facial accessories, standardizes body scales and obtains clothing from ClothingService.
+- [ClothingDatabase](ReplicatedStorage/ClothingDatabase.lua): defines Top and Bottom slots, starter and fallback item IDs, an alternate bottom and lookup functions. Used by ClothingService to populate avatar descriptions.
+- [ClothingService](ServerScriptService/ClothingService.lua): maintains per-session wardrobe state, supplies spawn clothing, validates slot/item requests, applies fallback items on unequip, supports reset, and publishes equipped item attributes. Creates WardrobeRequest RemoteEvent automatically in ReplicatedStorage.
 
 ## Known issues and limitations
 
-- The current appearance script still hardcodes shirt asset 6558603469, which failed asset approval during testing. The database instead uses previously rendered shirt 1804747. Integration will remove the duplicated clothing configuration.
+- Shirt asset 6558603469 failed approval in earlier testing. The integrated database uses previously rendered shirt 1804747 instead; the new integration is untested.
 - Starter and fallback items currently share their visual assets. A distinct permanent modesty outfit is not implemented yet.
 - Classic clothing cannot independently stack multiple shirt or pants textures; fallback items will substitute for removed clothing.
 - In-experience avatar switching is not supported by the current account-description workflow.
 - Other avatar types, respawn behavior, multiplayer replication and asset permissions require further testing.
-- Clothing ownership, persistence, server-side equip validation and monetization are not implemented.
+- Server-side catalog/slot validation and request throttling are implemented but untested. All non-base catalog items are available for prototype testing; paid ownership checks and persistent storage are not implemented. Wardrobe state is session-only.
 
 ## Next milestone: Wardrobe V0.1
 
-1. Implement a server-side ClothingService and integrate the database with character appearance.
-2. Validate equip and unequip requests, with mandatory fallback clothing.
+1. Install the ClothingService ModuleScript and replace CharacterAppearance with the integrated version; verify spawn clothing.
+2. Playtest server-side equip and unequip requests, including fallback clothing.
 3. Provide a basic wardrobe interface (proposed U key).
 4. Test reset, respawn retention and visibility to other players.
 5. Return to character feel: acceleration, rotation, camera, custom locomotion animations and movement feedback.

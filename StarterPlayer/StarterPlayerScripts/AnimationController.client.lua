@@ -143,7 +143,11 @@ local function bind(model)
 		elseif state == Enum.HumanoidStateType.Landed then
 			jumpUntil = 0
 			landingUntil = os.clock() + math.min(tracks.Land.Length, 0.4)
-			play("Land")
+			if h.MoveDirection.Magnitude < 0.05 then
+				play("Land")
+			else
+				landingUntil = 0
+			end
 		end
 	end)
 	deathConnection = h.Died:Connect(function()
@@ -169,9 +173,10 @@ RunService.Heartbeat:Connect(function(dt)
 		play("Jump")
 	elseif state == Enum.HumanoidStateType.Freefall then
 		play("Fall")
-	elseif now < landingUntil then
+	elseif now < landingUntil and smoothedSpeed < 1.5 and humanoid.MoveDirection.Magnitude < 0.05 then
 		play("Land")
 	else
+		landingUntil = 0
 		local gui = player.PlayerGui:FindFirstChild("Wardrobe")
 		local wardrobeOpen = gui and gui:IsA("ScreenGui") and gui.Enabled
 		if wardrobeOpen or smoothedSpeed < config.IdleThreshold then

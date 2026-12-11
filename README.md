@@ -24,8 +24,8 @@ The feature pool is a long-term vision, not a launch scope.
 | Restriction of account clothing and non-allowed accessories | Playtested on developer avatar |
 | Temporary classic clothing | Playtested; latest shirt asset failed approval and fallback appeared |
 | ClothingDatabase module | Integrated; spawn outfit playtested |
-| ClothingService and equip/unequip | Equip, unequip and reset requests logged successfully; jeans/shorts swapping verified |
-| Wardrobe interface and respawn retention | Simplified hot swapping playtested successfully; respawn retention unverified |
+| ClothingService and equip/unequip | Hot swapping and visible classic clothing removal verified in Studio |
+| Wardrobe interface and respawn retention | Hot swapping verified; body-aligned circular menu committed, awaiting playtest; respawn retention unverified |
 | Original starter clothes and modesty fallback assets | Deferred until system works |
 | Custom movement, camera and animations | Pending |
 | Economy, vehicles and other gameplay systems | Planned |
@@ -51,7 +51,7 @@ StarterPlayer
 - [ClothingDatabase](ReplicatedStorage/ClothingDatabase.lua): defines Top and Bottom slots, starter and fallback item IDs, an alternate bottom and lookup functions. Used by ClothingService to populate avatar descriptions.
 - [ClothingService](ServerScriptService/ClothingService.lua): maintains per-session wardrobe state, supplies spawn clothing, validates slot/item requests, applies fallback items on unequip, supports reset, and publishes equipped item attributes. Creates WardrobeRequest RemoteEvent automatically in ReplicatedStorage.
 
-- [WardrobeController](StarterPlayer/StarterPlayerScripts/WardrobeController.client.lua): builds a temporary wardrobe UI, toggled with U or an on-screen button, sends item toggle requests and displays server-confirmed selection with green (equipped) and grey (unequipped) buttons. Selecting another item in the same slot swaps it; selecting the equipped item restores fallback clothing.
+- [WardrobeController](StarterPlayer/StarterPlayerScripts/WardrobeController.client.lua): opens a body-aligned circular wardrobe using U only, temporarily frames the live character from the front and restores the previous camera when closed. Slot circles use projected R15 body-part heights. Upper Body and Lower Body open their available item lists, with server-confirmed green/grey states and hot swapping. Headwear, Facewear, Outerwear, Hands and Footwear are inactive placeholders pending real clothing slots.
 
 ## Known issues and limitations
 
@@ -60,12 +60,13 @@ StarterPlayer
 - Classic clothing cannot independently stack multiple shirt or pants textures; fallback items will substitute for removed clothing.
 - In-experience avatar switching is not supported by the current account-description workflow.
 - Other avatar types, respawn behavior, multiplayer replication and asset permissions require further testing.
+- The new wardrobe camera is an untested temporary override of the default camera, not the future locomotion camera. Movement remains enabled while the menu is open. Touch/gamepad opening controls are deferred; U is currently the only toggle.
 - Server-side catalog/slot validation and request throttling are implemented but untested. All non-base catalog items are available for prototype testing; paid ownership checks and persistent storage are not implemented. Wardrobe state is session-only.
 
 ## Next milestone: Wardrobe V0.1
 
-1. Install the updated ClothingDatabase and test empty-slot transitions in Studio.
-2. Confirm clicking equipped items removes their classic clothing and clicking again restores it. Hot swapping has already been verified.
+1. Replace WardrobeController with the body-aligned circular interface and test U-only visibility, slot placement, hot swapping and camera restoration.
+2. Verify the interface at different viewport sizes. Empty-slot clothing removal and hot swapping have been confirmed in the previous prototype.
 3. Test respawn retention and visibility to other players.
 4. Create distinct original starter and fallback clothing when ready.
 5. Return to character feel: acceleration, rotation, camera, custom locomotion animations and movement feedback.

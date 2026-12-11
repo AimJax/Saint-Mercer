@@ -29,7 +29,7 @@ The feature pool is a long-term vision, not a launch scope.
 | Original starter clothes and modesty fallback assets | Deferred until system works |
 | Custom movement | Developer reports working after removal of legacy PlayerModule dependency |
 | Custom gameplay camera | Developer reports free mouse look and wardrobe handoff working |
-| Custom locomotion animations | Next: prepare R15 animation rig and author clips |
+| Custom locomotion animations | Seven R15 clips previewed and published by developer; playback controller committed, awaiting Studio testing |
 | Economy, vehicles and other gameplay systems | Planned |
 
 ## Studio hierarchy
@@ -37,6 +37,7 @@ The feature pool is a long-term vision, not a launch scope.
 ```text
 ReplicatedStorage
   ClothingDatabase             (ModuleScript)
+  AnimationConfig              (ModuleScript)
 ServerScriptService
   CharacterAppearance          (Script)
   ClothingService              (ModuleScript)
@@ -47,6 +48,7 @@ StarterPlayer
     WardrobeController         (LocalScript)
     MovementController         (LocalScript)
     CameraController           (LocalScript)
+    AnimationController        (LocalScript)
 ```
 
 ## Source files
@@ -61,6 +63,21 @@ StarterPlayer
 
 - [CameraController](StarterPlayer/StarterPlayerScripts/CameraController.client.lua): mouse-driven orbit, zoom, smoothed follow, spherecast collision, mouse release for wardrobe and menus, and camera handoff.
 
+- [AnimationConfig](ReplicatedStorage/AnimationConfig.lua): published animation IDs, reference speeds, looping, priorities and transition tuning.
+- [AnimationController](StarterPlayer/StarterPlayerScripts/AnimationController.client.lua): loads tracks using the character's replicated Animator, replaces default Animate playback after successful loading, selects locomotion based on horizontal velocity and Humanoid states, crossfades tracks, handles wardrobe idle and respawns.
+
+## Published animation assets
+
+| Asset | ID |
+| --- | --- |
+| SM_Idle | 119114626259457 |
+| SM_Walk | 126569900082323 |
+| SM_Sprint | 123390957111409 |
+| SM_Jump | 73548845044369 |
+| SM_Fall | 109405893127797 |
+| SM_Land | 108439527886186 |
+| SM_Climb | 134904263423634 |
+
 ## Known issues and limitations
 
 - Shirt asset 6558603469 failed approval in earlier testing. The integrated database uses previously rendered shirt 1804747 instead; spawn integration has been playtested without visible errors.
@@ -73,12 +90,12 @@ StarterPlayer
 
 ## Next milestone: Character locomotion
 
-1. Generate a separate R15 Block Avatar (2012) in Workspace as an animation authoring rig, without modifying StarterCharacter.
-2. Author or acquire suitable idle, walk, jog and sprint loops; publish authorized animation assets and record their IDs.
-3. Implement animation playback and speed-aware blending; then add jump/landing and movement feedback.
+1. Install AnimationConfig and AnimationController in Studio, retaining the default Animate script for fallback if loading fails.
+2. Test idle, walk, jog, sprint, jump, fall, land, wardrobe idle, clothing swaps and respawns. Verify replication in multiplayer.
+3. Tune playback reference speeds and transitions, then implement procedural body leaning and movement feedback.
 4. Deferred wardrobe work: verify respawn retention, replication, camera restoration, additional viewport sizes and create original starter/modesty assets.
 
-Movement is currently a client-side feel prototype, not a secure authoritative movement system. Default animations remain in place; the custom camera is installed. Server-side movement validation, mobile sprint/walk inputs and vehicle integration are pending.
+Movement is currently a client-side feel prototype, not a secure authoritative movement system. Default animations remain available as an asset-load fallback. The new custom animation controller is untested. Jog temporarily reuses Sprint at reduced playback speed; reference speeds are provisional. Swimming, seating and ragdoll-specific animations are not implemented. Server-side movement validation, mobile sprint/walk inputs and vehicle integration are pending.
 
 ## Development workflow
 
@@ -92,4 +109,4 @@ GitHub is the source-code repository; Roblox Studio is the runtime editor. There
 
 ## Third-party asset credits
 
-- **godofsun95** — R15 Animation Pack (candidate locomotion assets, imported for evaluation). Source: [Roblox Developer Forum](https://devforum.roblox.com/t/r15-animation-pack/2690333), file `lol_r15_anims.rbxm`. The source author requests in-game attribution. The imported demo rig is named `godofsun95`; the forum author is currently displayed as `anon91967745`, so confirm the preferred credit name before release. Add in-game credits if any clips are retained. Imported clips: Climb, Fall, Idle, Jump, Land, Sprint, Walk. No clips have been approved or published yet.
+- **godofsun95** — R15 Animation Pack (candidate locomotion assets, imported for evaluation). Source: [Roblox Developer Forum](https://devforum.roblox.com/t/r15-animation-pack/2690333), file `lol_r15_anims.rbxm`. The source author requests in-game attribution. The imported demo rig is named `godofsun95`; the forum author is currently displayed as `anon91967745`, so confirm the preferred credit name before release. Add in-game credits if any clips are retained. Imported clips: Climb, Fall, Idle, Jump, Land, Sprint, Walk. All seven clips passed developer preview and were published under the developer account with attribution; runtime permissions and gameplay playback remain to be tested.

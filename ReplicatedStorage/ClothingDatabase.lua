@@ -20,9 +20,9 @@ ClothingDatabase.Items = {
 		AssetId = 1804747,
 	},
 	base_top = {
-		Name = "Base Shirt (Test)",
+		Name = "No Top (Test)",
 		Slot = "Top",
-		AssetId = 1804747,
+		AssetId = 0,
 		BaseOnly = true,
 	},
 	starter_bottom = {
@@ -36,9 +36,9 @@ ClothingDatabase.Items = {
 		AssetId = 398633812,
 	},
 	base_bottom = {
-		Name = "Base Shorts (Test)",
+		Name = "No Bottom (Test)",
 		Slot = "Bottom",
-		AssetId = 382537950,
+		AssetId = 0,
 		BaseOnly = true,
 	},
 }

@@ -1,4 +1,5 @@
 local Players = game:GetService("Players")
+local ClothingService = require(script.Parent:WaitForChild("ClothingService"))
 
 local function applyAppearance(player, character)
 	local humanoid = character:WaitForChild("Humanoid")
@@ -45,8 +46,7 @@ local function applyAppearance(player, character)
 	appearance.BodyTypeScale = 0
 	appearance.ProportionScale = 0
 
-	appearance.Shirt = 6558603469
-	appearance.Pants = 382537950
+	ClothingService.FillDescription(player, appearance)
 	appearance.GraphicTShirt = 0
 
 	local applied, err = pcall(function()
@@ -54,6 +54,7 @@ local function applyAppearance(player, character)
 	end)
 
 	if applied then
+		ClothingService.MarkReady(player, character)
 		for _, accessory in ipairs(humanoid:GetAccessories()) do
 			print("[Appearance] Applied accessory:", accessory.Name, accessory.AccessoryType)
 		end

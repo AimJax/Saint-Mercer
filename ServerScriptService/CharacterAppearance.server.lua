@@ -23,19 +23,21 @@ local function applyAppearance(player, character)
 	appearance.RightLegColor = avatar.RightLegColor
 
 	appearance.Face = avatar.Face
+	appearance.Head = avatar.Head
+	appearance.MoodAnimation = avatar.MoodAnimation
 	-- Include both rigid and layered hair, not just the legacy property.
 	local hair = {}
 	for _, accessory in ipairs(avatar:GetAccessories(true)) do
 		print("[Appearance] Avatar accessory:", accessory.AssetId, accessory.AccessoryType, accessory.IsLayered)
-		if accessory.AccessoryType == Enum.AccessoryType.Hair then
+		if accessory.AccessoryType == Enum.AccessoryType.Hair or accessory.AccessoryType == Enum.AccessoryType.Face or accessory.AccessoryType == Enum.AccessoryType.Eyebrow or accessory.AccessoryType == Enum.AccessoryType.Eyelash then
 			table.insert(hair, accessory)
 		end
 	end
 	appearance:SetAccessories(hair, true)
 
-	print("[Appearance] UserId:", player.UserId, "Face:", avatar.Face, "Head:", avatar.Head, "Hair count:", #hair)
+	print("[Appearance] UserId:", player.UserId, "Face:", avatar.Face, "Head:", avatar.Head, "Allowed accessory count:", #hair)
 	if avatar.Face == 0 and avatar.Head ~= 0 then
-		print("[Appearance] Custom head detected; keeping block head for now.")
+		print("[Appearance] Custom head detected; preserving player head.")
 	end
 
 	-- Enforce classic blocky proportions

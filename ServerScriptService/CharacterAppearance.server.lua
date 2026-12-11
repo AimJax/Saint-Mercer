@@ -49,8 +49,8 @@ local function applyAppearance(player, character)
 	appearance.ProportionScale = 0
 
 	-- Temporary starter outfit (catalog asset IDs, not texture IDs).
-	appearance.Shirt = 1804747
-	appearance.Pants = 398633812
+	appearance.Shirt = 6558603469
+	appearance.Pants = 382537950
 	appearance.GraphicTShirt = 0
 
 	local applied, err = pcall(function()

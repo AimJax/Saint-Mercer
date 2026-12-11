@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
 local database = require(ReplicatedStorage:WaitForChild("ClothingDatabase"))
@@ -9,145 +10,290 @@ local remote = ReplicatedStorage:WaitForChild("WardrobeRequest")
 local gui = Instance.new("ScreenGui")
 gui.Name = "Wardrobe"
 gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.Enabled = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
-local function makeButton(parent, label, callback)
-	local button = Instance.new("TextButton")
-	button.Size = UDim2.new(1, 0, 0, 36)
-	button.BackgroundColor3 = Color3.fromRGB(48, 52, 59)
-	button.TextColor3 = Color3.fromRGB(245, 245, 245)
-	button.Font = Enum.Font.GothamMedium
-	button.TextSize = 14
-	button.Text = label
-	button.LayoutOrder = #parent:GetChildren()
-	button.Parent = parent
-	button.Activated:Connect(callback)
+local overlay = Instance.new("Frame")
+overlay.Size = UDim2.fromScale(1, 1)
+overlay.BackgroundTransparency = 1
+overlay.Parent = gui
+
+local grey = Color3.fromRGB(48, 52, 59)
+local green = Color3.fromRGB(54, 112, 83)
+local white = Color3.fromRGB(240, 242, 245)
+local slots = {
+	{Id = "Headwear", Name = "Headwear", Part = "Head", Side = -1, Row = 1},
+	{Id = "Facewear", Name = "Facewear", Part = "Head", Side = 1, Row = 1},
+	{Id = "Top", Name = "Upper Body", Part = "UpperTorso", Side = -1, Row = 2},
+	{Id = "Outerwear", Name = "Outerwear", Part = "UpperTorso", Side = 1, Row = 2},
+	{Id = "Bottom", Name = "Lower Body", Part = "LowerTorso", Side = -1, Row = 3},
+	{Id = "Hands", Name = "Hands", Part = "LeftHand", Side = 1, Row = 3},
+	{Id = "Footwear", Name = "Footwear", Part = "LeftFoot", Side = 1, Row = 4},
+}
+
+local function rounded(object, radius)
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 6)
-	corner.Parent = button
-	return button
+	corner.CornerRadius = radius
+	corner.Parent = object
 end
 
-local toggle = makeButton(gui, "Wardrobe [U]", function() end)
-toggle.Size = UDim2.fromOffset(140, 36)
-toggle.AnchorPoint = Vector2.new(1, 1)
-toggle.Position = UDim2.new(1, -16, 1, -16)
+local function button(parent, label)
+	local object = Instance.new("TextButton")
+	object.BackgroundColor3 = grey
+	object.BorderSizePixel = 0
+	object.TextColor3 = white
+	object.Font = Enum.Font.GothamMedium
+	object.TextSize = 13
+	object.Text = label
+	object.AutoButtonColor = false
+	object.Parent = parent
+	return object
+end
 
-local panel = Instance.new("Frame")
-panel.AnchorPoint = Vector2.new(1, 0.5)
-panel.Position = UDim2.new(1, -16, 0.5, 0)
-panel.Size = UDim2.new(0.85, 0, 0.65, 0)
-panel.BackgroundColor3 = Color3.fromRGB(24, 26, 31)
-panel.Visible = false
-panel.Parent = gui
+local title = Instance.new("TextLabel")
+title.AnchorPoint = Vector2.new(0.5, 0)
+title.Position = UDim2.new(0.5, 0, 0, 72)
+title.Size = UDim2.fromOffset(240, 30)
+title.BackgroundTransparency = 1
+title.Text = "WARDROBE"
+title.TextColor3 = white
+title.TextSize = 20
+title.Font = Enum.Font.GothamBold
+title.TextStrokeTransparency = 0.65
+title.Parent = overlay
 
-local constraint = Instance.new("UISizeConstraint")
-constraint.MaxSize = Vector2.new(270, 280)
-constraint.Parent = panel
+local hint = title:Clone()
+hint.Position = UDim2.new(0.5, 0, 1, -38)
+hint.Text = "U  /  Close"
+hint.TextSize = 13
+hint.Font = Enum.Font.GothamMedium
+hint.Parent = overlay
 
-local corner = Instance.new("UICorner")
-corner.CornerRadius = UDim.new(0, 10)
-corner.Parent = panel
+local list = Instance.new("Frame")
+list.AnchorPoint = Vector2.new(0.5, 0.5)
+list.Size = UDim2.fromOffset(184, 140)
+list.BackgroundColor3 = Color3.fromRGB(25, 27, 32)
+list.BorderSizePixel = 0
+list.Visible = false
+list.Parent = overlay
+rounded(list, UDim.new(0, 10))
 
 local padding = Instance.new("UIPadding")
-padding.PaddingTop = UDim.new(0, 12)
-padding.PaddingBottom = UDim.new(0, 12)
-padding.PaddingLeft = UDim.new(0, 12)
-padding.PaddingRight = UDim.new(0, 12)
-padding.Parent = panel
+padding.PaddingTop = UDim.new(0, 8)
+padding.PaddingBottom = UDim.new(0, 8)
+padding.PaddingLeft = UDim.new(0, 8)
+padding.PaddingRight = UDim.new(0, 8)
+padding.Parent = list
 
 local scroll = Instance.new("ScrollingFrame")
 scroll.Size = UDim2.fromScale(1, 1)
 scroll.BackgroundTransparency = 1
 scroll.BorderSizePixel = 0
-scroll.ScrollBarThickness = 4
+scroll.ScrollBarThickness = 3
 scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 scroll.CanvasSize = UDim2.new()
-scroll.Parent = panel
+scroll.Parent = list
 
 local layout = Instance.new("UIListLayout")
-layout.Padding = UDim.new(0, 7)
+layout.Padding = UDim.new(0, 6)
 layout.SortOrder = Enum.SortOrder.LayoutOrder
 layout.Parent = scroll
 
-local function makeLabel(text, height)
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.new(1, -6, 0, height)
-	label.BackgroundTransparency = 1
-	label.TextColor3 = Color3.fromRGB(220, 224, 230)
-	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.Font = Enum.Font.GothamMedium
-	label.TextSize = 14
-	label.Text = text
-	label.LayoutOrder = #scroll:GetChildren()
-	label.Parent = scroll
-	return label
-end
-
-local function togglePanel()
-	panel.Visible = not panel.Visible
-end
-
-toggle.Activated:Connect(togglePanel)
-UserInputService.InputBegan:Connect(function(input, processed)
-	if not processed and input.KeyCode == Enum.KeyCode.U then
-		togglePanel()
-	end
-end)
-
-local title = makeLabel("WARDROBE", 26)
-title.TextSize = 22
-local buttons = {}
+local selected
+local itemButtons = {}
 local lastRequest = -math.huge
-
-local function request(action, slotName, itemId)
-	local character = player.Character
-	if not character or not character:GetAttribute("WardrobeReady") then return end
-	if os.clock() - lastRequest < 0.85 then return end
-	lastRequest = os.clock()
-	remote:FireServer(action, slotName, itemId)
-end
+local savedCamera
+local readyConnection
 
 local function refresh()
 	local character = player.Character
-	local ready = character and character:GetAttribute("WardrobeReady")
-	
-	for _, entry in ipairs(buttons) do
-		local equipped = player:GetAttribute("Clothing_" .. entry.slot) == entry.id
-		entry.button.Text = entry.label
-		entry.button.Active = ready == true
-		entry.button.AutoButtonColor = ready == true
-		entry.button.BackgroundColor3 = equipped and Color3.fromRGB(54, 90, 74) or Color3.fromRGB(48, 52, 59)
+	local ready = character and character:GetAttribute("WardrobeReady") == true
+	for _, slot in ipairs(slots) do
+		local item = database.GetItem(player:GetAttribute("Clothing_" .. slot.Id) or "")
+		local available = database.GetSlot(slot.Id) ~= nil
+		local equipped = item and not item.BaseOnly
+		slot.Button.BackgroundColor3 = equipped and green or grey
+		slot.Button.TextTransparency = available and 0 or 0.5
+		slot.Button.Active = available and ready == true
+		slot.Stroke.Color = selected == slot and white or Color3.fromRGB(110, 116, 125)
+		slot.Stroke.Transparency = selected == slot and 0 or 0.45
+	end
+	for id, object in pairs(itemButtons) do
+		local item = database.GetItem(id)
+		object.BackgroundColor3 = player:GetAttribute("Clothing_" .. item.Slot) == id and green or grey
+		object.Active = ready == true
 	end
 end
 
-for _, slotName in ipairs({"Top", "Bottom"}) do
-	makeLabel(string.upper(slotName), 24)
+local function selectSlot(slot)
+	if not database.GetSlot(slot.Id) then return end
+	if selected == slot then
+		selected = nil
+		list.Visible = false
+		refresh()
+		return
+	end
+	selected = slot
+	for _, object in pairs(itemButtons) do object:Destroy() end
+	table.clear(itemButtons)
 	local ids = {}
-	for itemId, item in pairs(database.Items) do
-		if item.Slot == slotName and not item.BaseOnly then
-			table.insert(ids, itemId)
+	for id, item in pairs(database.Items) do
+		if item.Slot == slot.Id and not item.BaseOnly then
+			table.insert(ids, id)
 		end
 	end
 	table.sort(ids)
-	for _, itemId in ipairs(ids) do
-		local item = database.GetItem(itemId)
-		local button = makeButton(scroll, item.Name, function()
-			request("Toggle", slotName, itemId)
+	for index, id in ipairs(ids) do
+		local item = database.GetItem(id)
+		local object = button(scroll, item.Name)
+		object.Size = UDim2.new(1, -4, 0, 36)
+		object.LayoutOrder = index
+		object.TextWrapped = true
+		rounded(object, UDim.new(0, 5))
+		itemButtons[id] = object
+		object.Activated:Connect(function()
+			local character = player.Character
+			if not character or not character:GetAttribute("WardrobeReady") then return end
+			if os.clock() - lastRequest < 0.85 then return end
+			lastRequest = os.clock()
+			remote:FireServer("Toggle", slot.Id, id)
 		end)
-		table.insert(buttons, {button = button, label = item.Name, slot = slotName, id = itemId})
 	end
-	player:GetAttributeChangedSignal("Clothing_" .. slotName):Connect(refresh)
+	list.Size = UDim2.fromOffset(184, math.clamp(#ids * 42 + 10, 58, 180))
+	scroll.CanvasPosition = Vector2.zero
+	list.Visible = true
+	refresh()
 end
 
+for _, slot in ipairs(slots) do
+	local object = button(overlay, slot.Name)
+	object.AnchorPoint = Vector2.new(0.5, 0.5)
+	object.TextWrapped = true
+	rounded(object, UDim.new(1, 0))
+	local stroke = Instance.new("UIStroke")
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Thickness = 1.5
+	stroke.Parent = object
+	slot.Button = object
+	slot.Stroke = stroke
+	object.Activated:Connect(function()
+		selectSlot(slot)
+	end)
+	if database.GetSlot(slot.Id) then
+		player:GetAttributeChangedSignal("Clothing_" .. slot.Id):Connect(refresh)
+	end
+end
 
-local readyConnection
+local function close()
+	gui.Enabled = false
+	selected = nil
+	list.Visible = false
+	if savedCamera then
+		local camera = savedCamera.Camera
+		if camera == workspace.CurrentCamera then
+			camera.FieldOfView = savedCamera.FieldOfView
+			camera.CameraSubject = savedCamera.Subject
+			camera.CFrame = savedCamera.CFrame
+			camera.Focus = savedCamera.Focus
+			camera.CameraType = savedCamera.Type
+		end
+		savedCamera = nil
+	end
+	refresh()
+end
+
+local function open()
+	local character = player.Character
+	local camera = workspace.CurrentCamera
+	if not character or not character:GetAttribute("WardrobeReady") or not camera then return end
+	if not character:FindFirstChild("HumanoidRootPart") then return end
+	savedCamera = {
+		Camera = camera,
+		Type = camera.CameraType,
+		Subject = camera.CameraSubject,
+		CFrame = camera.CFrame,
+		Focus = camera.Focus,
+		FieldOfView = camera.FieldOfView,
+	}
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.FieldOfView = 45
+	gui.Enabled = true
+	refresh()
+end
+
+RunService:BindToRenderStep("SaintMercerWardrobe", Enum.RenderPriority.Camera.Value + 1, function()
+	if not gui.Enabled then return end
+	local character = player.Character
+	local camera = workspace.CurrentCamera
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root or not savedCamera or camera ~= savedCamera.Camera then
+		close()
+		return
+	end
+
+	local viewport = camera.ViewportSize
+	local center = root.Position + Vector3.new(0, 0.2, 0)
+	local distance = math.max(10, 10 * viewport.Y / math.max(viewport.X, 1))
+	camera.CFrame = CFrame.lookAt(center + root.CFrame.LookVector * distance, center)
+	camera.Focus = CFrame.new(center)
+
+	local diameter = math.clamp(math.floor(viewport.Y * 0.13), 48, 76)
+	local spacing = diameter + 9
+	local radius = math.clamp(viewport.X * 0.18, 85, 220)
+	local centerX = viewport.X * 0.5
+	local positions = {}
+
+	for _, slot in ipairs(slots) do
+		local part = character:FindFirstChild(slot.Part)
+		local y = viewport.Y * (0.25 + (slot.Row - 1) * 0.16)
+		if part and part:IsA("BasePart") then
+			local projected = camera:WorldToViewportPoint(part.Position)
+			y = projected.Y
+		end
+		local side = slot.Side
+		local previous = positions[side]
+		if previous then y = math.max(y, previous + spacing) end
+		local remaining = side == 1 and 4 - slot.Row or 3 - slot.Row
+		local maxY = viewport.Y - 48 - diameter / 2 - remaining * spacing
+		y = math.max(diameter / 2 + 45, math.min(y, maxY))
+		positions[side] = y
+
+		local x = centerX + side * radius
+		slot.Button.Size = UDim2.fromOffset(diameter, diameter)
+		slot.Button.Position = UDim2.fromOffset(x, y)
+		slot.Button.TextSize = diameter < 60 and 10 or 12
+	end
+
+	if selected and list.Visible then
+		local size = list.AbsoluteSize
+		local position = selected.Button.AbsolutePosition + selected.Button.AbsoluteSize / 2
+		local x = position.X + selected.Side * (diameter / 2 + size.X / 2 + 12)
+		if x - size.X / 2 < 8 or x + size.X / 2 > viewport.X - 8 then
+			x = centerX
+			position = Vector2.new(x, viewport.Y - size.Y / 2 - 42)
+		end
+		list.Position = UDim2.fromOffset(
+			math.clamp(x, size.X / 2 + 8, math.max(size.X / 2 + 8, viewport.X - size.X / 2 - 8)),
+			math.clamp(position.Y, size.Y / 2 + 8, math.max(size.Y / 2 + 8, viewport.Y - size.Y / 2 - 8))
+		)
+	end
+end)
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	if not processed and input.KeyCode == Enum.KeyCode.U then
+		if gui.Enabled then close() else open() end
+	end
+end)
+
 local function bindCharacter(character)
+	close()
 	if readyConnection then readyConnection:Disconnect() end
 	readyConnection = character:GetAttributeChangedSignal("WardrobeReady"):Connect(refresh)
 	refresh()
 end
 
+player.CharacterRemoving:Connect(close)
 player.CharacterAdded:Connect(bindCharacter)
 if player.Character then bindCharacter(player.Character) end
 refresh()

@@ -14,7 +14,6 @@ local function applyAppearance(player, character)
 
 	local appearance = Instance.new("HumanoidDescription")
 
-	-- Preserve personal identity
 	appearance.HeadColor = avatar.HeadColor
 	appearance.TorsoColor = avatar.TorsoColor
 	appearance.LeftArmColor = avatar.LeftArmColor
@@ -25,7 +24,6 @@ local function applyAppearance(player, character)
 	appearance.Face = avatar.Face
 	appearance.Head = avatar.Head
 	appearance.MoodAnimation = avatar.MoodAnimation
-	-- Include both rigid and layered hair, not just the legacy property.
 	local hair = {}
 	for _, accessory in ipairs(avatar:GetAccessories(true)) do
 		print("[Appearance] Avatar accessory:", accessory.AssetId, accessory.AccessoryType, accessory.IsLayered)
@@ -40,7 +38,6 @@ local function applyAppearance(player, character)
 		print("[Appearance] Custom head detected; preserving player head.")
 	end
 
-	-- Enforce classic blocky proportions
 	appearance.HeightScale = 1
 	appearance.WidthScale = 1
 	appearance.DepthScale = 1
@@ -48,7 +45,6 @@ local function applyAppearance(player, character)
 	appearance.BodyTypeScale = 0
 	appearance.ProportionScale = 0
 
-	-- Temporary starter outfit (catalog asset IDs, not texture IDs).
 	appearance.Shirt = 6558603469
 	appearance.Pants = 382537950
 	appearance.GraphicTShirt = 0

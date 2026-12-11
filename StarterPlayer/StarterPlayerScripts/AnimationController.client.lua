@@ -1,0 +1,193 @@
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local config = require(ReplicatedStorage:WaitForChild("AnimationConfig"))
+local character
+local humanoid
+local root
+local tracks = {}
+local current
+local currentName
+local generation = 0
+local stateConnection
+local deathConnection
+local animateConnection
+local defaultAnimate
+local defaultWasDisabled
+local landingUntil = 0
+local jumpUntil = 0
+local smoothedSpeed = 0
+local ready = false
+
+local function cleanup(restoreDefault)
+	ready = false
+	if stateConnection then stateConnection:Disconnect(); stateConnection = nil end
+	if deathConnection then deathConnection:Disconnect(); deathConnection = nil end
+	if animateConnection then animateConnection:Disconnect(); animateConnection = nil end
+	for _, track in pairs(tracks) do
+		track:Stop(0)
+		track:Destroy()
+	end
+	table.clear(tracks)
+	if restoreDefault and defaultAnimate and defaultAnimate.Parent then
+		defaultAnimate.Disabled = defaultWasDisabled
+	end
+	defaultAnimate = nil
+	current = nil
+	currentName = nil
+end
+
+local function play(name, rate)
+	local track = tracks[name]
+	if not track then return end
+	if current ~= track then
+		if current then current:Stop(config.FadeTime) end
+		current = track
+		currentName = name
+		track:Play(config.FadeTime, 1, rate or 1)
+	elseif track.IsPlaying then
+		track:AdjustSpeed(rate or 1)
+	elseif track.Looped then
+		track:Play(config.FadeTime, 1, rate or 1)
+	end
+end
+
+local function bind(model)
+	generation += 1
+	local token = generation
+	cleanup(true)
+	character = model
+	humanoid = model:WaitForChild("Humanoid", 10)
+	root = model:WaitForChild("HumanoidRootPart", 10)
+	if token ~= generation or player.Character ~= model or not humanoid or not root then return end
+	local h = humanoid
+	local animator = h:WaitForChild("Animator", 10)
+	if token ~= generation or player.Character ~= model then return end
+	if not animator then
+		warn("[Animation] Server Animator missing")
+		return
+	end
+
+	local loaded = {}
+	for _, name in ipairs({"Idle", "Walk", "Sprint", "Jump", "Fall", "Land", "Climb"}) do
+		local entry = config[name]
+		local animation = Instance.new("Animation")
+		animation.AnimationId = "rbxassetid://" .. entry.Id
+		local ok, track = pcall(function()
+			return animator:LoadAnimation(animation)
+		end)
+		animation:Destroy()
+		if not ok then
+			warn("[Animation] Failed to load", name, track)
+			for _, item in pairs(loaded) do item:Destroy() end
+			return
+		end
+		track.Looped = entry.Loop
+		track.Priority = entry.Priority
+		loaded[name] = track
+	end
+
+	if token ~= generation or player.Character ~= model then
+		for _, track in pairs(loaded) do track:Destroy() end
+		return
+	end
+
+	local deadline = os.clock() + 12
+	repeat
+		local allLoaded = true
+		for _, track in pairs(loaded) do
+			if track.Length <= 0 then allLoaded = false; break end
+		end
+		if allLoaded then break end
+		task.wait(0.1)
+	until os.clock() >= deadline or token ~= generation
+
+	if token ~= generation or player.Character ~= model then
+		for _, track in pairs(loaded) do track:Destroy() end
+		return
+	end
+	for name, track in pairs(loaded) do
+		if track.Length <= 0 then
+			warn("[Animation] Asset unavailable:", name, config[name].Id)
+			for _, item in pairs(loaded) do item:Destroy() end
+			return
+		end
+	end
+
+	tracks = loaded
+	local function disableAnimate(instance)
+		if instance.Name ~= "Animate" or not instance:IsA("LocalScript") then return end
+		defaultAnimate = instance
+		defaultWasDisabled = instance.Disabled
+		instance.Disabled = true
+	end
+	animateConnection = model.ChildAdded:Connect(disableAnimate)
+	local animate = model:FindFirstChild("Animate")
+	if animate then disableAnimate(animate) end
+	for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+		if track.Priority.Value <= Enum.AnimationPriority.Movement.Value then
+			track:Stop(config.FadeTime)
+		end
+	end
+
+	landingUntil = 0
+	jumpUntil = 0
+	smoothedSpeed = 0
+	stateConnection = h.StateChanged:Connect(function(_, state)
+		if state == Enum.HumanoidStateType.Jumping then
+			landingUntil = 0
+			jumpUntil = os.clock() + math.clamp(tracks.Jump.Length, 0.12, 0.35)
+			play("Jump")
+		elseif state == Enum.HumanoidStateType.Landed then
+			jumpUntil = 0
+			landingUntil = os.clock() + math.min(tracks.Land.Length, 0.4)
+			play("Land")
+		end
+	end)
+	deathConnection = h.Died:Connect(function()
+		cleanup(false)
+	end)
+	ready = true
+	print("[Animation] Controller ready: 7 clips loaded")
+end
+
+RunService.Heartbeat:Connect(function(dt)
+	if not ready or character ~= player.Character or not humanoid or not root or humanoid.Health <= 0 then return end
+	local state = humanoid:GetState()
+	local now = os.clock()
+	local velocity = root.AssemblyLinearVelocity
+	local horizontal = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+	smoothedSpeed += (horizontal - smoothedSpeed) * (1 - math.exp(-15 * dt))
+
+	if state == Enum.HumanoidStateType.Seated or state == Enum.HumanoidStateType.Swimming or state == Enum.HumanoidStateType.PlatformStanding or state == Enum.HumanoidStateType.Ragdoll or state == Enum.HumanoidStateType.FallingDown then
+		if current then current:Stop(config.FadeTime); current = nil; currentName = nil end
+	elseif state == Enum.HumanoidStateType.Climbing then
+		play("Climb", math.clamp(math.abs(velocity.Y) / config.Climb.ReferenceSpeed, 0, 2))
+	elseif state == Enum.HumanoidStateType.Jumping or (state == Enum.HumanoidStateType.Freefall and now < jumpUntil) then
+		play("Jump")
+	elseif state == Enum.HumanoidStateType.Freefall then
+		play("Fall")
+	elseif now < landingUntil then
+		play("Land")
+	else
+		local gui = player.PlayerGui:FindFirstChild("Wardrobe")
+		local wardrobeOpen = gui and gui:IsA("ScreenGui") and gui.Enabled
+		if wardrobeOpen or smoothedSpeed < config.IdleThreshold then
+			play("Idle")
+		elseif smoothedSpeed >= config.RunThreshold or (currentName == "Sprint" and smoothedSpeed > config.RunThreshold - 1) then
+			play("Sprint", math.clamp(smoothedSpeed / config.Sprint.ReferenceSpeed, 0.35, 1.5))
+		else
+			play("Walk", math.clamp(smoothedSpeed / config.Walk.ReferenceSpeed, 0.35, 1.8))
+		end
+	end
+end)
+
+player.CharacterRemoving:Connect(function()
+	generation += 1
+	cleanup(false)
+end)
+
+player.CharacterAdded:Connect(bind)
+if player.Character then task.spawn(bind, player.Character) end

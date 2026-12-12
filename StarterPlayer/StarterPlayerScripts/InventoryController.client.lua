@@ -44,6 +44,7 @@ Theme.Icon(actions,"Utility")
 Theme.Icon(toggle,"Inventory")
 new("UIStroke",toggle,{Color=Theme.Line,Transparency=.35,Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
 new("UICorner",toggle,{CornerRadius=UDim.new(0,4)})
+local slotAction=new("BindableEvent",gui,{Name="ClothingSlotAction"})
 local data,selected,drag,busy=nil,nil,nil,false
 local context,dialog
 local clothingOverlay
@@ -153,6 +154,17 @@ local function choose(item)
 	selected=item.Id
 	info.Text=definitions[item.DefinitionId].Name.."  |  Condition "..math.round(item.Condition).."%  |  "..item.Quantity.." unit(s)"
 end
+slotAction.Event:Connect(function(slot)
+	if busy or drag or not data or not gui.Enabled then return end
+	local item=find(selected)
+	if item and definitions[item.DefinitionId].ClothingSlot==slot then
+		request("Equip",{Id=item.Id,Slot=slot})
+	elseif data.Equipped and data.Equipped[slot] then
+		request("Unequip",{Slot=slot})
+	else
+		info.Text="Select a matching clothing item first"
+	end
+end)
 local tiles={}
 local cells={}
 local shaded={}
@@ -168,6 +180,16 @@ end
 local function dimensions(item,rotated)
 	local d=definitions[item.DefinitionId]
 	return rotated and d.Height or d.Width,rotated and d.Width or d.Height
+end
+local function clothingTarget(item,position)
+	local slot=definitions[item.DefinitionId].ClothingSlot
+	local overlay=pg:FindFirstChild("SMClothingOverlay")
+	local target=slot and overlay and overlay.Enabled and overlay:FindFirstChild("ClothingSlot_"..slot,true)
+	if target then
+		local a=target.AbsolutePosition
+		local b=a+target.AbsoluteSize
+		if position.X>=a.X and position.X<=b.X and position.Y>=a.Y and position.Y<=b.Y then return slot end
+	end
 end
 local function candidate()
 	local item=find(drag.Id)
@@ -238,7 +260,7 @@ local function updateDrag()
 	tile.AnchorPoint=Vector2.new(0.5,0.5)
 	tile.Position=UDim2.fromScale(localPointer.X/grid.AbsoluteSize.X,localPointer.Y/grid.AbsoluteSize.Y)
 	tile.BackgroundColor3=Theme.Tile
-	local key=action..":"..x..":"..y..":"..w..":"..h
+	local key=action..":"..x..":"..y..":"..w..":"..h..":"..tostring(clothingTarget(item,drag.Position))
 	if drag.Key==key then return end
 	drag.Key=key
 	resetShading()
@@ -251,7 +273,9 @@ local function updateDrag()
 			end
 		end end
 	end
-	if action=="Merge" then
+	if clothingTarget(item,drag.Position) then
+		info.Text="Release to equip "..definitions[item.DefinitionId].Name
+	elseif action=="Merge" then
 		info.Text="Release to merge stacks"
 	elseif action=="Outside" then
 		info.Text="Outside storage | Release to cancel"
@@ -295,9 +319,12 @@ local function openMenu(item,pos)
 	choose(item)
 	local viewport=workspace.CurrentCamera.ViewportSize
 	context=new("Frame",gui,{Position=UDim2.fromOffset(math.clamp(pos.X,0,math.max(0,viewport.X-148)),math.clamp(pos.Y,0,math.max(0,viewport.Y-76))),Size=UDim2.fromOffset(148,76),BackgroundColor3=Theme.Panel,BorderSizePixel=0,ZIndex=41,Active=true})
-	local split=menuButton(context,"Split",4,item.Quantity>1)
+	local wearable=definitions[item.DefinitionId].ClothingSlot
+	local split=menuButton(context,wearable and "Equip" or "Split",4,wearable~=nil or item.Quantity>1)
 	local drop=menuButton(context,"Drop",40,true)
-	if item.Quantity>1 then split.Activated:Connect(function() splitPrompt(item) end) end
+	if wearable then
+		split.Activated:Connect(function() clearMenus();request("Equip",{Id=item.Id,Slot=wearable}) end)
+	elseif item.Quantity>1 then split.Activated:Connect(function() splitPrompt(item) end) end
 	drop.Activated:Connect(function() clearMenus();request("Drop",{Id=item.Id}) end)
 end
 render=function()
@@ -355,6 +382,13 @@ UIS.InputEnded:Connect(function(input)
 	local d=drag
 	local action,x,y,_,_,target=candidate()
 	if not gui.Enabled or not d.Active then clearDrag();return end
+	local item=find(d.Id)
+	local slot=item and clothingTarget(item,d.Position)
+	if slot then
+		clearDrag()
+		request("Equip",{Id=d.Id,Slot=slot})
+		return
+	end
 	if action=="Merge" or action=="Move" then
 		updateDrag()
 		local item=find(d.Id)

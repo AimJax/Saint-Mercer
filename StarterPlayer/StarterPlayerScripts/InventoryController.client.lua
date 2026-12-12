@@ -1,11 +1,13 @@
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
 local UIS=game:GetService("UserInputService")
+local CAS=game:GetService("ContextActionService")
 local StarterGui=game:GetService("StarterGui")
 local Input=require(script.Parent:WaitForChild("InputController"))
 local player=Players.LocalPlayer
 local pg=player:WaitForChild("PlayerGui")
-local remote=RS:WaitForChild("SMInventory")
+local remote=RS:WaitForChild("SMInventory",10)
+if not remote then warn("[Inventory] SMInventory remote missing; check InventoryService"); return end
 local definitions=require(RS:WaitForChild("ItemDefinitions"))
 local function new(class,parent,props)
 	local o=Instance.new(class)
@@ -39,7 +41,8 @@ end
 local function layout()
 	local camera=workspace.CurrentCamera
 	if camera then scale.Scale=math.min(1,(camera.ViewportSize.X-24)/540,(camera.ViewportSize.Y-24)/465) end
-	toggle.Visible=Input.IsTouch() and not gui.Enabled and not Input.IsWardrobeOpen()
+	toggle.Visible=not gui.Enabled and not Input.IsWardrobeOpen()
+	toggle.Text=Input.IsTouch() and "INV" or "INV [I]"
 end
 local function find(id)
 	for _,item in ipairs(data and data.Items or {}) do if item.Id==id then return item end end
@@ -132,7 +135,7 @@ rotate.Activated:Connect(rotateItem)
 split.Activated:Connect(function() if selected then request("Split",{Id=selected,Quantity=1}) end end)
 merge.Activated:Connect(function() if selected then mergeMode=true;info.Text="Select destination stack" end end)
 local function setOpen(open)
-	if open and not canOpen() then return end
+	if open and not canOpen() then warn("[Inventory] Open blocked: character unavailable, seated, ragdolled or wardrobe open"); return end
 	clearDrag()
 	mergeMode=false
 	gui.Enabled=open
@@ -142,10 +145,13 @@ local function setOpen(open)
 end
 close.Activated:Connect(function() setOpen(false) end)
 toggle.Activated:Connect(function() setOpen(not gui.Enabled) end)
+CAS:BindActionAtPriority("SMInventoryToggle",function(_,state)
+	if UIS:GetFocusedTextBox() then return Enum.ContextActionResult.Pass end
+	if state==Enum.UserInputState.Begin then setOpen(not gui.Enabled) end
+	return Enum.ContextActionResult.Sink
+end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.I)
 UIS.InputBegan:Connect(function(input,processed)
-	if processed then return end
-	if input.KeyCode==Enum.KeyCode.I then setOpen(not gui.Enabled)
-	elseif gui.Enabled and input.KeyCode==Enum.KeyCode.R then rotateItem() end
+	if not processed and gui.Enabled and input.KeyCode==Enum.KeyCode.R then rotateItem() end
 end)
 game:GetService("RunService").RenderStepped:Connect(function()
 	if gui.Enabled and not canOpen() then setOpen(false) end
@@ -161,3 +167,4 @@ workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindCamera)
 bindCamera()
 pcall(function() StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack,false) end)
 player.CharacterAdded:Connect(function() setOpen(false) end)
+print("[Inventory] Controller ready; I or INV button")

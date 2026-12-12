@@ -1,4 +1,5 @@
 local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
 local Input = require(script.Parent:WaitForChild("InputController"))
 
 local player = Players.LocalPlayer
@@ -18,7 +19,7 @@ local function create(name, label, action)
 	button.Text = label
 	button.AnchorPoint = Vector2.new(1, 1)
 	button.BackgroundColor3 = neutral
-	button.BackgroundTransparency = 0.18
+	button.BackgroundTransparency = 0.55
 	button.BorderSizePixel = 0
 	button.TextColor3 = Color3.fromRGB(240, 242, 245)
 	button.Font = Enum.Font.GothamMedium
@@ -26,15 +27,50 @@ local function create(name, label, action)
 	button.AutoButtonColor = false
 	button.Parent = gui
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 12)
+	corner.CornerRadius = UDim.new(0.5, 0)
 	corner.Parent = button
-	button.Activated:Connect(action)
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(185, 194, 201)
+	stroke.Transparency = 0.65
+	stroke.Thickness = 1
+	stroke.Parent = button
+	if action then button.Activated:Connect(action) end
 	return button
 end
 
-local walk = create("Walk", "Walk", Input.ToggleWalk)
-local sprint = create("Sprint", "Sprint", Input.ToggleSprint)
-local wardrobe = create("Wardrobe", "Clothes", Input.RequestWardrobe)
+local walk = create("Walk", "WALK", Input.ToggleWalk)
+local sprint = create("Sprint", "RUN", nil)
+local utilityOpen = false
+local wardrobe = create("Wardrobe", "Clothes", function()
+	utilityOpen = false
+	Input.RequestWardrobe()
+end)
+local utility = create("Utility", "⋯", function()
+	utilityOpen = not utilityOpen
+	wardrobe.Visible = utilityOpen
+end)
+local sprintTouch
+local function releaseSprint()
+	sprintTouch = nil
+	Input.SetMobileSprint(false)
+end
+sprint.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch and not sprintTouch then
+		sprintTouch = input
+		Input.SetMobileSprint(true)
+	end
+end)
+UIS.InputEnded:Connect(function(input)
+	if input == sprintTouch then releaseSprint() end
+end)
+UIS.WindowFocusReleased:Connect(releaseSprint)
+gui:GetPropertyChangedSignal("Enabled"):Connect(function()
+	if not gui.Enabled then
+		releaseSprint()
+		utilityOpen = false
+		wardrobe.Visible = false
+	end
+end)
 
 local playerGui = player:WaitForChild("PlayerGui")
 local humanoid
@@ -59,20 +95,27 @@ local function refresh()
 	local onFoot = humanoid ~= nil and not humanoid.SeatPart
 	walk.Visible = onFoot
 	sprint.Visible = onFoot
+	utility.Visible = onFoot
+	wardrobe.Visible = onFoot and utilityOpen
+	if not onFoot or not sprinting then releaseSprint() end
+	sprint.BackgroundTransparency = sprinting and 0.25 or 0.55
+	walk.BackgroundTransparency = walking and 0.25 or 0.55
 end
 
 local function layout()
 	local height = gui.AbsoluteSize.Y
-	local size = math.clamp(math.floor(height * 0.13), 48, 72)
-	local edge = 14
-	local jumpReserve = math.max(128, math.floor(height * 0.29))
-	walk.Size = UDim2.fromOffset(size, size)
+	local size = math.clamp(math.floor(height * 0.12), 44, 64)
+	local edge = 18
+	local jumpReserve = math.max(118, math.floor(height * 0.30))
+	walk.Size = UDim2.fromOffset(math.max(48, size), 34)
+	walk.AnchorPoint = Vector2.new(0.5, 1)
+	walk.Position = UDim2.new(0, 82, 1, -math.max(156, height * 0.46))
 	sprint.Size = UDim2.fromOffset(size, size)
-	wardrobe.Size = UDim2.fromOffset(math.max(88, size), 48)
 	sprint.Position = UDim2.new(1, -edge, 1, -jumpReserve)
-	walk.Position = UDim2.new(1, -edge - size - 10, 1, -jumpReserve)
-	wardrobe.AnchorPoint = Vector2.new(1, 0)
-	wardrobe.Position = UDim2.new(1, -edge, 0, 54)
+	utility.Size = UDim2.fromOffset(42, 42)
+	utility.Position = UDim2.new(1, -edge, 0.48, 0)
+	wardrobe.Size = UDim2.fromOffset(80, 44)
+	wardrobe.Position = UDim2.new(1, -edge - 52, 0.48, 0)
 end
 
 local function positionThumbstick()

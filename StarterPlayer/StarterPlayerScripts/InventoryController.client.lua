@@ -212,10 +212,22 @@ local function inside(object,p)
 	local a,b=object.AbsolutePosition,object.AbsolutePosition+object.AbsoluteSize
 	return p.X>=a.X and p.X<b.X and p.Y>=a.Y and p.Y<b.Y
 end
+local function worldDropTarget(p)
+	if not inside(shade,p) or inside(panel,p) then return false end
+	local overlay=pg:FindFirstChild("SMClothingOverlay")
+	if overlay and overlay.Enabled then
+		for _,object in ipairs(overlay:GetDescendants()) do
+			if object:IsA("GuiButton") and object.Visible and inside(object,p) then return false end
+		end
+	end
+	return true
+end
 local function candidate()
 	local item=find(drag.Id)
 	local w,h=dimensions(item,drag.Rotated)
-	if not inside(scroll,drag.Position) then return "Outside",1,1,w,h end
+	if not inside(scroll,drag.Position) then
+		return worldDropTarget(drag.Position) and "Drop" or "Outside",1,1,w,h
+	end
 	local dest,targetGrid
 	for _,section in ipairs(sections) do
 		if inside(section.Grid,drag.Position) then dest=section.Data;targetGrid=section.Grid;break end
@@ -279,7 +291,7 @@ local function updateDrag()
 	local action,x,y,w,h,target,dest=candidate()
 	local tile=drag.Tile
 	local dw,dh=dimensions(item,drag.Rotated)
-	if multiple() then
+	do
 		scroll.ScrollingEnabled=false
 		if not drag.Ghost then
 			drag.Ghost=tile:Clone()
@@ -295,20 +307,11 @@ local function updateDrag()
 		local p=drag.Position-shade.AbsolutePosition
 		local half=ghost.AbsoluteSize/2
 		ghost.Position=UDim2.fromOffset(math.clamp(p.X,half.X,math.max(half.X,shade.AbsoluteSize.X-half.X)),math.clamp(p.Y,half.Y,math.max(half.Y,shade.AbsoluteSize.Y-half.Y)))
-	else
-		local localPointer=drag.Position-grid.AbsolutePosition
-		local half=Vector2.new((dw-3/cellW)/data.Width*grid.AbsoluteSize.X/2,(dh-3/cellH)/data.Height*grid.AbsoluteSize.Y/2)
-		localPointer=Vector2.new(math.clamp(localPointer.X,half.X,math.max(half.X,grid.AbsoluteSize.X-half.X)),math.clamp(localPointer.Y,half.Y,math.max(half.Y,grid.AbsoluteSize.Y-half.Y)))
-		tile.AutoButtonColor=false
-		tile.ZIndex=12
-		tile.Visible=true
-		tile.Size=UDim2.fromScale((dw-3/cellW)/data.Width,(dh-3/cellH)/data.Height)
-		tile.AnchorPoint=Vector2.new(.5,.5)
-		tile.Position=UDim2.fromScale(localPointer.X/grid.AbsoluteSize.X,localPointer.Y/grid.AbsoluteSize.Y)
-		tile.BackgroundColor3=Theme.Tile
 	end
 	if clothingTarget(item,drag.Position) then
 		info.Text="Release to equip "..definitions[item.DefinitionId].Name
+	elseif action=="Drop" then
+		info.Text="Release to drop on ground"
 	elseif action=="Store" then
 		info.Text="Release to store inside bag"
 	elseif action=="Merge" then
@@ -475,6 +478,9 @@ UIS.InputEnded:Connect(function(input)
 		clearDrag()
 		request("Equip",{Id=d.Id,Slot=slot})
 		return
+	end
+	if action=="Drop" then
+		clearDrag();request("Drop",{Id=d.Id});return
 	end
 	if action=="Store" then
 		clearDrag();request("StoreInBag",{Id=d.Id,Target=target});return

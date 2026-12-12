@@ -11,6 +11,7 @@ local function remove(prompt)
 	if entry.pressed then prompt:InputHoldEnd() end
 	for _,connection in ipairs(entry.connections) do connection:Disconnect() end
 	entry.gui:Destroy()
+	if entry.anchor then entry.anchor:Destroy() end
 end
 PPS.PromptHidden:Connect(remove)
 PPS.PromptShown:Connect(function(prompt,inputType)
@@ -21,22 +22,39 @@ PPS.PromptShown:Connect(function(prompt,inputType)
 	billboard.Name="SMItemPrompt"
 	billboard.Adornee=prompt.Parent
 	billboard.Size=UDim2.fromOffset(touch and 160 or 148,touch and 44 or 24)
-	-- World-up clearance based on the actual rotated drop geometry.
+	-- Project the center of the full asset onto the billboard, then lift
+	-- it vertically in screen space so orbiting the camera cannot shift
+	-- the label sideways relative to the asset.
 	local part=prompt.Parent
-	local top=0.5
+	local anchor
 	if part:IsA("BasePart") then
-		local function topOf(p)
+		local low=Vector3.new(math.huge,math.huge,math.huge)
+		local high=-low
+		local function include(p)
 			local cf,size=p.CFrame,p.Size
-			return p.Position.Y+0.5*(math.abs(cf.RightVector.Y)*size.X+math.abs(cf.UpVector.Y)*size.Y+math.abs(cf.LookVector.Y)*size.Z)
+			for _,x in ipairs({-1,1}) do
+				for _,y in ipairs({-1,1}) do
+					for _,z in ipairs({-1,1}) do
+						local v=cf:PointToWorldSpace(Vector3.new(x*size.X,y*size.Y,z*size.Z)*.5)
+						low=Vector3.new(math.min(low.X,v.X),math.min(low.Y,v.Y),math.min(low.Z,v.Z))
+						high=Vector3.new(math.max(high.X,v.X),math.max(high.Y,v.Y),math.max(high.Z,v.Z))
+					end
+				end
+			end
 		end
-		local highest=topOf(part)
+		include(part)
 		for _,child in ipairs(part:GetDescendants()) do
-			if child:IsA("BasePart") then highest=math.max(highest,topOf(child)) end
+			if child:IsA("BasePart") then include(child) end
 		end
-		top=highest-part.Position.Y
+		anchor=Instance.new("Attachment")
+		anchor.Name="SMLocalPromptAnchor"
+		anchor.Position=part.CFrame:PointToObjectSpace((low+high)*.5)
+		anchor.Parent=part
+		billboard.Adornee=anchor
 	end
-	billboard.StudsOffsetWorldSpace=Vector3.new(0,top+0.25,0)
-	billboard.SizeOffset=Vector2.new(0,0.5)
+	billboard.StudsOffsetWorldSpace=Vector3.zero
+	billboard.StudsOffset=Vector3.zero
+	billboard.SizeOffset=Vector2.new(0,touch and 1.0 or 1.65)
 	billboard.AlwaysOnTop=true
 	billboard.Active=true
 	billboard.Parent=pg
@@ -60,7 +78,7 @@ PPS.PromptShown:Connect(function(prompt,inputType)
 	local key=inputType==Enum.ProximityPromptInputType.Gamepad and prompt.GamepadKeyCode.Name or prompt.KeyboardKeyCode.Name
 	label.Text=(touch and "+  " or "["..key.."]  ")..prompt.ObjectText
 	label.Parent=button
-	local entry={gui=billboard,connections={},pressed=false}
+	local entry={gui=billboard,anchor=anchor,connections={},pressed=false}
 	active[prompt]=entry
 	local function release()
 		if entry.pressed then entry.pressed=false;prompt:InputHoldEnd() end

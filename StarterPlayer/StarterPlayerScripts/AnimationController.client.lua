@@ -26,10 +26,13 @@ local ready = false
 local lastStepAt = -math.huge
 local fallSpeed = 0
 local HARD_LANDING_SPEED = 65
+local FALL_ANIMATION_SPEED = 40
+local voluntaryJump = false
 
 local function cleanup(restoreDefault)
 	ready = false
 	fallSpeed = 0
+	voluntaryJump = false
 	if humanoid then humanoid:SetAttribute("SMHardLandingUntil", 0) end
 	if muteConnection then muteConnection:Disconnect(); muteConnection = nil end
 	for _, connection in ipairs(markerConnections) do connection:Disconnect() end
@@ -166,16 +169,21 @@ local function bind(model)
 	smoothedSpeed = 0
 	stateConnection = h.StateChanged:Connect(function(previousState, state)
 		if state == Enum.HumanoidStateType.Jumping then
+			voluntaryJump = true
 			fallSpeed = 0
 			landingUntil = 0
 			jumpUntil = os.clock() + math.clamp(tracks.Jump.Length, 0.12, 0.35)
 			play("Jump")
 		elseif state == Enum.HumanoidStateType.Freefall then
-			if previousState ~= Enum.HumanoidStateType.Jumping then fallSpeed = 0 end
+			if previousState ~= Enum.HumanoidStateType.Jumping then
+				fallSpeed = 0
+				voluntaryJump = false
+			end
 			fallSpeed = math.max(fallSpeed, -r.AssemblyLinearVelocity.Y)
 		elseif state == Enum.HumanoidStateType.Landed then
 			local impactSpeed = math.clamp(math.max(fallSpeed, -r.AssemblyLinearVelocity.Y), 0, 160)
 			fallSpeed = 0
+			voluntaryJump = false
 			h:SetAttribute("SMLandingImpactSpeed", impactSpeed)
 			h:SetAttribute("SMLandingSequence", (h:GetAttribute("SMLandingSequence") or 0) + 1)
 			if impactSpeed >= 12 then
@@ -194,6 +202,7 @@ local function bind(model)
 			end
 		elseif state ~= Enum.HumanoidStateType.Jumping then
 			fallSpeed = 0
+			voluntaryJump = false
 		end
 	end)
 	deathConnection = h.Died:Connect(function()
@@ -223,10 +232,20 @@ RunService.Heartbeat:Connect(function(dt)
 		if current then current:Stop(config.FadeTime); current = nil; currentName = nil end
 	elseif state == Enum.HumanoidStateType.Climbing then
 		play("Climb", math.clamp(math.abs(velocity.Y) / config.Climb.ReferenceSpeed, 0, 2))
-	elseif state == Enum.HumanoidStateType.Jumping or (state == Enum.HumanoidStateType.Freefall and now < jumpUntil and velocity.Y > 0) then
+	elseif state == Enum.HumanoidStateType.Jumping then
 		play("Jump")
 	elseif state == Enum.HumanoidStateType.Freefall then
-		play("Fall")
+		if fallSpeed >= FALL_ANIMATION_SPEED then
+			play("Fall")
+		elseif voluntaryJump then
+			play("Jump")
+			local track = tracks.Jump
+			if track.IsPlaying and track.TimePosition >= track.Length - 0.06 then
+				track:AdjustSpeed(0)
+			end
+		elseif currentName == "Fall" then
+			play("Fall")
+		end
 	elseif now < landingUntil and ((humanoid:GetAttribute("SMHardLandingUntil") or 0) > now or (smoothedSpeed < 1.5 and humanoid.MoveDirection.Magnitude < 0.05)) then
 		play("Land")
 	else

@@ -23,9 +23,9 @@ local function bindCharacter(model)
 	character = model
 	humanoid = nil
 	root = nil
-	local h = model:WaitForChild("Humanoid")
-	local r = model:WaitForChild("HumanoidRootPart")
-	if player.Character ~= model then return end
+	local h = model:WaitForChild("Humanoid", 10)
+	local r = model:WaitForChild("HumanoidRootPart", 10)
+	if player.Character ~= model or character ~= model or not h or not r then return end
 	humanoid = h
 	root = r
 	speed = 0
@@ -109,6 +109,13 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 			root.CFrame = root.CFrame:Lerp(desired, 1 - math.exp(-TURN_RESPONSE * dt))
 		end
 	end
+end)
+
+player.CharacterRemoving:Connect(function(model)
+	if character ~= model then return end
+	character, humanoid, root = nil, nil, nil
+	speed = 0
+	lastDirection = Vector3.zero
 end)
 
 player.CharacterAdded:Connect(bindCharacter)

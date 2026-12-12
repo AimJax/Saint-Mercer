@@ -71,7 +71,7 @@ local function layout()
 		if safeSize.X<1 or safeSize.Y<1 then safeSize=viewport;safeOrigin=Vector2.zero end
 		local margin=touch and 6 or math.clamp(viewport.X*.018,10,24)
 		local portrait=touch and safeSize.Y>safeSize.X
-		local maxW=portrait and safeSize.X-2*margin or safeSize.X*(touch and .60 or .55)-2*margin
+		local maxW=portrait and safeSize.X-2*margin or safeSize.X*.55-2*margin
 		local maxH=portrait and safeSize.Y*.57 or safeSize.Y-2*margin
 		local reserved=touch and 100 or 70
 		local factor=math.max(.1,math.min(touch and 1.35 or 1,maxW/492,(maxH-reserved)/360))
@@ -288,7 +288,8 @@ render=function()
 	if not data then return end
 	status.Text=string.format("CAPACITY   |   %.2f kg   |   %d x %d",data.Weight,data.Width,data.Height)
 	for y=1,data.Height do for x=1,data.Width do
-		cells[(y-1)*data.Width+x]=new("Frame",grid,{Position=UDim2.fromOffset((x-1)*cellW,(y-1)*cellH),Size=UDim2.fromOffset(cellW-1,cellH-1),BackgroundColor3=Theme.Cell,BorderSizePixel=0})
+		cells[(y-1)*data.Width+x]=new("Frame",grid,{Position=UDim2.fromOffset((x-1)*cellW,(y-1)*cellH),Size=UDim2.fromOffset(cellW,cellH),BackgroundColor3=Theme.Cell,BorderSizePixel=0})
+		new("UIStroke",cells[(y-1)*data.Width+x],{Color=Color3.fromRGB(15,20,16),Thickness=1,Transparency=0,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
 	end end
 	for _,item in ipairs(data.Items) do
 		local d=definitions[item.DefinitionId]
@@ -396,8 +397,9 @@ RunService:BindToRenderStep("SaintMercerInventory",Enum.RenderPriority.Camera.Va
 	local target=shade.AbsolutePosition+Vector2.new((gui:GetAttribute("PreviewX") or 0)+width/2,(gui:GetAttribute("PreviewY") or 0)+height/2)
 	local fullSize=shade.AbsoluteSize
 	local portrait=gui:GetAttribute("PreviewPortrait")
-	local distance=math.max(10,10*fullSize.Y/math.max(width,1),portrait and 9*fullSize.Y/math.max(height,1) or 0)
-	if UIS.TouchEnabled or width<420 then distance=math.max(distance,14*fullSize.Y/math.max(width,1),9*fullSize.Y/math.max(height,1)) end
+	-- Match the desktop character-to-screen height ratio on every landscape device.
+	local distance=10
+	if portrait then distance=10*fullSize.Y/math.max(height,1) end
 	local front=CFrame.lookAt(center+root.CFrame.LookVector*distance,center)
 	camera.CameraType=Enum.CameraType.Scriptable
 	camera.FieldOfViewMode=Enum.FieldOfViewMode.Vertical

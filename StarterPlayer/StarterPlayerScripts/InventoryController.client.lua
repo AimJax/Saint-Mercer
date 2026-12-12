@@ -5,6 +5,7 @@ local CAS=game:GetService("ContextActionService")
 local StarterGui=game:GetService("StarterGui")
 local GuiService=game:GetService("GuiService")
 local Input=require(script.Parent:WaitForChild("InputController"))
+local Theme=require(script.Parent:WaitForChild("UITheme"))
 local CharacterState=require(script.Parent:WaitForChild("CharacterState"))
 local player=Players.LocalPlayer
 local pg=player:WaitForChild("PlayerGui")
@@ -18,11 +19,11 @@ local function new(class,parent,props)
 	return o
 end
 local function button(parent,text,pos,size)
-	return new("TextButton",parent,{Text=text,Position=pos,Size=size,BackgroundColor3=Color3.fromRGB(48,55,62),BorderSizePixel=0,TextColor3=Color3.fromRGB(230,234,238),TextSize=14,Font=Enum.Font.GothamMedium})
+	return new("TextButton",parent,{Text=text,Position=pos,Size=size,BackgroundColor3=Theme.Button,BorderSizePixel=0,TextColor3=Theme.Text,TextSize=14,Font=Enum.Font.GothamMedium})
 end
 local gui=new("ScreenGui",pg,{Name="SMInventoryUI",ResetOnSpawn=false,IgnoreGuiInset=true,ScreenInsets=Enum.ScreenInsets.None,ClipToDeviceSafeArea=false,DisplayOrder=15,Enabled=false})
 local shade=new("Frame",gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(8,11,14),BackgroundTransparency=0.82,BorderSizePixel=0,Active=true})
-local panel=new("Frame",shade,{AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-24,.5,0),Size=UDim2.fromOffset(516,501),BackgroundColor3=Color3.fromRGB(24,29,34),BackgroundTransparency=.12,BorderSizePixel=0})
+local panel=new("Frame",shade,{AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-24,.5,0),Size=UDim2.fromOffset(516,501),BackgroundColor3=Theme.Panel,BackgroundTransparency=.12,BorderSizePixel=0})
 new("UICorner",panel,{CornerRadius=UDim.new(0,12)})
 new("UIStroke",panel,{Color=Color3.fromRGB(100,109,118),Transparency=.75,Thickness=1})
 local scale=new("UIScale",panel,{Scale=1})
@@ -37,6 +38,10 @@ for _,object in ipairs({close,rotate,actions}) do new("UICorner",object,{CornerR
 actions.Visible=Input.IsTouch()
 local shortcut=new("ScreenGui",pg,{Name="SMInventoryShortcut",ResetOnSpawn=false,DisplayOrder=4})
 local toggle=button(shortcut,"INV",UDim2.new(1,-98,0,60),UDim2.fromOffset(82,36))
+Theme.Icon(close,"Close")
+Theme.Icon(rotate,"Rotate")
+Theme.Icon(actions,"Utility")
+Theme.Icon(toggle,"Inventory")
 local data,selected,drag,busy=nil,nil,nil,false
 local context,dialog
 local function clearMenus()
@@ -46,7 +51,7 @@ end
 local cellW,cellH=60,60
 local function canOpen()
 	local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	return h and not Input.IsWardrobeOpen() and CharacterState.Resolve(h,false,os.clock())=="Grounded"
+	return h and CharacterState.Resolve(h,false,os.clock())=="Grounded"
 end
 local function layout()
 	local camera=workspace.CurrentCamera
@@ -54,11 +59,11 @@ local function layout()
 		local viewport=camera.ViewportSize
 		local margin=math.clamp(viewport.X*.018,10,24)
 		panel.Position=UDim2.new(1,-margin,.5,0)
+		gui:SetAttribute("PreviewWidth",viewport.X-panel.AbsoluteSize.X-margin)
 		scale.Scale=math.min(1,math.max(.25,(viewport.X*.55-margin*2)/516),math.max(.25,(viewport.Y-32)/501))
 	end
 	actions.Visible=Input.IsTouch()
-	toggle.Visible=not gui.Enabled and not Input.IsWardrobeOpen()
-	toggle.Text=Input.IsTouch() and "INV" or "INV [TAB]"
+	toggle.Visible=Input.IsTouch() and not gui.Enabled
 end
 local function find(id)
 	for _,item in ipairs(data and data.Items or {}) do if item.Id==id then return item end end
@@ -80,7 +85,7 @@ local tiles={}
 local cells={}
 local shaded={}
 local function resetShading()
-	for _,cell in ipairs(shaded) do cell.BackgroundColor3=Color3.fromRGB(34,40,46) end
+	for _,cell in ipairs(shaded) do cell.BackgroundColor3=Theme.Cell end
 	table.clear(shaded)
 end
 local RunService=game:GetService("RunService")
@@ -161,7 +166,7 @@ local function updateDrag()
 	tile.Size=UDim2.fromScale((dw-3/cellW)/data.Width,(dh-3/cellH)/data.Height)
 	tile.AnchorPoint=Vector2.new(0.5,0.5)
 	tile.Position=UDim2.fromScale(localPointer.X/grid.AbsoluteSize.X,localPointer.Y/grid.AbsoluteSize.Y)
-	tile.BackgroundColor3=Color3.fromRGB(59,73,81)
+	tile.BackgroundColor3=Theme.Tile
 	local key=action..":"..x..":"..y..":"..w..":"..h
 	if drag.Key==key then return end
 	drag.Key=key
@@ -230,7 +235,7 @@ render=function()
 	if not data then return end
 	status.Text=string.format("TEST STORAGE   |   %.2f kg   |   %d x %d",data.Weight,data.Width,data.Height)
 	for y=1,data.Height do for x=1,data.Width do
-		cells[(y-1)*data.Width+x]=new("Frame",grid,{Position=UDim2.fromOffset((x-1)*cellW,(y-1)*cellH),Size=UDim2.fromOffset(cellW-1,cellH-1),BackgroundColor3=Color3.fromRGB(34,40,46),BorderSizePixel=0})
+		cells[(y-1)*data.Width+x]=new("Frame",grid,{Position=UDim2.fromOffset((x-1)*cellW,(y-1)*cellH),Size=UDim2.fromOffset(cellW-1,cellH-1),BackgroundColor3=Theme.Cell,BorderSizePixel=0})
 	end end
 	for _,item in ipairs(data.Items) do
 		local d=definitions[item.DefinitionId]
@@ -239,9 +244,9 @@ render=function()
 		tiles[item.Id]=tile
 		tile.TextWrapped=true
 		tile.TextSize=12
-		tile.BackgroundColor3=Color3.fromRGB(59,73,81)
+		tile.BackgroundColor3=Theme.Tile
 		new("UICorner",tile,{CornerRadius=UDim.new(0,3)})
-		new("UIStroke",tile,{Color=Color3.fromRGB(95,111,121),Thickness=1,Transparency=.35,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+		new("UIStroke",tile,{Color=Theme.Line,Thickness=1,Transparency=.35,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
 		tile.InputBegan:Connect(function(input)
 			if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then beginDrag(item,input)
 			elseif input.UserInputType==Enum.UserInputType.MouseButton2 then openMenu(item,point(input)) end
@@ -334,6 +339,7 @@ RunService:BindToRenderStep("SaintMercerInventory",Enum.RenderPriority.Camera.Va
 	local viewport=camera.ViewportSize
 	local center=root.Position+Vector3.new(0,.2,0)
 	local available=math.max(.15,(viewport.X-panel.AbsoluteSize.X-24)/math.max(viewport.X,1))
+	gui:SetAttribute("PreviewWidth",viewport.X-panel.AbsoluteSize.X-24)
 	local screenX=available*.5
 	local distance=math.max(10,10*viewport.Y/math.max(viewport.X*available,1))
 	local forward=root.CFrame.LookVector

@@ -32,6 +32,7 @@ local gaitPhase = 0
 local gaitAmplitude = 0
 local ragdollOffset = Vector3.zero
 local wasRagdolled = false
+local recoveryOffset = Vector3.zero
 
 local function wardrobeOpen()
 	local gui = playerGui:FindFirstChild("Wardrobe")
@@ -97,6 +98,7 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 		characterRef = character
 		wasRagdolled = false
 		ragdollOffset = Vector3.zero
+		recoveryOffset = Vector3.zero
 		gaitAmplitude = 0
 		gaitPhase = 0
 		landingSequence = humanoid:GetAttribute("SMLandingSequence") or 0
@@ -183,7 +185,7 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 		end
 	end
 	gaitAmplitude += (gaitTarget - gaitAmplitude) * (1 - math.exp(-10 * dt))
-	if not capture then gaitAmplitude = 0 end
+	if not capture or ragdolled then gaitAmplitude = 0 end
 	if gaitAmplitude > 0.001 then
 		gaitPhase = (gaitPhase + math.pi * cadence * math.min(dt, 0.1)) % (2 * math.pi)
 	else
@@ -198,14 +200,22 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 		-- Follow the rendered body rather than a delayed world-space focus.
 		-- Smooth only the transition offset, not the falling body's translation.
 		if not wasRagdolled then
+			recoveryOffset = Vector3.zero
 			ragdollOffset = focus - target
 			if ragdollOffset.Magnitude > 2 then ragdollOffset = ragdollOffset.Unit * 2 end
 		end
 		ragdollOffset *= math.exp(-24 * dt)
 		focus = target + ragdollOffset
 	elseif wasRagdolled then
-		focus = target
+		recoveryOffset = focus - target
+		if recoveryOffset.Magnitude > 2 then recoveryOffset = recoveryOffset.Unit * 2 end
+		recoveryOffset *= math.exp(-14 * dt)
+		focus = target + recoveryOffset
+	elseif recoveryOffset.Magnitude > 0.01 then
+		recoveryOffset *= math.exp(-14 * dt)
+		focus = target + recoveryOffset
 	else
+		recoveryOffset = Vector3.zero
 		focus = focus:Lerp(target, 1 - math.exp(-22 * dt))
 	end
 	wasRagdolled = ragdolled

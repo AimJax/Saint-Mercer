@@ -41,11 +41,16 @@ local function preload()
 		for first = 1, #ids, 16 do
 			local batch = {}
 			for i = first, math.min(first + 15, #ids) do
-				table.insert(batch, ids[i])
+				local sound = Instance.new("Sound")
+				sound.SoundId = ids[i]
+				table.insert(batch, sound)
 			end
 			local ok, err = pcall(function()
 				ContentProvider:PreloadAsync(batch)
 			end)
+			for _, sound in ipairs(batch) do
+				sound:Destroy()
+			end
 			if not ok then warn("[Footstep] Preload failed:", err) end
 			task.wait()
 		end

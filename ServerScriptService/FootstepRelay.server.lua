@@ -10,13 +10,19 @@ local last = {}
 local pending = {}
 local elapsed = 0
 
-remote.OnServerEvent:Connect(function(player, character, foot)
+remote.OnServerEvent:Connect(function(player, character, foot, impactSpeed)
 	if not character or character ~= player.Character then return end
 	if foot ~= "LeftFoot" and foot ~= "RightFoot" and foot ~= "HumanoidRootPart" then return end
 	local root = character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if not root or not humanoid or humanoid.Health <= 0 or humanoid.SeatPart then return end
 	local impact = foot == "HumanoidRootPart"
+	if impact then
+		if typeof(impactSpeed) ~= "number" or impactSpeed ~= impactSpeed or impactSpeed < 12 or impactSpeed > 160 then return end
+		impactSpeed = math.floor(impactSpeed + 0.5)
+	else
+		impactSpeed = nil
+	end
 	local now = os.clock()
 	local entry = last[player]
 	if not entry or entry.character ~= character then
@@ -31,7 +37,7 @@ remote.OnServerEvent:Connect(function(player, character, foot)
 	local events = pending[player]
 	if not events then events = {}; pending[player] = events end
 	if #events >= 2 then return end
-	table.insert(events, {character, foot, now})
+	table.insert(events, {character, foot, now, impactSpeed})
 end)
 
 Players.PlayerRemoving:Connect(function(player)
@@ -54,7 +60,7 @@ RunService.Heartbeat:Connect(function(dt)
 		if root then
 			for _, item in ipairs(items) do
 				if item[1] == character and now - item[3] <= 0.2 then
-					table.insert(sources, {owner = owner, character = character, foot = item[2], position = root.Position})
+					table.insert(sources, {owner = owner, character = character, foot = item[2], position = root.Position, impactSpeed = item[4]})
 				end
 			end
 		end
@@ -75,7 +81,7 @@ RunService.Heartbeat:Connect(function(dt)
 		local batch = {}
 		for i = 1, math.min(8, #candidates) do
 			local source = candidates[i].source
-			table.insert(batch, {source.owner, source.character, source.foot})
+			table.insert(batch, {source.owner, source.character, source.foot, source.impactSpeed})
 		end
 		if #batch > 0 then remote:FireClient(observer, batch) end
 	end

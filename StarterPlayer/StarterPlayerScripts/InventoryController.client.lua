@@ -18,17 +18,17 @@ end
 local function button(parent,text,pos,size)
 	return new("TextButton",parent,{Text=text,Position=pos,Size=size,BackgroundColor3=Color3.fromRGB(48,55,62),BorderSizePixel=0,TextColor3=Color3.fromRGB(230,234,238),TextSize=14,Font=Enum.Font.GothamMedium})
 end
-local gui=new("ScreenGui",pg,{Name="SMInventoryUI",ResetOnSpawn=false,IgnoreGuiInset=true,DisplayOrder=15,Enabled=false})
+local gui=new("ScreenGui",pg,{Name="SMInventoryUI",ResetOnSpawn=false,IgnoreGuiInset=true,ScreenInsets=Enum.ScreenInsets.None,ClipToDeviceSafeArea=false,DisplayOrder=15,Enabled=false})
 local shade=new("Frame",gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(8,11,14),BackgroundTransparency=0.25,BorderSizePixel=0,Active=true})
-local panel=new("Frame",shade,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(540,465),BackgroundColor3=Color3.fromRGB(24,29,34),BorderSizePixel=0})
+local panel=new("Frame",shade,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(516,501),BackgroundColor3=Color3.fromRGB(24,29,34),BorderSizePixel=0})
 local scale=new("UIScale",panel,{Scale=1})
 local title=new("TextLabel",panel,{Position=UDim2.fromOffset(18,12),Size=UDim2.fromOffset(420,32),BackgroundTransparency=1,Text="INVENTORY",Font=Enum.Font.GothamBold,TextSize=20,TextColor3=Color3.fromRGB(232,235,238),TextXAlignment=Enum.TextXAlignment.Left})
-local close=button(panel,"X",UDim2.fromOffset(484,12),UDim2.fromOffset(38,32))
-local status=new("TextLabel",panel,{Position=UDim2.fromOffset(18,46),Size=UDim2.fromOffset(504,24),BackgroundTransparency=1,Text="",TextColor3=Color3.fromRGB(168,181,192),TextSize=13,TextXAlignment=Enum.TextXAlignment.Left})
-local grid=new("Frame",panel,{Position=UDim2.fromOffset(18,78),Size=UDim2.fromOffset(504,324),BackgroundColor3=Color3.fromRGB(13,17,20),BorderSizePixel=0,Active=true,ClipsDescendants=true})
-local info=new("TextLabel",panel,{Position=UDim2.fromOffset(18,405),Size=UDim2.fromOffset(504,20),BackgroundTransparency=1,Text="",TextSize=12,TextColor3=Color3.fromRGB(192,202,212),TextXAlignment=Enum.TextXAlignment.Left})
-local rotate=button(panel,"Rotate [R]",UDim2.fromOffset(18,429),UDim2.fromOffset(120,26))
-local actions=button(panel,"Actions",UDim2.fromOffset(146,429),UDim2.fromOffset(110,26))
+local close=button(panel,"X",UDim2.fromOffset(460,12),UDim2.fromOffset(38,32))
+local status=new("TextLabel",panel,{Position=UDim2.fromOffset(18,46),Size=UDim2.fromOffset(480,24),BackgroundTransparency=1,Text="",TextColor3=Color3.fromRGB(168,181,192),TextSize=13,TextXAlignment=Enum.TextXAlignment.Left})
+local grid=new("Frame",panel,{Position=UDim2.fromOffset(18,78),Size=UDim2.fromOffset(480,360),BackgroundColor3=Color3.fromRGB(13,17,20),BorderSizePixel=0,Active=true,ClipsDescendants=true})
+local info=new("TextLabel",panel,{Position=UDim2.fromOffset(18,441),Size=UDim2.fromOffset(480,20),BackgroundTransparency=1,Text="",TextSize=12,TextColor3=Color3.fromRGB(192,202,212),TextXAlignment=Enum.TextXAlignment.Left})
+local rotate=button(panel,"Rotate [R]",UDim2.fromOffset(18,465),UDim2.fromOffset(120,26))
+local actions=button(panel,"Actions",UDim2.fromOffset(146,465),UDim2.fromOffset(110,26))
 actions.Visible=Input.IsTouch()
 local shortcut=new("ScreenGui",pg,{Name="SMInventoryShortcut",ResetOnSpawn=false,DisplayOrder=4})
 local toggle=button(shortcut,"INV",UDim2.new(1,-98,0,60),UDim2.fromOffset(82,36))
@@ -38,14 +38,14 @@ local function clearMenus()
 	if context then context:Destroy();context=nil end
 	if dialog then dialog:Destroy();dialog=nil end
 end
-local cellW,cellH=63,54
+local cellW,cellH=60,60
 local function canOpen()
 	local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	return h and h.Health>0 and not h:GetAttribute("SMRagdolled") and not Input.IsWardrobeOpen() and not h.SeatPart
 end
 local function layout()
 	local camera=workspace.CurrentCamera
-	if camera then scale.Scale=math.min(1,(camera.ViewportSize.X-24)/540,(camera.ViewportSize.Y-24)/465) end
+	if camera then scale.Scale=math.min(1,(camera.ViewportSize.X-24)/516,(camera.ViewportSize.Y-24)/501) end
 	actions.Visible=Input.IsTouch()
 	toggle.Visible=not gui.Enabled and not Input.IsWardrobeOpen()
 	toggle.Text=Input.IsTouch() and "INV" or "INV [TAB]"
@@ -67,6 +67,12 @@ local function choose(item)
 	info.Text=definitions[item.DefinitionId].Name.."  |  Condition "..math.round(item.Condition).."%  |  "..item.Quantity.." unit(s)"
 end
 local tiles={}
+local cells={}
+local shaded={}
+local function resetShading()
+	for _,cell in ipairs(shaded) do cell.BackgroundColor3=Color3.fromRGB(34,40,46) end
+	table.clear(shaded)
+end
 local RunService=game:GetService("RunService")
 local function point(input)
 	if input.UserInputType==Enum.UserInputType.Touch then return Vector2.new(input.Position.X,input.Position.Y) end
@@ -83,8 +89,8 @@ local function candidate()
 	local origin=grid.AbsolutePosition
 	local pointer=drag.Position-origin
 	local px,py=math.floor(pointer.X/size.X)+1,math.floor(pointer.Y/size.Y)+1
-	local x=math.clamp(math.floor(pointer.X/size.X-w/2+0.5)+1,1,data.Width-w+1)
-	local y=math.clamp(math.floor(pointer.Y/size.Y-h/2+0.5)+1,1,data.Height-h+1)
+	local x=math.clamp(math.floor(pointer.X/size.X-(w-1)/2)+1,1,data.Width-w+1)
+	local y=math.clamp(math.floor(pointer.Y/size.Y-(h-1)/2)+1,1,data.Height-h+1)
 	if px<1 or py<1 or px>data.Width or py>data.Height then return "Outside",x,y,w,h end
 	for _,other in ipairs(data.Items) do
 		if other.Id~=item.Id then
@@ -113,6 +119,7 @@ local function beginDrag(item,input)
 	drag={Id=item.Id,Input=input,Start=p,Position=p,Rotated=item.Rotated,Tile=tile,Active=false,OriginalPosition=tile.Position,OriginalSize=tile.Size,OriginalColor=tile.BackgroundColor3,OriginalZ=tile.ZIndex}
 end
 local function clearDrag()
+	resetShading()
 	if drag and drag.Tile and drag.Tile.Parent then
 		local tile=drag.Tile
 		tile.Position=drag.OriginalPosition
@@ -130,17 +137,29 @@ local function updateDrag()
 	if not item then clearDrag();return end
 	drag.Active=true
 	local action,x,y,w,h,target=candidate()
+	local tile=drag.Tile
+	local dw,dh=dimensions(item,drag.Rotated)
+	local size=Vector2.new(grid.AbsoluteSize.X/data.Width,grid.AbsoluteSize.Y/data.Height)
+	local localPointer=drag.Position-grid.AbsolutePosition
+	tile.AutoButtonColor=false
+	tile.ZIndex=12
+	tile.Visible=true
+	tile.Size=UDim2.fromScale((dw-3/cellW)/data.Width,(dh-3/cellH)/data.Height)
+	tile.Position=UDim2.fromScale(localPointer.X/grid.AbsoluteSize.X-(dw-3/cellW)/(2*data.Width),localPointer.Y/grid.AbsoluteSize.Y-(dh-3/cellH)/(2*data.Height))
+	tile.BackgroundColor3=Color3.fromRGB(59,73,81)
 	local key=action..":"..x..":"..y..":"..w..":"..h
 	if drag.Key==key then return end
 	drag.Key=key
-	local tile=drag.Tile
-	tile.AutoButtonColor=false
-	tile.ZIndex=12
-	tile.Visible=action~="Outside"
-	if not tile.Visible then return end
-	tile.Position=UDim2.fromOffset((x-1)*cellW+1,(y-1)*cellH+1)
-	tile.Size=UDim2.fromOffset(w*cellW-3,h*cellH-3)
-	tile.BackgroundColor3=action=="Invalid" and Color3.fromRGB(20,24,28) or Color3.fromRGB(43,51,57)
+	resetShading()
+	if action~="Outside" then
+		for cy=y,y+h-1 do for cx=x,x+w-1 do
+			local cell=cells[(cy-1)*data.Width+cx]
+			if cell then
+				cell.BackgroundColor3=action=="Invalid" and Color3.fromRGB(10,12,14) or Color3.fromRGB(15,19,22)
+				table.insert(shaded,cell)
+			end
+		end end
+	end
 	if action=="Merge" then
 		info.Text="Release to merge stacks"
 	elseif action=="Invalid" then
@@ -191,11 +210,12 @@ render=function()
 	clearDrag()
 	clearMenus()
 	table.clear(tiles)
+	table.clear(cells)
 	for _,child in ipairs(grid:GetChildren()) do child:Destroy() end
 	if not data then return end
 	status.Text=string.format("TEST STORAGE   |   %.2f kg   |   %d x %d",data.Weight,data.Width,data.Height)
 	for y=1,data.Height do for x=1,data.Width do
-		new("Frame",grid,{Position=UDim2.fromOffset((x-1)*cellW,(y-1)*cellH),Size=UDim2.fromOffset(cellW-1,cellH-1),BackgroundColor3=Color3.fromRGB(34,40,46),BorderSizePixel=0})
+		cells[(y-1)*data.Width+x]=new("Frame",grid,{Position=UDim2.fromOffset((x-1)*cellW,(y-1)*cellH),Size=UDim2.fromOffset(cellW-1,cellH-1),BackgroundColor3=Color3.fromRGB(34,40,46),BorderSizePixel=0})
 	end end
 	for _,item in ipairs(data.Items) do
 		local d=definitions[item.DefinitionId]
@@ -231,6 +251,9 @@ UIS.InputEnded:Connect(function(input)
 		updateDrag()
 		local item=find(d.Id)
 		if action=="Move" and item.X==x and item.Y==y and item.Rotated==d.Rotated then clearDrag();choose(item);return end
+		d.Tile.Position=UDim2.fromOffset((x-1)*cellW+1,(y-1)*cellH+1)
+		d.Tile.Size=UDim2.fromOffset((d.Rotated and definitions[item.DefinitionId].Height or definitions[item.DefinitionId].Width)*cellW-3,(d.Rotated and definitions[item.DefinitionId].Width or definitions[item.DefinitionId].Height)*cellH-3)
+		resetShading()
 		drag=nil
 		if action=="Merge" then request("Merge",{Id=d.Id,Target=target})
 		else request("Move",{Id=d.Id,X=x,Y=y,Rotated=d.Rotated}) end

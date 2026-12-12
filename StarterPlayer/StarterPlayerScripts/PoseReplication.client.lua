@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Pose = require(script.Parent:WaitForChild("LocalPoseState"))
 local player = Players.LocalPlayer
 local remote = ReplicatedStorage:WaitForChild("SMCharacterPose")
 local states = {}
@@ -10,12 +11,14 @@ local sentCharacter
 local sentValues
 local zero = {0,0,0,0}
 local names = {"Waist", "Neck"}
+local EPSILON = math.rad(0.01)
 
 local function remove(s)
 	for _, name in ipairs(names) do
 		local j = s[name]
-		if j and j.Parent then j.Transform = j.Transform * (s[name .. "Offset"] or CFrame.identity):Inverse() end
-		s[name .. "Offset"] = CFrame.identity
+		local offset = s[name .. "Offset"]
+		if offset and j and j.Parent then j.Transform = j.Transform * offset:Inverse() end
+		s[name .. "Offset"] = nil
 	end
 end
 
@@ -51,7 +54,7 @@ RunService.PreSimulation:Connect(function(dt)
 		elapsed %= 0.1
 		local character = player.Character
 		if character then
-			local values = {character:GetAttribute("SMPoseLeanPitch") or 0, character:GetAttribute("SMPoseLeanRoll") or 0, character:GetAttribute("SMPoseHeadYaw") or 0, character:GetAttribute("SMPoseHeadPitch") or 0}
+			local values = {Pose.Get(character)}
 			local now = os.clock()
 			local changed = character ~= sentCharacter or not sentValues or now - sentAt >= 0.8
 			if not changed then
@@ -90,15 +93,21 @@ RunService.PreSimulation:Connect(function(dt)
 		end
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		local target = now - s.received < 0.65 and humanoid and humanoid.Health > 0 and not humanoid.SeatPart and s.target or zero
-		for i = 1,4 do s.values[i] += (target[i] - s.values[i]) * alpha end
+		for i = 1,4 do
+			s.values[i] += (target[i] - s.values[i]) * alpha
+			if target[i] == 0 and math.abs(s.values[i]) < EPSILON then s.values[i] = 0 end
+		end
 		local v = s.values
-		local offsets = {Waist = CFrame.Angles(v[1],0,v[2]), Neck = CFrame.Angles(0,v[3],0) * CFrame.Angles(v[4],0,0)}
-		for name, offset in pairs(offsets) do
-			local joint = s[name]
-			if joint and joint:IsDescendantOf(character) then
-				joint.Transform = joint.Transform * offset
-				s[name .. "Offset"] = offset
-			end
+		local waist, neck = s.Waist, s.Neck
+		if (v[1] ~= 0 or v[2] ~= 0) and waist and waist:IsDescendantOf(character) then
+			local offset = CFrame.Angles(v[1],0,v[2])
+			waist.Transform = waist.Transform * offset
+			s.WaistOffset = offset
+		end
+		if (v[3] ~= 0 or v[4] ~= 0) and neck and neck:IsDescendantOf(character) then
+			local offset = CFrame.Angles(0,v[3],0) * CFrame.Angles(v[4],0,0)
+			neck.Transform = neck.Transform * offset
+			s.NeckOffset = offset
 		end
 	end
 end)

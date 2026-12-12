@@ -177,7 +177,7 @@ local function updateDrag()
 		for cy=y,y+h-1 do for cx=x,x+w-1 do
 			local cell=cells[(cy-1)*data.Width+cx]
 			if cell then
-				cell.BackgroundColor3=action=="Invalid" and Theme.Danger or Theme.Active
+				cell.BackgroundColor3=Theme.Cell
 				table.insert(shaded,cell)
 			end
 		end end

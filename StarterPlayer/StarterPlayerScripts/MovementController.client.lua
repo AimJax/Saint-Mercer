@@ -106,7 +106,7 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 	local direction = humanoid.MoveDirection
 	local moving = direction.Magnitude > 0.05
 	local walking, sprinting = Input.GetGait()
-	local target = moving and (crouched and 4 or sprinting and Stamina.CanSprint() and SPRINT_SPEED or walking and WALK_SPEED or JOG_SPEED) or 0
+	local target = moving and (crouched and 6 or sprinting and Stamina.CanSprint() and SPRINT_SPEED or walking and WALK_SPEED or JOG_SPEED) or 0
 	humanoid:SetAttribute("SMTargetSpeed", target)
 	local rate = target > speed and ACCELERATION or DECELERATION
 	speed = approach(speed, target, rate * math.min(dt, 0.1))

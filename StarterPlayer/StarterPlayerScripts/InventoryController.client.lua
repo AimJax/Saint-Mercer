@@ -30,7 +30,8 @@ new("UIStroke",panel,{Color=Theme.Line,Transparency=.55,Thickness=1})
 local scale=new("UIScale",panel,{Scale=1})
 local close=button(panel,"X",UDim2.fromOffset(454,6),UDim2.fromOffset(32,26))
 local status=new("TextLabel",panel,{Position=UDim2.fromOffset(6,6),Size=UDim2.fromOffset(440,26),BackgroundTransparency=1,Text="",TextColor3=Theme.Muted,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left})
-local grid=new("Frame",panel,{Position=UDim2.fromOffset(6,36),Size=UDim2.fromOffset(480,360),BackgroundColor3=Theme.Cell,BorderSizePixel=0,Active=true,ClipsDescendants=true})
+local scroll=new("ScrollingFrame",panel,{Position=UDim2.fromOffset(6,36),Size=UDim2.fromOffset(480,360),BackgroundTransparency=1,BorderSizePixel=0,CanvasSize=UDim2.fromOffset(0,360),ScrollBarThickness=4,ScrollingDirection=Enum.ScrollingDirection.Y,ScrollingEnabled=false,ClipsDescendants=true})
+local grid=new("Frame",scroll,{Position=UDim2.fromOffset(0,0),Size=UDim2.fromOffset(480,360),BackgroundColor3=Theme.Cell,BorderSizePixel=0,Active=true,ClipsDescendants=true})
 local info=new("TextLabel",panel,{Position=UDim2.fromOffset(6,398),Size=UDim2.fromOffset(390,26),BackgroundTransparency=1,Text="",TextSize=12,TextTruncate=Enum.TextTruncate.AtEnd,TextColor3=Theme.Muted,TextXAlignment=Enum.TextXAlignment.Left})
 local rotate=button(panel,"Rotate [R]",UDim2.fromOffset(454,398),UDim2.fromOffset(32,26))
 local actions=button(panel,"Actions",UDim2.fromOffset(416,398),UDim2.fromOffset(32,26))
@@ -46,6 +47,12 @@ new("UIStroke",toggle,{Color=Theme.Line,Transparency=.35,Thickness=1,ApplyStroke
 new("UICorner",toggle,{CornerRadius=UDim.new(0,4)})
 local slotAction=new("BindableEvent",gui,{Name="ClothingSlotAction"})
 local data,selected,drag,busy=nil,nil,nil,false
+local bagGrid
+local sections={}
+local function wearableSlot(item)
+	local d=definitions[item.DefinitionId]
+	return d.ClothingSlot or (d.ContainerType and "Backpack")
+end
 local context,dialog
 local clothingOverlay
 local function showClothing(visible)
@@ -59,7 +66,8 @@ end
 local cellW,cellH=60,60
 -- Use scale fractions rather than fractional UDim offsets (which are integer
 -- pixel offsets). Two rendered pixels keep lines visible on downscaled phones.
-local function resizeGridLines()
+local function resizeGridLines(targetGrid)
+	local grid=targetGrid or grid
 	local lines=grid:FindFirstChild("GridLines")
 	if not lines then return end
 	local size=grid.AbsoluteSize
@@ -77,7 +85,7 @@ local function resizeGridLines()
 		end
 	end
 end
-grid:GetPropertyChangedSignal("AbsoluteSize"):Connect(resizeGridLines)
+grid:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() resizeGridLines(grid) end)
 local function canOpen()
 	local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	return h and CharacterState.Resolve(h,false,os.clock())=="Grounded"
@@ -104,7 +112,7 @@ local function layout()
 		local control=touch and 44/factor or 32
 		local panelHeight=header+360+footer
 		panel.Size=UDim2.fromOffset(492,panelHeight)
-		grid.Position=UDim2.fromOffset(6,header)
+		scroll.Position=UDim2.fromOffset(6,header)
 		close.Size=UDim2.fromOffset(control,touch and control or 26)
 		close.Position=UDim2.fromOffset(486-control,3)
 		status.Position=UDim2.fromOffset(6,3)
@@ -139,7 +147,8 @@ local function layout()
 	toggle.Visible=(UIS.TouchEnabled or Input.IsTouch()) and not gui.Enabled
 end
 local function find(id)
-	for _,item in ipairs(data and data.Items or {}) do if item.Id==id then return item end end
+	for _,item in ipairs(data and data.Items or {}) do if item.Id==id then return item,data end end
+	for _,item in ipairs(data and data.Backpack and data.Backpack.Items or {}) do if item.Id==id then return item,data.Backpack end end
 end
 local function render() end
 local function request(action,fields)
@@ -157,7 +166,7 @@ end
 slotAction.Event:Connect(function(slot)
 	if busy or drag or not data or not gui.Enabled then return end
 	local item=find(selected)
-	if item and definitions[item.DefinitionId].ClothingSlot==slot then
+	if item and wearableSlot(item)==slot then
 		request("Equip",{Id=item.Id,Slot=slot})
 	elseif data.Equipped and data.Equipped[slot] then
 		request("Unequip",{Slot=slot})
@@ -182,7 +191,7 @@ local function dimensions(item,rotated)
 	return rotated and d.Height or d.Width,rotated and d.Width or d.Height
 end
 local function clothingTarget(item,position)
-	local slot=definitions[item.DefinitionId].ClothingSlot
+	local slot=wearableSlot(item)
 	local overlay=pg:FindFirstChild("SMClothingOverlay")
 	local target=slot and overlay and overlay.Enabled and overlay:FindFirstChild("ClothingSlot_"..slot,true)
 	if target then
@@ -191,32 +200,40 @@ local function clothingTarget(item,position)
 		if position.X>=a.X and position.X<=b.X and position.Y>=a.Y and position.Y<=b.Y then return slot end
 	end
 end
+local function inside(object,p)
+	local a,b=object.AbsolutePosition,object.AbsolutePosition+object.AbsoluteSize
+	return p.X>=a.X and p.X<b.X and p.Y>=a.Y and p.Y<b.Y
+end
 local function candidate()
 	local item=find(drag.Id)
 	local w,h=dimensions(item,drag.Rotated)
-	local size=Vector2.new(grid.AbsoluteSize.X/data.Width,grid.AbsoluteSize.Y/data.Height)
-	local origin=grid.AbsolutePosition
-	local pointer=drag.Position-origin
+	if not inside(scroll,drag.Position) then return "Outside",1,1,w,h end
+	local dest,targetGrid
+	for _,section in ipairs(sections) do
+		if inside(section.Grid,drag.Position) then dest=section.Data;targetGrid=section.Grid;break end
+	end
+	if not dest then return "Outside",1,1,w,h end
+	if w>dest.Width or h>dest.Height or (dest==data.Backpack and definitions[item.DefinitionId].ContainerType) then return "Invalid",1,1,w,h,nil,dest.Id end
+	local size=Vector2.new(targetGrid.AbsoluteSize.X/dest.Width,targetGrid.AbsoluteSize.Y/dest.Height)
+	local pointer=drag.Position-targetGrid.AbsolutePosition
 	local px,py=math.floor(pointer.X/size.X)+1,math.floor(pointer.Y/size.Y)+1
-	local x=math.clamp(math.floor(pointer.X/size.X-(w-1)/2)+1,1,data.Width-w+1)
-	local y=math.clamp(math.floor(pointer.Y/size.Y-(h-1)/2)+1,1,data.Height-h+1)
-	if px<1 or py<1 or px>data.Width or py>data.Height then return "Outside",x,y,w,h end
-	for _,other in ipairs(data.Items) do
+	local x=math.clamp(math.floor(pointer.X/size.X-(w-1)/2)+1,1,dest.Width-w+1)
+	local y=math.clamp(math.floor(pointer.Y/size.Y-(h-1)/2)+1,1,dest.Height-h+1)
+	for _,other in ipairs(dest.Items) do
 		if other.Id~=item.Id then
 			local ow,oh=dimensions(other,other.Rotated)
 			if px>=other.X and px<other.X+ow and py>=other.Y and py<other.Y+oh and other.DefinitionId==item.DefinitionId and other.Condition==item.Condition and other.Quantity<definitions[item.DefinitionId].MaxStack then
-				return "Merge",other.X,other.Y,ow,oh,other.Id
+				return "Merge",other.X,other.Y,ow,oh,other.Id,dest.Id
 			end
 		end
 	end
-	local valid=x>=1 and y>=1 and x+w-1<=data.Width and y+h-1<=data.Height
-	for _,other in ipairs(data.Items) do
+	for _,other in ipairs(dest.Items) do
 		if other.Id~=item.Id then
 			local ow,oh=dimensions(other,other.Rotated)
-			if x<other.X+ow and x+w>other.X and y<other.Y+oh and y+h>other.Y then valid=false end
+			if x<other.X+ow and x+w>other.X and y<other.Y+oh and y+h>other.Y then return "Invalid",x,y,w,h,nil,dest.Id end
 		end
 	end
-	return valid and "Move" or "Invalid",x,y,w,h
+	return "Move",x,y,w,h,nil,dest.Id
 end
 local function beginDrag(item,input)
 	if busy or drag then return end
@@ -229,6 +246,8 @@ local function beginDrag(item,input)
 end
 local function clearDrag()
 	resetShading()
+	if drag and drag.Ghost then drag.Ghost:Destroy() end
+	scroll.ScrollingEnabled=data~=nil and data.Backpack~=nil
 	if drag and drag.Tile and drag.Tile.Parent then
 		local tile=drag.Tile
 		tile.AnchorPoint=Vector2.zero
@@ -246,32 +265,36 @@ local function updateDrag()
 	local item=find(drag.Id)
 	if not item then clearDrag();return end
 	drag.Active=true
-	local action,x,y,w,h,target=candidate()
+	local action,x,y,w,h,target,dest=candidate()
 	local tile=drag.Tile
 	local dw,dh=dimensions(item,drag.Rotated)
-	local localPointer=drag.Position-grid.AbsolutePosition
-	-- Keep the whole tile visible even when the pointer leaves the grid.
-	local half=Vector2.new((dw-3/cellW)/data.Width*grid.AbsoluteSize.X/2,(dh-3/cellH)/data.Height*grid.AbsoluteSize.Y/2)
-	localPointer=Vector2.new(math.clamp(localPointer.X,half.X,math.max(half.X,grid.AbsoluteSize.X-half.X)),math.clamp(localPointer.Y,half.Y,math.max(half.Y,grid.AbsoluteSize.Y-half.Y)))
-	tile.AutoButtonColor=false
-	tile.ZIndex=12
-	tile.Visible=true
-	tile.Size=UDim2.fromScale((dw-3/cellW)/data.Width,(dh-3/cellH)/data.Height)
-	tile.AnchorPoint=Vector2.new(0.5,0.5)
-	tile.Position=UDim2.fromScale(localPointer.X/grid.AbsoluteSize.X,localPointer.Y/grid.AbsoluteSize.Y)
-	tile.BackgroundColor3=Theme.Tile
-	local key=action..":"..x..":"..y..":"..w..":"..h..":"..tostring(clothingTarget(item,drag.Position) or "")
-	if drag.Key==key then return end
-	drag.Key=key
-	resetShading()
-	if action~="Outside" then
-		for cy=y,y+h-1 do for cx=x,x+w-1 do
-			local cell=cells[(cy-1)*data.Width+cx]
-			if cell then
-				cell.BackgroundColor3=Theme.Cell
-				table.insert(shaded,cell)
-			end
-		end end
+	if data.Backpack then
+		scroll.ScrollingEnabled=false
+		if not drag.Ghost then
+			drag.Ghost=tile:Clone()
+			drag.Ghost.Parent=shade
+			drag.Ghost.Active=false
+			drag.Ghost.ZIndex=30
+		end
+		tile.Visible=false
+		local ghost=drag.Ghost
+		ghost.AnchorPoint=Vector2.new(.5,.5)
+		ghost.Size=UDim2.fromOffset((dw*cellW-3)*scale.Scale,(dh*cellH-3)*scale.Scale)
+		ghost.TextSize=math.max(8,math.round(12*scale.Scale))
+		local p=drag.Position-shade.AbsolutePosition
+		local half=ghost.AbsoluteSize/2
+		ghost.Position=UDim2.fromOffset(math.clamp(p.X,half.X,math.max(half.X,shade.AbsoluteSize.X-half.X)),math.clamp(p.Y,half.Y,math.max(half.Y,shade.AbsoluteSize.Y-half.Y)))
+	else
+		local localPointer=drag.Position-grid.AbsolutePosition
+		local half=Vector2.new((dw-3/cellW)/data.Width*grid.AbsoluteSize.X/2,(dh-3/cellH)/data.Height*grid.AbsoluteSize.Y/2)
+		localPointer=Vector2.new(math.clamp(localPointer.X,half.X,math.max(half.X,grid.AbsoluteSize.X-half.X)),math.clamp(localPointer.Y,half.Y,math.max(half.Y,grid.AbsoluteSize.Y-half.Y)))
+		tile.AutoButtonColor=false
+		tile.ZIndex=12
+		tile.Visible=true
+		tile.Size=UDim2.fromScale((dw-3/cellW)/data.Width,(dh-3/cellH)/data.Height)
+		tile.AnchorPoint=Vector2.new(.5,.5)
+		tile.Position=UDim2.fromScale(localPointer.X/grid.AbsoluteSize.X,localPointer.Y/grid.AbsoluteSize.Y)
+		tile.BackgroundColor3=Theme.Tile
 	end
 	if clothingTarget(item,drag.Position) then
 		info.Text="Release to equip "..definitions[item.DefinitionId].Name
@@ -319,7 +342,7 @@ local function openMenu(item,pos)
 	choose(item)
 	local viewport=workspace.CurrentCamera.ViewportSize
 	context=new("Frame",gui,{Position=UDim2.fromOffset(math.clamp(pos.X,0,math.max(0,viewport.X-148)),math.clamp(pos.Y,0,math.max(0,viewport.Y-76))),Size=UDim2.fromOffset(148,76),BackgroundColor3=Theme.Panel,BorderSizePixel=0,ZIndex=41,Active=true})
-	local wearable=definitions[item.DefinitionId].ClothingSlot
+	local wearable=wearableSlot(item)
 	local split=menuButton(context,wearable and "Equip" or "Split",4,wearable~=nil or item.Quantity>1)
 	local drop=menuButton(context,"Drop",40,true)
 	if wearable then
@@ -327,38 +350,23 @@ local function openMenu(item,pos)
 	elseif item.Quantity>1 then split.Activated:Connect(function() splitPrompt(item) end) end
 	drop.Activated:Connect(function() clearMenus();request("Drop",{Id=item.Id}) end)
 end
-render=function()
-	clearDrag()
-	clearMenus()
-	table.clear(tiles)
-	table.clear(cells)
-	for _,child in ipairs(grid:GetChildren()) do child:Destroy() end
-	if not data then return end
-	status.Text=string.format("CAPACITY   |   %.2f kg   |   %d x %d",data.Weight,data.Width,data.Height)
-	for y=1,data.Height do for x=1,data.Width do
-		cells[(y-1)*data.Width+x]=new("Frame",grid,{Position=UDim2.fromOffset((x-1)*cellW,(y-1)*cellH),Size=UDim2.fromOffset(cellW,cellH),BackgroundColor3=Theme.Cell,BorderSizePixel=0})
-		
-	end end
-	-- Draw each shared boundary exactly once. Use a separate layer so UIScale
-	-- cannot cause adjacent cell outlines to overlap or disappear.
-	local lines=new("Frame",grid,{Name="GridLines",Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ZIndex=2})
+local function drawSection(targetGrid,section)
+	table.insert(sections,{Grid=targetGrid,Data=section})
+	local lines=new("Frame",targetGrid,{Name="GridLines",Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ZIndex=2})
 	local lineColor=Color3.fromRGB(12,16,13)
-	for x=1,data.Width-1 do
-		new("Frame",lines,{Name="Vertical",AnchorPoint=Vector2.new(.5,0),Position=UDim2.fromScale(x/data.Width,0),Size=UDim2.fromScale(.004,1),BackgroundColor3=lineColor,BorderSizePixel=0,ZIndex=2})
+	for x=1,section.Width-1 do
+		new("Frame",lines,{Name="Vertical",AnchorPoint=Vector2.new(.5,0),Position=UDim2.fromScale(x/section.Width,0),Size=UDim2.fromScale(.004,1),BackgroundColor3=lineColor,BorderSizePixel=0,ZIndex=2})
 	end
-	for y=1,data.Height-1 do
-		new("Frame",lines,{Name="Horizontal",AnchorPoint=Vector2.new(0,.5),Position=UDim2.fromScale(0,y/data.Height),Size=UDim2.fromScale(1,.004),BackgroundColor3=lineColor,BorderSizePixel=0,ZIndex=2})
+	for y=1,section.Height-1 do
+		new("Frame",lines,{Name="Horizontal",AnchorPoint=Vector2.new(0,.5),Position=UDim2.fromScale(0,y/section.Height),Size=UDim2.fromScale(1,.004),BackgroundColor3=lineColor,BorderSizePixel=0,ZIndex=2})
 	end
-	resizeGridLines()
-	for _,item in ipairs(data.Items) do
+	resizeGridLines(targetGrid)
+	for _,item in ipairs(section.Items) do
 		local d=definitions[item.DefinitionId]
-		local w,h=item.Rotated and d.Height or d.Width,item.Rotated and d.Width or d.Height
-		local tile=button(grid,d.Name..(item.Quantity>1 and "\n×"..item.Quantity or ""),UDim2.fromOffset((item.X-1)*cellW+1,(item.Y-1)*cellH+1),UDim2.fromOffset(w*cellW-3,h*cellH-3))
+		local w,h=dimensions(item,item.Rotated)
+		local tile=button(targetGrid,d.Name..(item.Quantity>1 and "\n×"..item.Quantity or ""),UDim2.fromOffset((item.X-1)*cellW+1,(item.Y-1)*cellH+1),UDim2.fromOffset(w*cellW-3,h*cellH-3))
 		tiles[item.Id]=tile
-		tile.ZIndex=3
-		tile.TextWrapped=true
-		tile.TextSize=12
-		tile.BackgroundColor3=Theme.Tile
+		tile.ZIndex=3;tile.TextWrapped=true;tile.TextSize=12;tile.BackgroundColor3=Theme.Tile
 		new("UICorner",tile,{CornerRadius=UDim.new(0,3)})
 		new("UIStroke",tile,{Color=Theme.Line,Thickness=1,Transparency=.35,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
 		tile.InputBegan:Connect(function(input)
@@ -366,6 +374,32 @@ render=function()
 			elseif input.UserInputType==Enum.UserInputType.MouseButton2 then openMenu(item,point(input)) end
 		end)
 	end
+end
+render=function()
+	clearDrag();clearMenus()
+	table.clear(tiles);table.clear(cells);table.clear(sections)
+	for _,child in ipairs(scroll:GetChildren()) do if child~=grid then child:Destroy() end end
+	for _,child in ipairs(grid:GetChildren()) do child:Destroy() end
+	if not data then return end
+	local bag=data.Backpack
+	status.Text=string.format("CAPACITY   |   %.2f kg   |   %d x %d",data.Weight+(bag and bag.Weight or 0),data.Width,data.Height)
+	grid.Position=UDim2.fromOffset(0,bag and 22 or 0)
+	grid.Size=UDim2.fromOffset(data.Width*cellW,data.Height*cellH)
+	drawSection(grid,data)
+	local total=data.Height*cellH
+	if bag then
+		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,0),Size=UDim2.fromOffset(470,22),BackgroundTransparency=1,Text="PERSONAL STORAGE",TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
+		total+=22
+		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(470,26),BackgroundTransparency=1,Text=string.format("BACKPACK   |   %.2f kg   |   %d x %d",bag.Weight,bag.Width,bag.Height),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
+		bagGrid=new("Frame",scroll,{Position=UDim2.fromOffset(0,total+36),Size=UDim2.fromOffset(bag.Width*cellW,bag.Height*cellH),BackgroundColor3=Theme.Cell,BorderSizePixel=0,ClipsDescendants=true,Active=true})
+		bagGrid:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() if bagGrid then resizeGridLines(bagGrid) end end)
+		drawSection(bagGrid,bag)
+		total+=36+bag.Height*cellH
+	else
+		bagGrid=nil;scroll.CanvasPosition=Vector2.zero
+	end
+	scroll.CanvasSize=UDim2.fromOffset(0,total)
+	scroll.ScrollingEnabled=bag~=nil
 	if not find(selected) then selected=nil end
 	if data.Error then info.Text=data.Error elseif selected then choose(find(selected)) else info.Text="Select or drag an item" end
 end
@@ -380,7 +414,7 @@ UIS.InputEnded:Connect(function(input)
 	if not drag or input~=drag.Input and not (input.UserInputType==Enum.UserInputType.MouseButton1 and drag.Input.UserInputType==Enum.UserInputType.MouseButton1) then return end
 	drag.Position=point(input)
 	local d=drag
-	local action,x,y,_,_,target=candidate()
+	local action,x,y,_,_,target,dest=candidate()
 	if not gui.Enabled or not d.Active then clearDrag();return end
 	local item=find(d.Id)
 	local slot=item and clothingTarget(item,d.Position)
@@ -390,16 +424,11 @@ UIS.InputEnded:Connect(function(input)
 		return
 	end
 	if action=="Merge" or action=="Move" then
-		updateDrag()
-		local item=find(d.Id)
-		if action=="Move" and item.X==x and item.Y==y and item.Rotated==d.Rotated then clearDrag();choose(item);return end
-		d.Tile.AnchorPoint=Vector2.zero
-		d.Tile.Position=UDim2.fromOffset((x-1)*cellW+1,(y-1)*cellH+1)
-		d.Tile.Size=UDim2.fromOffset((d.Rotated and definitions[item.DefinitionId].Height or definitions[item.DefinitionId].Width)*cellW-3,(d.Rotated and definitions[item.DefinitionId].Width or definitions[item.DefinitionId].Height)*cellH-3)
-		resetShading()
-		drag=nil
+		local item,source=find(d.Id)
+		if action=="Move" and source.Id==dest and item.X==x and item.Y==y and item.Rotated==d.Rotated then clearDrag();choose(item);return end
+		clearDrag()
 		if action=="Merge" then request("Merge",{Id=d.Id,Target=target})
-		else request("Move",{Id=d.Id,X=x,Y=y,Rotated=d.Rotated}) end
+		else request("Move",{Id=d.Id,X=x,Y=y,Rotated=d.Rotated,Container=dest}) end
 	else
 		clearDrag()
 		info.Text="Cannot place item here"

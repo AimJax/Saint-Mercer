@@ -1,5 +1,6 @@
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
+local CAS = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
 
 local player = Players.LocalPlayer
@@ -20,6 +21,9 @@ local touches = {}
 local lookDelta = Vector2.zero
 local zoomDelta = 0
 local pinchDistance
+local jumpRequested = false
+local jumpButton
+local jumpConnection
 
 function Input.IsTouch()
 	return touchMode
@@ -34,11 +38,52 @@ function Input.CanLook()
 	return focused and not menuOpen and not UIS:GetFocusedTextBox() and not Input.IsWardrobeOpen()
 end
 
+function Input.RequestJump()
+	if Input.CanLook() then jumpRequested = true end
+end
+
+function Input.ConsumeJump()
+	local requested = jumpRequested
+	jumpRequested = false
+	return requested
+end
+
+CAS:BindActionAtPriority("SMJumpOnce", function(_, state)
+	if UIS:GetFocusedTextBox() or menuOpen then return Enum.ContextActionResult.Pass end
+	if state == Enum.UserInputState.Begin then Input.RequestJump() end
+	return Enum.ContextActionResult.Sink
+end, false, Enum.ContextActionPriority.High.Value + 1, Enum.KeyCode.Space, Enum.KeyCode.ButtonA)
+
+local function bindJumpButton()
+	local touchGui = playerGui:FindFirstChild("TouchGui")
+	local frame = touchGui and touchGui:FindFirstChild("TouchControlFrame")
+	local button = frame and frame:FindFirstChild("JumpButton")
+	if button == jumpButton then return end
+	if jumpConnection then jumpConnection:Disconnect(); jumpConnection = nil end
+	jumpButton = button
+	if button and button:IsA("GuiObject") then
+		jumpConnection = button.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.Touch then Input.RequestJump() end
+		end)
+	end
+end
+
+playerGui.DescendantAdded:Connect(function(object)
+	if object.Name == "JumpButton" or object.Name == "TouchControlFrame" or object.Name == "TouchGui" then
+		task.defer(bindJumpButton)
+	end
+end)
+playerGui.DescendantRemoving:Connect(function(object)
+	if object == jumpButton or object.Name == "TouchGui" then task.defer(bindJumpButton) end
+end)
+task.defer(bindJumpButton)
+
 function Input.GetGait()
 	return walking, sprintHeld or sprintToggle
 end
 
 local function clearTouches()
+	jumpRequested = false
 	table.clear(touches)
 	lookDelta = Vector2.zero
 	zoomDelta = 0

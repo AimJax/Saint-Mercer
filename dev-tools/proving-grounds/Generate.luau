@@ -1,7 +1,8 @@
--- Paste this complete file into Studio's Edit Mode Command Bar in a local QA copy.
+-- Paste the complete file into the Studio Edit Mode Command Bar.
 local RunService = game:GetService("RunService")
-assert(RunService:IsStudio() and RunService:IsEdit() and game.PlaceId == 0,
-	"Open a local, unpublished QA copy in Edit Mode.")
+local localCopy = game.GameId == 0 and game.PlaceId == 0
+assert(RunService:IsStudio() and RunService:IsEdit() and (localCopy or game.GameId == 10785508270),
+	"Open the local QA copy or the designated Proving Grounds universe in Edit Mode.")
 local ROOT, OWNER = "SaintMercerTestMap", "SaintMercer.ProvingGrounds.v1"
 local origin = Vector3.new(0, 96, 0) -- Multiples of four keep water on the voxel grid.
 local V, M = Vector3.new, Enum.Material
@@ -10,8 +11,13 @@ local dark = Color3.fromRGB(47, 59, 65)
 local paint = Color3.fromRGB(255, 188, 66)
 local white = Color3.fromRGB(224, 233, 232)
 local old = workspace:FindFirstChild(ROOT)
+assert(localCopy or old, "Generate the initial map in a local copy")
+local rebuild = localCopy and old and old:GetAttribute("RebuildGeometryOnce") == true
 if old then
-	assert(old:GetAttribute("Generator") == OWNER and old:GetAttribute("Origin") == origin, "Map ownership or origin mismatch")
+	assert(old:GetAttribute("Generator") == OWNER, "Map ownership mismatch")
+end
+if rebuild then
+	assert(old:GetAttribute("Origin") == origin, "Map origin mismatch")
 	for _, child in old:GetDescendants() do
 		assert(child:GetAttribute("Generator") == OWNER, "Preserve added object before rebuilding: " .. child:GetFullName())
 	end
@@ -24,6 +30,223 @@ local function make(class, name, parent)
 	item.Parent = parent
 	return item
 end
+-- Both fresh generation and in-place updates install this same runtime.
+local function installRuntime(target)
+	local previous = target:FindFirstChild("StudioUtilities")
+	if previous then
+		assert(previous:IsA("Script") and previous:GetAttribute("Generator") == OWNER, "Unowned QA runtime")
+		for _, item in previous:GetDescendants() do
+			assert(item:GetAttribute("Generator") == OWNER, "Preserve custom runtime child: " .. item:GetFullName())
+		end
+	end
+	local pad = target.CentralHub["QA Spawn"]
+	assert(pad:IsA("SpawnLocation") and pad:GetAttribute("Generator") == OWNER, "Missing generated hub spawn")
+	local server = make("Script", "StudioUtilities")
+	local access = make("ModuleScript", "TesterAccess", server)
+	access.Source = [==[
+local QA_UNIVERSE = 10785508270
+local testers = {
+	[4782403146] = true, -- AimJaxXx
+	[7764728278] = true, -- AbsolutelyYes11
+	[4079078796] = true, -- Ice_meng27
+}
+
+local function environmentEnabled(universe, studio)
+	return universe == QA_UNIVERSE or (studio and universe == 0)
+end
+
+local function authorized(universe, studio, userId)
+	return environmentEnabled(universe, studio) and (studio or testers[userId] == true)
+end
+
+return table.freeze({environmentEnabled = environmentEnabled, authorized = authorized})
+]==]
+	server.Source = [==[
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+local access = require(script.TesterAccess)
+local universe, studio = game.GameId, RunService:IsStudio()
+if not access.environmentEnabled(universe, studio) then return end
+
+local function authorized(player)
+	return player.Parent == Players and access.authorized(universe, studio, player.UserId)
+end
+
+local root = script.Parent
+local hub = root.CentralHub
+local spawn = hub["QA Spawn"]
+spawn.Enabled = true
+-- Eliminate the original low spawn from the engine's first-spawn selection.
+local original = workspace:FindFirstChild("SpawnLocation")
+if original and original:IsA("SpawnLocation") and original.Position.Y < spawn.Position.Y then
+	original.Enabled = false
+end
+
+local function move(player, position)
+	local character = player.Character
+	local hrp = character and character:FindFirstChild("HumanoidRootPart")
+	if hrp then
+		character:PivotTo(CFrame.new(position))
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		hrp.AssemblyLinearVelocity = Vector3.zero
+	end
+end
+
+local initialized = {}
+local function setup(player)
+	if initialized[player] or not authorized(player) then return end
+	initialized[player] = true
+	player.RespawnLocation = spawn
+	local function placeAtHub(character)
+		local hrp = character:WaitForChild("HumanoidRootPart", 15)
+		if hrp and player.Character == character and authorized(player) then
+			-- Preserve the engine's spread across the pad when several players respawn.
+			local relative = spawn.CFrame:PointToObjectSpace(hrp.Position)
+			if math.abs(relative.X) > spawn.Size.X/2 or math.abs(relative.Z) > spawn.Size.Z/2
+				or relative.Y < 0 or relative.Y > 12 then
+				move(player, hub:GetAttribute("Arrival"))
+			end
+		end
+	end
+	player.CharacterAdded:Connect(function(character) task.defer(placeAtHub, character) end)
+	if player.Character then task.defer(placeAtHub, player.Character) end
+	local gui = player:WaitForChild("PlayerGui", 30)
+	if gui and authorized(player) and not gui:FindFirstChild("ProvingGroundsHUD") then
+		script.ProvingGroundsHUD:Clone().Parent = gui
+	end
+end
+Players.PlayerAdded:Connect(setup)
+for _, player in Players:GetPlayers() do task.spawn(setup, player) end
+local loadFolder=Instance.new("Folder")
+loadFolder.Name="ActiveLoad"
+loadFolder.Parent=root.Performance
+local function loadBodies(n)
+	loadFolder:ClearAllChildren()
+	local center=root.Performance:GetAttribute("Center")
+	for i=0,n-1 do
+		local p=Instance.new("Part")
+		p.Name="Stress body"
+		p.Size=Vector3.new(3,3,3)
+		p.Position=center+Vector3.new((i%8)*5-18,8+math.floor(i/32)*5,-74+(math.floor(i/8)%4)*6)
+		p.Parent=loadFolder
+	end
+end
+local last={}
+Players.PlayerRemoving:Connect(function(player)
+	last[player]=nil
+	initialized[player]=nil
+end)
+for _,prompt in root:GetDescendants() do
+	if not prompt:IsA("ProximityPrompt") then continue end
+	prompt.Enabled = true
+	prompt.Triggered:Connect(function(player)
+		if not authorized(player) then return end
+		local char=player.Character
+		local hrp=char and char:FindFirstChild("HumanoidRootPart")
+		local hum=char and char:FindFirstChildOfClass("Humanoid")
+		if not hrp or not hum or hum.Health<=0 or (hrp.Position-prompt.Parent.Position).Magnitude>12 then return end
+		if os.clock()-(last[player] or -1)<0.5 then return end
+		last[player]=os.clock()
+		local action=prompt:GetAttribute("Action")
+		if action=="Travel" then move(player,prompt:GetAttribute("Destination"))
+		elseif action=="Heal" then hum.Health=hum.MaxHealth
+		elseif action=="Respawn" then player:LoadCharacterAsync()
+		elseif action=="Props" then
+			for _,p in root.Interaction:GetChildren() do
+				if p:GetAttribute("Rest") then
+					p.CFrame=p:GetAttribute("Rest")
+					p.AssemblyLinearVelocity=Vector3.zero
+					p.AssemblyAngularVelocity=Vector3.zero
+				end
+			end
+		elseif action=="Clear" then loadBodies(0)
+		elseif action=="Stress16" then loadBodies(16)
+		elseif action=="Stress64" then loadBodies(64) end
+	end)
+end
+]==]
+	local hud = make("ScreenGui", "ProvingGroundsHUD", server)
+	hud.ResetOnSpawn = false
+	hud.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	local client = make("LocalScript", "Diagnostics", hud)
+	client.Source = [==[
+local run = game:GetService("RunService")
+local input = game:GetService("UserInputService")
+local player=game:GetService("Players").LocalPlayer
+local gui=script.Parent
+local toggle=Instance.new("TextButton")
+toggle.Name="DiagnosticsToggle"
+local function updateHint()
+	toggle.Text = input.PreferredInput == Enum.PreferredInput.KeyboardAndMouse and "Diagnostics  [J]" or "QA diagnostics"
+end
+updateHint()
+input:GetPropertyChangedSignal("PreferredInput"):Connect(updateHint)
+toggle.Size=UDim2.fromOffset(148,48)
+toggle.Position=UDim2.fromOffset(8,8)
+toggle.BackgroundColor3=Color3.fromRGB(40,50,55)
+toggle.TextColor3=Color3.new(1,1,1)
+toggle.Parent=gui
+local label=Instance.new("TextLabel")
+label.Name="Readout"
+label.Size=UDim2.new(1,-16,0,164)
+local limit=Instance.new("UISizeConstraint")
+limit.MaxSize=Vector2.new(320,164)
+limit.Parent=label
+label.Position=UDim2.fromOffset(8,60)
+label.BackgroundColor3=toggle.BackgroundColor3
+label.TextColor3=toggle.TextColor3
+label.TextWrapped=true
+label.Visible=false
+label.Parent=gui
+local connection
+local function toggleDiagnostics()
+	label.Visible=not label.Visible
+	if connection then connection:Disconnect() connection=nil end
+	if not label.Visible then return end
+	local elapsed,frames=0,0
+	connection=run.PreRender:Connect(function(dt)
+		elapsed+=dt
+		frames+=1
+		if elapsed<0.25 then return end
+		local char=player.Character
+		local hrp=char and char:FindFirstChild("HumanoidRootPart")
+		local hum=char and char:FindFirstChildOfClass("Humanoid")
+		if hum and hrp then
+			local pos,vel=hrp.Position,hrp.AssemblyLinearVelocity
+			local attrs={}
+			for _,instance in {player,char,hum} do
+				for k,v in instance:GetAttributes() do table.insert(attrs,k.."="..tostring(v)) end
+			end
+			table.sort(attrs)
+			label.Text=string.format("XYZ  %.1f   %.1f   %.1f\nSpeed  %.1f st/s   |   %s\nFloor  %s\n%.0f FPS    %.1f ms\n%s",pos.X,pos.Y,pos.Z,Vector3.new(vel.X,0,vel.Z).Magnitude,hum:GetState().Name,hum.FloorMaterial.Name,frames/elapsed,elapsed*1000/frames,table.concat(attrs,"  "))
+		end
+		elapsed,frames=0,0
+	end)
+end
+toggle.Activated:Connect(toggleDiagnostics)
+input.InputBegan:Connect(function(event, processed)
+	if not processed and event.KeyCode == Enum.KeyCode.J and not input:GetFocusedTextBox() then
+		toggleDiagnostics()
+	end
+end)
+]==]
+	pad.Enabled = false
+	for _, item in target:GetDescendants() do
+		if item:IsA("ProximityPrompt") and item:GetAttribute("Generator") == OWNER then
+			item.ClickablePrompt = true
+			item.Enabled = false -- Only the scoped runtime enables these in Play.
+		end
+	end
+	server.Parent = target
+	if previous then previous:Destroy() end
+end
+
+if old and not rebuild then
+	installRuntime(old)
+	print("Updated QA utilities in place. Run Verify.luau before saving.")
+	return
+end
+
 local root = make("Model", ROOT)
 root:SetAttribute("Origin", origin)
 local zones, destinations, water = {}, {}, {}
@@ -478,134 +701,7 @@ road("Public parking",84,69,92,60)
 for i=1,8 do part("Parking stripe",40+i*10,0.26,76,0.4,0.04,22,M.SmoothPlastic,white) end
 sign("Park entrance",-76,34,22)
 
--- The server owns all prompt dispatch. No QA RemoteEvents are installed.
-spawn.Enabled=false
-local server=make("Script","StudioUtilities",root)
-server.Source=[==[
-local RunService=game:GetService("RunService")
-if not RunService:IsStudio() then return end
-local Players=game:GetService("Players")
-local root=script.Parent
-local hub=root.CentralHub
-local spawn=hub["QA Spawn"]
-spawn.Enabled=true
-local function move(player,position)
-	local character=player.Character
-	local hrp=character and character:FindFirstChild("HumanoidRootPart")
-	if hrp then
-		character:PivotTo(CFrame.new(position))
-		hrp.AssemblyAngularVelocity=Vector3.zero
-		hrp.AssemblyLinearVelocity=Vector3.zero
-	end
-end
-local function setup(player)
-	player.RespawnLocation=spawn
-	local gui=player:WaitForChild("PlayerGui")
-	if not gui:FindFirstChild("ProvingGroundsHUD") then
-		local hud=script.ProvingGroundsHUD:Clone()
-		hud.Parent=gui
-	end
-	local function initial(character)
-		if character and character:WaitForChild("HumanoidRootPart",10) and character==player.Character then
-			move(player,hub:GetAttribute("Arrival"))
-		end
-	end
-	if player.Character then task.spawn(initial,player.Character) else player.CharacterAdded:Once(initial) end
-end
-Players.PlayerAdded:Connect(setup)
-for _,p in Players:GetPlayers() do task.spawn(setup,p) end
-local loadFolder=Instance.new("Folder")
-loadFolder.Name="ActiveLoad"
-loadFolder.Parent=root.Performance
-local function loadBodies(n)
-	loadFolder:ClearAllChildren()
-	local center=root.Performance:GetAttribute("Center")
-	for i=0,n-1 do
-		local p=Instance.new("Part")
-		p.Name="Stress body"
-		p.Size=Vector3.new(3,3,3)
-		p.Position=center+Vector3.new((i%8)*5-18,8+math.floor(i/32)*5,-74+(math.floor(i/8)%4)*6)
-		p.Parent=loadFolder
-	end
-end
-local last={}
-Players.PlayerRemoving:Connect(function(player) last[player]=nil end)
-for _,prompt in root:GetDescendants() do
-	if not prompt:IsA("ProximityPrompt") then continue end
-	prompt.Triggered:Connect(function(player)
-		local char=player.Character
-		local hrp=char and char:FindFirstChild("HumanoidRootPart")
-		local hum=char and char:FindFirstChildOfClass("Humanoid")
-		if not hrp or not hum or hum.Health<=0 or (hrp.Position-prompt.Parent.Position).Magnitude>12 then return end
-		if os.clock()-(last[player] or -1)<0.5 then return end
-		last[player]=os.clock()
-		local action=prompt:GetAttribute("Action")
-		if action=="Travel" then move(player,prompt:GetAttribute("Destination"))
-		elseif action=="Heal" then hum.Health=hum.MaxHealth
-		elseif action=="Respawn" then player:LoadCharacterAsync()
-		elseif action=="Props" then
-			for _,p in root.Interaction:GetChildren() do
-				if p:GetAttribute("Rest") then
-					p.CFrame=p:GetAttribute("Rest")
-					p.AssemblyLinearVelocity=Vector3.zero
-					p.AssemblyAngularVelocity=Vector3.zero
-				end
-			end
-		elseif action=="Clear" then loadBodies(0)
-		elseif action=="Stress16" then loadBodies(16)
-		elseif action=="Stress64" then loadBodies(64) end
-	end)
-end
-]==]
-local hud=make("ScreenGui","ProvingGroundsHUD",server)
-hud.ResetOnSpawn=false
-local client=make("LocalScript","Diagnostics",hud)
-client.Source=[==[
-local run=game:GetService("RunService")
-if not run:IsStudio() then return end
-local player=game:GetService("Players").LocalPlayer
-local gui=script.Parent
-local toggle=Instance.new("TextButton")
-toggle.Text="QA diagnostics"
-toggle.Size=UDim2.fromOffset(136,30)
-toggle.Position=UDim2.new(1,-148,0,8)
-toggle.BackgroundColor3=Color3.fromRGB(40,50,55)
-toggle.TextColor3=Color3.new(1,1,1)
-toggle.Parent=gui
-local label=Instance.new("TextLabel")
-label.Size=UDim2.fromOffset(290,164)
-label.Position=UDim2.new(1,-302,0,40)
-label.BackgroundColor3=toggle.BackgroundColor3
-label.TextColor3=toggle.TextColor3
-label.TextWrapped=true
-label.Visible=false
-label.Parent=gui
-local connection
-toggle.Activated:Connect(function()
-	label.Visible=not label.Visible
-	if connection then connection:Disconnect() connection=nil end
-	if not label.Visible then return end
-	local elapsed,frames=0,0
-	connection=run.PreRender:Connect(function(dt)
-		elapsed+=dt
-		frames+=1
-		if elapsed<0.25 then return end
-		local char=player.Character
-		local hrp=char and char:FindFirstChild("HumanoidRootPart")
-		local hum=char and char:FindFirstChildOfClass("Humanoid")
-		if hum and hrp then
-			local pos,vel=hrp.Position,hrp.AssemblyLinearVelocity
-			local attrs={}
-			for _,instance in {player,char,hum} do
-				for k,v in instance:GetAttributes() do table.insert(attrs,k.."="..tostring(v)) end
-			end
-			table.sort(attrs)
-			label.Text=string.format("XYZ  %.1f   %.1f   %.1f\nSpeed  %.1f st/s   |   %s\nFloor  %s\n%.0f FPS    %.1f ms\n%s",pos.X,pos.Y,pos.Z,Vector3.new(vel.X,0,vel.Z).Magnitude,hum:GetState().Name,hum.FloorMaterial.Name,frames/elapsed,elapsed*1000/frames,table.concat(attrs,"  "))
-		end
-		elapsed,frames=0,0
-	end)
-end)
-]==]
+installRuntime(root)
 for _,item in root:GetDescendants() do
 	if item:IsA("ProximityPrompt") and item:GetAttribute("Action")=="Travel" then
 		item:SetAttribute("Destination",assert(destinations[item:GetAttribute("Target")]))

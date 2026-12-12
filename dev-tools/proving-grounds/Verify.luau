@@ -36,6 +36,31 @@ end
 assert(links == 38 and props == 4)
 assert(not root.CentralHub["QA Spawn"].Enabled)
 assert(not root.Performance:FindFirstChild("ActiveLoad"))
+local runtime = root.StudioUtilities
+assert(runtime:IsA("Script") and runtime.Enabled)
+local hud = runtime.ProvingGroundsHUD
+assert(hud:IsA("ScreenGui") and not hud.ResetOnSpawn and hud.Diagnostics.Enabled)
+-- Require a fresh clone so repeated Edit Mode checks cannot use an older cached policy.
+local module = runtime.TesterAccess:Clone()
+local access = require(module)
+module:Destroy()
+local qa, production = 10785508270, 10784711469
+for _, id in {4782403146,7764728278,4079078796} do
+	assert(access.authorized(qa, false, id), "QA tester rejected")
+	for _, universe in {production, 1} do
+		for _, studio in {true, false} do
+			assert(not access.environmentEnabled(universe, studio) and not access.authorized(universe, studio, id))
+		end
+	end
+	assert(not access.authorized(0, false, id))
+end
+assert(access.authorized(0, true, -1) and access.authorized(qa, true, -2))
+assert(not access.authorized(qa, false, -1) and not access.authorized(qa, false, 1))
+for _, item in root:GetDescendants() do
+	if item:IsA("ProximityPrompt") then
+		assert(item.ClickablePrompt and not item.Enabled and item.Style == Enum.ProximityPromptStyle.Default)
+	end
+end
 for _, material in {"Concrete","Asphalt","Pavement","Brick","Grass","Ground","Mud",
 	"Pebble","Sand","Wood","WoodPlanks","Metal","DiamondPlate","Fabric","Marble","Slate","Ice","Snow"} do
 	local lane = root.SurfaceLab[material .. " lane"]

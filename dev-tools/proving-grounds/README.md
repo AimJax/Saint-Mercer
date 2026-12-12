@@ -1,15 +1,39 @@
 # Saint Mercer Proving Grounds
 
-A Studio-only QA map for the existing Saint Mercer character stack. The generator uses built-in parts, materials, Terrain, prompts and Luau. The place supplies the StarterCharacter, controllers, wardrobe and animation assets. The map never inspects or writes rig joints, so the fixtures and utilities work independently of Motor6D or AnimationConstraint.
+The Command Bar installer builds all 13 facilities in a new local QA copy. On an existing QA map it updates the utility scripts, spawn defaults and station prompts in place. The place supplies its character controllers, wardrobe and animation assets.
 
-## Install and run
+## Apply to the published QA place
 
-1. Open the current Saint Mercer development place in Roblox Studio. Use **File → Download a Copy** (or **Save to File As** for a local place) and give the copy a distinct name such as `SaintMercer-ProvingGrounds.rbxl`. Open that file in its own Studio window. Confirm the local filename in the title bar. Use a copy with the project's custom R15 StarterCharacter, StarterPlayerScripts, ServerScriptService and ReplicatedStorage content for character integration tests.
-2. Stop any playtest. Open Studio's **Command Bar** from the **Window** menu (under **View** in older layouts). In the local copy, running `print(game.PlaceId, game:GetService("RunService"):IsEdit())` should print `0 true`. The generator enforces both conditions.
-3. Open [Generate.luau](Generate.luau) as plain text, copy the **entire file**, paste it into the Command Bar and execute it. The Output window reports the facilities and instance count. In Explorer, expand `Workspace → SaintMercerTestMap`.
-4. Paste and run all of [Verify.luau](Verify.luau) in the same Command Bar. Expect **13 facilities, 38 travel prompts and 4 resettable props**.
-5. Save the local QA file with **Ctrl+S**. Start **Play** to spawn at the hub. The facility directory faces the transfer stations. Walk up to a station and activate its prompt. Each facility has a return station on its arrival apron. Pedestrian bridges also connect the plots.
-6. For an update, replace the complete source file with the repository version and repeat steps 2–5. Keep hand-built additions outside the generated root. To discard the entire installation, start again from the pre-generation local copy, which also restores the original Terrain.
+1. Open **Saint Mercer - Proving Grounds** from its restricted experience in Studio. Stop Play and open **Window → Command Bar**. Run `print(game.GameId, game.PlaceId)`. Confirm universe **10785508270** and start place **133351465612805**.
+2. Open [Generate.luau](Generate.luau) as **Raw**, copy the entire file, paste it into the Edit Mode Command Bar and execute it. Expect **Updated QA utilities in place**. In the published QA universe the installer requires an existing generator-owned map and always selects the in-place update.
+3. Run the complete [Verify.luau](Verify.luau) file the same way. Expect **13 facilities, 38 travel prompts and 4 resettable props**. Resolve any failed assertion before publishing.
+4. In the same QA place window, choose **File → Publish to Roblox**. Keep the current restricted Playtesters access. Join a **new server** through the Roblox app. Already-running servers continue to use the previous scripts until they close or restart.
+
+## Local installation and full regeneration
+
+Open the local `SaintMercer-ProvingGrounds.rbxl` in Studio. For a new map, open an unpublished local copy of the development place containing the R15 character systems. Stop Play, run the two complete files above, save with **Ctrl+S**, and press **Play**. An existing local map uses the same in-place update as the cloud QA place.
+
+For an intentional full geometry rebuild in a local copy, run `workspace.SaintMercerTestMap:SetAttribute("RebuildGeometryOnce", true)` in the Edit Mode Command Bar, then run the complete generator and verifier. A successful rebuild consumes the flag. After a failed check, cancel the request with `workspace.SaintMercerTestMap:SetAttribute("RebuildGeometryOnce", nil)` before attempting an in-place upgrade. Keep custom content outside the generated subtrees.
+
+## Authorization and controls
+
+| Session | Access |
+| --- | --- |
+| Local Studio (universe 0), or Studio in the QA universe | All Studio test players, including simulated multiplayer IDs |
+| Live QA universe 10785508270 | The server checks the numeric UserId at setup and again for every station activation |
+| Every other universe, including Saint Mercer production 10784711469 | Runtime exits before spawn setup, station binding, stress setup or HUD delivery |
+
+| Authorized Roblox account | Verified UserId |
+| --- | ---: |
+| [AimJaxXx](https://www.roblox.com/users/4782403146/profile) | 4782403146 |
+| [AbsolutelyYes11](https://www.roblox.com/users/7764728278/profile) | 7764728278 |
+| [Ice_meng27](https://www.roblox.com/users/4079078796/profile) | 4079078796 |
+
+Roblox's username API and Studio's forward and reverse player lookups agreed on all three IDs. Runtime authorization uses the server's embedded numeric allowlist. Experience access still controls who can join. A Playtester outside the allowlist can enter if admitted by Roblox but receives no QA HUD or station privileges.
+
+In enabled sessions the server activates the hub pad and disables the original low Workspace spawn for the duration of the session. It assigns each authorized player's RespawnLocation before waiting for PlayerGui, handles already-present characters and checks every new character's placement. In Edit Mode the QA pad and prompts are dormant.
+
+Press **E** near a station on desktop or tap the native Roblox prompt on a touch device. Toggle **QA diagnostics** by tapping the button, clicking with a free cursor or pressing **J** when the camera captures the mouse. The button has a 148 × 48 target inside the safe area. The HUD persists across respawns.
 
 ## Facility guide
 
@@ -33,16 +57,16 @@ A Studio-only QA map for the existing Saint Mercer character stack. The generato
 
 The **QA diagnostics** button toggles a client panel with horizontal speed, world XYZ, Humanoid state, floor material, character/player/Humanoid attributes and sampled frame time/FPS. World Y is height above the world origin. The default deck elevation is 96 studs. The panel samples frames only while open.
 
-The runtime server script and HUD template live under the map root. The server enables the QA spawn and binds stations only in Studio. It checks the activating player's character and distance, throttles repeated activations and dispatches a fixed set of actions. It creates no QA remotes. The stress pen has a shared maximum of 64 bodies.
+The server checks authorization, a living character and a maximum server-measured distance of 12 studs on every activation. All station actions share a 0.5-second cooldown per player. The stress pen replaces its previous load and caps the shared total at 64 bodies. The runtime creates no QA RemoteEvents.
 
 The `plots` table defines facility centers and footprints. Facility builders use local positions relative to those centers. Choose the grid-aligned `origin` in a clean copy before first generation. Use an empty volume spanning approximately X −780 to 780, Z −1080 to 400, and Y −25 to 105 **relative to that origin**. The tool checks liquid and solid occupancy in its two water volumes. It does not survey existing buildings for spatial overlap.
 
-On rebuild the generator stages a replacement, checks ownership of every descendant of the old root and verifies the original water cells. A name conflict, user-added descendant, changed origin or conflicting water voxel stops the replacement. A successful rebuild reuses the water and replaces the owned map model. If a conflict is reported, preserve the affected content and regenerate in a clean local copy. Deleting the model alone leaves the separately stored water in Terrain.
+On a full rebuild the generator stages a replacement, checks ownership of every descendant of the old root and verifies the original water cells. A name conflict, user-added descendant, changed origin or conflicting water voxel stops the replacement. A successful rebuild reuses the water and replaces the owned map model. If a conflict is reported, preserve the affected content and regenerate in a clean local copy. Deleting the model alone leaves the separately stored water in Terrain.
 
-## Verification
+## Verification and live acceptance
 
-Studio Edit Mode checks covered two consecutive final builds with 2,022 descendants each, arrival surfaces for all travel prompts, drop-deck heights, actual lane materials, water samples and the default load state. Separate conflict tests confirmed that a foreign child and an edited Terrain cell survived attempted regeneration.
+Verify.luau exercises all three live tester IDs, unknown IDs, Studio test IDs, and denials for production and unrelated universes. It checks dormant prompt and spawn defaults, travel destinations, drop heights, floor materials and water samples.
 
-A Studio Play session exercised the custom R15 rig, the hub-to-locomotion prompt, deep-water Swimming, HUD creation, health restoration, character reset at the hub, crate reset and the shared physics pen at 0, 16, 64 and back to 0 bodies. The existing controllers reported seven loaded clips and acquired AnimationConstraint neck and waist joints.
+Studio testing covered initial join, death, character reset, facility transfer and return, healing, prop reset, the 0 → 16 → 64 → 0 stress sequence and the desktop J shortcut. The iPhone 17 Pro simulator selected touch input and showed the diagnostics panel within the portrait safe area. The place uses Sensor orientation. A separate local copy exercised full geometry regeneration and the server runtime with simulated live authorization inputs.
 
-Manual QA remains for camera and wardrobe feel, individual obstacles and vehicle courses, lighting comparisons, a Motor6D character variant, and multi-client replication, streaming and latency. Use Studio's Server & Clients test with two clients to compare movement, wardrobe changes and load counts from different viewpoints. Frame times are observations from the current client, with no preset performance threshold.
+After publishing, have two approved accounts join the same fresh restricted server. Have both transfer, die and reset independently. Confirm they return to the hub and retain one HUD. Use a physical phone to tap a station and toggle diagnostics. Have one tester create 64 stress bodies and the other replace them with 16 and clear them. Confirm both clients see the same count. If a current Playtester outside the allowlist is available, verify they receive no HUD and activating a station has no effect. Keep the experience restricted throughout.

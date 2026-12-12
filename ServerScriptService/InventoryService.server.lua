@@ -198,7 +198,25 @@ remote.OnServerInvoke = function(player, action, request)
 	local item=Items.Get(id)
 	if not item then return snapshot(inv,"Missing item") end
 	local affectedDest
-	if action=="StoreInBag" then
+	if action=="QuickTransfer" then
+		local bag,inspect=bagContainer(inv),inspected(inv)
+		local destinations={}
+		if source==inv.container then
+			if inspect then table.insert(destinations,inspect) end
+			if bag and bag~=inspect then table.insert(destinations,bag) end
+		else
+			table.insert(destinations,inv.container)
+			if source==inspect and bag then table.insert(destinations,bag) end
+		end
+		for _,dest in ipairs(destinations) do
+			local p=Containers.FindFree(dest,item)
+			if p and Containers.Transfer(source,dest,id,p.X,p.Y,p.Rotated) then
+				affectedDest=dest
+				break
+			end
+		end
+		if not affectedDest then return snapshot(inv,"No space in transfer destination") end
+	elseif action=="StoreInBag" then
 		local target=request.Target
 		if type(target)~="string" or Containers.GetLocation(target)~=inv.container or target==id then return snapshot(inv,"Bag not carried") end
 		local dest=Bags.Get(target)
@@ -229,11 +247,34 @@ remote.OnServerInvoke = function(player, action, request)
 		params.FilterType = Enum.RaycastFilterType.Exclude
 		params.FilterDescendantsInstances = {player.Character,drops}
 		params.RespectCanCollide = true
-		local ahead = root.Position + root.CFrame.LookVector * 3
-		local floor = workspace:Raycast(ahead + Vector3.new(0,2,0),Vector3.new(0,-10,0),params)
-		if not floor then return snapshot(inv,"No ground") end
+		local floor
+		-- Spread consecutive drops across nearby free ground positions.
+		local bagSize=Definitions[item.DefinitionId].ContainerType and 1.6 or .7
+		for _,distance in ipairs({3,4.5,2,5.5}) do
+			for _,side in ipairs({0,1.5,-1.5,3,-3}) do
+				local ahead=root.Position+root.CFrame.LookVector*distance+root.CFrame.RightVector*side
+				local hit=workspace:Raycast(ahead+Vector3.new(0,2,0),Vector3.new(0,-10,0),params)
+				if hit and hit.Normal.Y>.6 and (hit.Position-root.Position).Magnitude<=7 then
+					local blocked=false
+					for _,existing in ipairs(drops:GetChildren()) do
+						if existing:IsA("BasePart") then
+							local delta=existing.Position-hit.Position
+							local radius=existing:GetAttribute("SMDropRadius") or .7
+							if math.abs(delta.Y)<2 and Vector2.new(delta.X,delta.Z).Magnitude<radius+bagSize then blocked=true;break end
+						end
+					end
+					if not blocked then
+						local sight=workspace:Raycast(root.Position,hit.Position+Vector3.new(0,.4,0)-root.Position,params)
+						if not sight then floor=hit;break end
+					end
+				end
+			end
+			if floor then break end
+		end
+		if not floor then return snapshot(inv,"No clear ground nearby") end
 		local part = Instance.new("Part")
 		part.Name = Definitions[item.DefinitionId].Name
+		part:SetAttribute("SMDropRadius",bagSize)
 		part.Size = Vector3.new(0.8,0.35,0.8)
 		part.Color = Color3.fromRGB(83,88,92)
 		part.Anchored = true
@@ -251,6 +292,7 @@ remote.OnServerInvoke = function(player, action, request)
 		prompt:SetAttribute("SMItemPrompt", true)
 		prompt.Exclusivity = Enum.ProximityPromptExclusivity.OnePerButton
 		prompt.ObjectText = part.Name .. (item.Quantity > 1 and " ×" .. item.Quantity or "")
+		prompt.RequiresLineOfSight = false
 		prompt.MaxActivationDistance = 7
 		prompt.Parent = part
 		local claimed = false
@@ -269,6 +311,7 @@ remote.OnServerInvoke = function(player, action, request)
 			inspectPrompt.ObjectText=part.Name
 			inspectPrompt.KeyboardKeyCode=Enum.KeyCode.F
 			inspectPrompt.GamepadKeyCode=Enum.KeyCode.ButtonY
+			inspectPrompt.RequiresLineOfSight=false
 			inspectPrompt.MaxActivationDistance=7
 			inspectPrompt.Exclusivity=Enum.ProximityPromptExclusivity.OnePerButton
 			inspectPrompt.Parent=part
@@ -292,7 +335,7 @@ remote.OnServerInvoke = function(player, action, request)
 			local char = taker.Character
 			local th = char and char:FindFirstChildOfClass("Humanoid")
 			local tr = char and char:FindFirstChild("HumanoidRootPart")
-			if claimed or not dest or dest.busy or not th or th.Health <= 0 or th:GetAttribute("SMRagdolled") or not tr or (tr.Position-part.Position).Magnitude > 8 then return end
+			if claimed or not dest or dest.busy or not th or th.Health <= 0 or th:GetAttribute("SMRagdolled") or not tr or (tr.Position-part.Position).Magnitude > 8 or not nearby(dest,part) then return end
 			local current = Items.Get(id)
 			if not current then return end
 			local placement = Containers.FindFree(dest.container,current)

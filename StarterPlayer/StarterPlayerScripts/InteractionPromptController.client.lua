@@ -17,7 +17,7 @@ PPS.PromptHidden:Connect(remove)
 PPS.PromptShown:Connect(function(prompt,inputType)
 	if not prompt:GetAttribute("SMItemPrompt") or prompt.Style~=Enum.ProximityPromptStyle.Custom then return end
 	remove(prompt)
-	local touch=inputType==Enum.ProximityPromptInputType.Touch
+	local touch=inputType==Enum.ProximityPromptInputType.Touch or (UIS.TouchEnabled and UIS.PreferredInput==Enum.PreferredInput.Touch)
 	local inspect=prompt:GetAttribute("SMInspect")==true
 	local billboard=Instance.new("BillboardGui")
 	billboard.Name="SMItemPrompt"
@@ -69,7 +69,7 @@ PPS.PromptShown:Connect(function(prompt,inputType)
 	label.Size=UDim2.fromScale(1,1)
 	label.BackgroundTransparency=1
 	label.Font=Enum.Font.GothamMedium
-	label.TextSize=12
+	label.TextSize=touch and 15 or 12
 	label.TextColor3=Theme.Text
 	label.TextStrokeColor3=Theme.Panel
 	label.TextStrokeTransparency=.15
@@ -77,7 +77,12 @@ PPS.PromptShown:Connect(function(prompt,inputType)
 	label.TextXAlignment=Enum.TextXAlignment.Center
 	label.TextYAlignment=Enum.TextYAlignment.Center
 	local key=inputType==Enum.ProximityPromptInputType.Gamepad and prompt.GamepadKeyCode.Name or prompt.KeyboardKeyCode.Name
-	label.Text=(touch and (inspect and "Open  " or "+  ") or "["..key.."]  ")..(inspect and "Inspect" or prompt.ObjectText)
+	label.Text=touch and (inspect and "Inspect bag" or "Pick up "..prompt.ObjectText) or "["..key.."]  "..(inspect and "Inspect" or prompt.ObjectText)
+	if touch then
+		button.BackgroundColor3=Theme.Panel
+		button.BackgroundTransparency=.32
+		local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(0,4);corner.Parent=button
+	end
 	label.Parent=button
 	local entry={gui=billboard,anchor=anchor,connections={},pressed=false}
 	active[prompt]=entry
@@ -86,11 +91,11 @@ PPS.PromptShown:Connect(function(prompt,inputType)
 	end
 	table.insert(entry.connections,button.InputBegan:Connect(function(input)
 		if input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1 then
-			if not entry.pressed then entry.pressed=true;prompt:InputHoldBegin() end
+			if not entry.pressed then entry.pressed=true;entry.input=input;prompt:InputHoldBegin() end
 		end
 	end))
 	table.insert(entry.connections,UIS.InputEnded:Connect(function(input)
-		if input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1 then release() end
+		if input==entry.input or (entry.input and entry.input.UserInputType==Enum.UserInputType.MouseButton1 and input.UserInputType==Enum.UserInputType.MouseButton1) then release() end
 	end))
 	table.insert(entry.connections,prompt.Destroying:Connect(function() remove(prompt) end))
 end)

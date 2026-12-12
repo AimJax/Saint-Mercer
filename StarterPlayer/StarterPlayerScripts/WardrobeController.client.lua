@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Input = require(script.Parent:WaitForChild("InputController"))
+local CharacterState = require(script.Parent:WaitForChild("CharacterState"))
 local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
@@ -218,10 +219,15 @@ local function close()
 	refresh()
 end
 
+local function canCustomize(character)
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	return CharacterState.Resolve(humanoid, false, os.clock()) == "Grounded"
+end
+
 local function open()
 	local character = player.Character
 	local camera = workspace.CurrentCamera
-	if not character or not character:GetAttribute("WardrobeReady") or not camera then return end
+	if not character or not character:GetAttribute("WardrobeReady") or not camera or not canCustomize(character) then return end
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if not root then return end
 	openCharacter, openRoot = character, root
@@ -245,7 +251,7 @@ renderWardrobe = function()
 	local character = openCharacter
 	local camera = workspace.CurrentCamera
 	local root = openRoot
-	if not gui.Enabled or character ~= player.Character or not root or not root:IsDescendantOf(character) or not savedCamera or camera ~= savedCamera.Camera then
+	if not gui.Enabled or character ~= player.Character or not root or not root:IsDescendantOf(character) or not savedCamera or camera ~= savedCamera.Camera or not canCustomize(character) then
 		close()
 		return
 	end

@@ -1,11 +1,15 @@
 local Theme={}
-Theme.Panel=Color3.fromRGB(28,32,27)
-Theme.Cell=Color3.fromRGB(39,44,36)
-Theme.Tile=Color3.fromRGB(64,72,55)
-Theme.Button=Color3.fromRGB(55,62,46)
-Theme.Active=Color3.fromRGB(98,108,72)
-Theme.Line=Color3.fromRGB(143,150,119)
-Theme.Text=Color3.fromRGB(228,230,214)
+Theme.Panel=Color3.fromRGB(21,25,22)
+Theme.Cell=Color3.fromRGB(31,37,32)
+Theme.Tile=Color3.fromRGB(53,64,54)
+Theme.Button=Color3.fromRGB(37,45,38)
+Theme.Active=Color3.fromRGB(112,126,85)
+Theme.Line=Color3.fromRGB(125,139,115)
+Theme.Text=Color3.fromRGB(214,220,208)
+Theme.Muted=Color3.fromRGB(157,169,151)
+Theme.Danger=Color3.fromRGB(166,77,70)
+Theme.Stamina=Color3.fromRGB(169,183,144)
+Theme.Health=Color3.fromRGB(190,89,79)
 local paths={
 Walk={{12,4,12,8},{12,8,8,13},{12,8,16,11},{12,8,12,15},{12,15,7,22},{12,15,17,22}},
 Sprint={{15,5,11,12},{11,12,17,15},{17,15,12,22},{11,12,5,17},{5,17,1,17},{15,5,20,10},{20,10,23,6},{15,5,9,6},{9,6,5,10}},
@@ -24,12 +28,14 @@ Close={{5,5,19,19},{19,5,5,19}}
 }
 function Theme.Icon(button,name)
 	button.Text=""
+	local existing=button:FindFirstChild("SMIcon")
+	if existing then existing:Destroy() end
 	local holder=Instance.new("Frame")
 	holder.Name="SMIcon"
 	holder.BackgroundTransparency=1
 	holder.AnchorPoint=Vector2.new(.5,.5)
 	holder.Position=UDim2.fromScale(.5,.5)
-	holder.Size=UDim2.fromScale(.62,.62)
+	holder.Size=UDim2.fromScale(.72,.72)
 	holder.Parent=button
 	local aspect=Instance.new("UIAspectRatioConstraint")
 	aspect.AspectRatio=1

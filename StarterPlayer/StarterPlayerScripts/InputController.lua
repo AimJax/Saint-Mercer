@@ -6,6 +6,7 @@ local GuiService = game:GetService("GuiService")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local Input = {}
+local crouchRemote = game:GetService("ReplicatedStorage"):WaitForChild("SMCrouchRequest")
 local changed = Instance.new("BindableEvent")
 local wardrobe = Instance.new("BindableEvent")
 Input.Changed = changed.Event
@@ -78,6 +79,14 @@ playerGui.DescendantRemoving:Connect(function(object)
 end)
 task.defer(bindJumpButton)
 
+function Input.ToggleCrouch()
+	if not Input.CanLook() then return end
+	local character = player.Character
+	local h = character and character:FindFirstChildOfClass("Humanoid")
+	if not h or h.Health <= 0 or h.FloorMaterial == Enum.Material.Air or h.SeatPart then return end
+	crouchRemote:FireServer(character, h:GetAttribute("SMCrouched") ~= true)
+end
+
 function Input.GetGait()
 	return walking, sprintHeld or mobileSprintHeld
 end
@@ -141,6 +150,8 @@ UIS.InputBegan:Connect(function(input, processed)
 	elseif Input.CanLook() then
 		if input.KeyCode == Enum.KeyCode.LeftAlt then
 			Input.ToggleWalk()
+		elseif input.KeyCode == Enum.KeyCode.C then
+			Input.ToggleCrouch()
 		elseif input.KeyCode == Enum.KeyCode.LeftShift then
 			sprintHeld = true
 			changed:Fire()

@@ -83,7 +83,8 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 		return
 	end
 
-	local target = root.Position + Vector3.new(0, 1.3, 0)
+	local crouched = humanoid:GetAttribute("SMCrouched") == true
+	local target = root.Position + Vector3.new(0, crouched and 0.65 or 1.3, 0)
 	if cameraRef ~= camera or characterRef ~= character then
 		cameraRef = camera
 		characterRef = character

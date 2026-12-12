@@ -36,13 +36,11 @@ local info=new("TextLabel",panel,{Position=UDim2.fromOffset(6,398),Size=UDim2.fr
 local rotate=button(panel,"Rotate [R]",UDim2.fromOffset(454,398),UDim2.fromOffset(32,26))
 local actions=button(panel,"Actions",UDim2.fromOffset(416,398),UDim2.fromOffset(32,26))
 local quick=button(panel,"Transfer",UDim2.fromOffset(370,398),UDim2.fromOffset(42,26))
-local scrollUp=button(panel,"▲",UDim2.fromOffset(0,0),UDim2.fromOffset(32,26))
-local scrollDown=button(panel,"▼",UDim2.fromOffset(0,0),UDim2.fromOffset(32,26))
 local quickMode=false
 local function mobile() return UIS.TouchEnabled or Input.IsTouch() end
-for _,object in ipairs({close,rotate,actions,quick,scrollUp,scrollDown}) do new("UICorner",object,{CornerRadius=UDim.new(0,3)}) end
+for _,object in ipairs({close,rotate,actions,quick}) do new("UICorner",object,{CornerRadius=UDim.new(0,3)}) end
 actions.Visible=mobile()
-quick.Visible=mobile();scrollUp.Visible=false;scrollDown.Visible=false
+quick.Visible=mobile()
 local shortcut=new("ScreenGui",pg,{Name="SMInventoryShortcut",ResetOnSpawn=false,DisplayOrder=4})
 local toggle=button(shortcut,"INV",UDim2.new(1,-62,0,60),UDim2.fromOffset(44,44))
 Theme.Icon(close,"Close")
@@ -59,8 +57,7 @@ local function multiple() return data and (data.Backpack or data.Inspected) end
 local function refreshTouchControls()
 	quick.BackgroundColor3=quickMode and Theme.Active or Theme.Button
 	quick.Visible=mobile()
-	scrollUp.Visible=mobile() and multiple()~=nil
-	scrollDown.Visible=scrollUp.Visible
+
 end
 
 local sections={}
@@ -140,14 +137,9 @@ local function layout()
 		info.Position=UDim2.fromOffset(6,header+362)
 		quick.Size=close.Size
 		quick.Position=UDim2.fromOffset(474-3*control,header+362)
-		scrollUp.Size=close.Size;scrollDown.Size=close.Size
-		scrollUp.Position=UDim2.fromOffset(486-control,header+4)
-		scrollDown.Position=UDim2.fromOffset(486-control,header+360-control-4)
 		info.Size=UDim2.fromOffset(math.max(40,468-(touch and 3 or 2)*control),footer-4)
-		-- Reserve a touch-only side rail rather than covering item cells.
-		local rail=touch and control+6 or 0
-		scroll.Size=UDim2.fromOffset(480-rail,360)
-		cellW=(480-rail)/8
+		scroll.Size=UDim2.fromOffset(480,360)
+		cellW=60
 		grid.Size=UDim2.fromOffset(8*cellW,360)
 		local left,top,width,height
 		if portrait then
@@ -678,14 +670,6 @@ quick.Activated:Connect(function()
 	stopSweep();quickMode=not quickMode;refreshTouchControls()
 	info.Text=quickMode and "Transfer mode | Tap or sweep items" or "Select or drag an item"
 end)
-local function pageScroll(direction)
-	local old=scroll.CanvasPosition
-	local maxY=math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y)
-	scroll.CanvasPosition=Vector2.new(0,math.clamp(old.Y+direction*scroll.AbsoluteWindowSize.Y*.65,0,maxY))
-	if drag and drag.Active then updateDrag() end
-end
-scrollUp.Activated:Connect(function() pageScroll(-1) end)
-scrollDown.Activated:Connect(function() pageScroll(1) end)
 local previewCamera
 local function setOpen(open,initial)
 	touchPan=nil;stopSweep();quickMode=false;refreshTouchControls()

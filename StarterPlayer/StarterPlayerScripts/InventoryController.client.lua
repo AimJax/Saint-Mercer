@@ -48,6 +48,8 @@ new("UICorner",toggle,{CornerRadius=UDim.new(0,4)})
 local slotAction=new("BindableEvent",gui,{Name="ClothingSlotAction"})
 local data,selected,drag,busy=nil,nil,nil,false
 local bagGrid
+local function multiple() return data and (data.Backpack or data.Inspected) end
+local lastClickId,lastClickTime
 local sections={}
 local function wearableSlot(item)
 	local d=definitions[item.DefinitionId]
@@ -149,6 +151,7 @@ end
 local function find(id)
 	for _,item in ipairs(data and data.Items or {}) do if item.Id==id then return item,data end end
 	for _,item in ipairs(data and data.Backpack and data.Backpack.Items or {}) do if item.Id==id then return item,data.Backpack end end
+	for _,item in ipairs(data and data.Inspected and data.Inspected.Items or {}) do if item.Id==id then return item,data.Inspected end end
 end
 local function render() end
 local function request(action,fields)
@@ -213,7 +216,7 @@ local function candidate()
 		if inside(section.Grid,drag.Position) then dest=section.Data;targetGrid=section.Grid;break end
 	end
 	if not dest then return "Outside",1,1,w,h end
-	if w>dest.Width or h>dest.Height or (dest==data.Backpack and definitions[item.DefinitionId].ContainerType) then return "Invalid",1,1,w,h,nil,dest.Id end
+	if w>dest.Width or h>dest.Height or (dest~=data and definitions[item.DefinitionId].ContainerType) then return "Invalid",1,1,w,h,nil,dest.Id end
 	local size=Vector2.new(targetGrid.AbsoluteSize.X/dest.Width,targetGrid.AbsoluteSize.Y/dest.Height)
 	local pointer=drag.Position-targetGrid.AbsolutePosition
 	local px,py=math.floor(pointer.X/size.X)+1,math.floor(pointer.Y/size.Y)+1
@@ -222,6 +225,9 @@ local function candidate()
 	for _,other in ipairs(dest.Items) do
 		if other.Id~=item.Id then
 			local ow,oh=dimensions(other,other.Rotated)
+			if dest==data and definitions[other.DefinitionId].ContainerType and not definitions[item.DefinitionId].ContainerType and px>=other.X and px<other.X+ow and py>=other.Y and py<other.Y+oh then
+				return "Store",other.X,other.Y,ow,oh,other.Id,dest.Id
+			end
 			if px>=other.X and px<other.X+ow and py>=other.Y and py<other.Y+oh and other.DefinitionId==item.DefinitionId and other.Condition==item.Condition and other.Quantity<definitions[item.DefinitionId].MaxStack then
 				return "Merge",other.X,other.Y,ow,oh,other.Id,dest.Id
 			end
@@ -247,7 +253,7 @@ end
 local function clearDrag()
 	resetShading()
 	if drag and drag.Ghost then drag.Ghost:Destroy() end
-	scroll.ScrollingEnabled=data~=nil and data.Backpack~=nil
+	scroll.ScrollingEnabled=multiple()~=nil
 	if drag and drag.Tile and drag.Tile.Parent then
 		local tile=drag.Tile
 		tile.AnchorPoint=Vector2.zero
@@ -268,7 +274,7 @@ local function updateDrag()
 	local action,x,y,w,h,target,dest=candidate()
 	local tile=drag.Tile
 	local dw,dh=dimensions(item,drag.Rotated)
-	if data.Backpack then
+	if multiple() then
 		scroll.ScrollingEnabled=false
 		if not drag.Ghost then
 			drag.Ghost=tile:Clone()
@@ -298,6 +304,8 @@ local function updateDrag()
 	end
 	if clothingTarget(item,drag.Position) then
 		info.Text="Release to equip "..definitions[item.DefinitionId].Name
+	elseif action=="Store" then
+		info.Text="Release to store inside bag"
 	elseif action=="Merge" then
 		info.Text="Release to merge stacks"
 	elseif action=="Outside" then
@@ -341,10 +349,16 @@ local function openMenu(item,pos)
 	clearMenus()
 	choose(item)
 	local viewport=workspace.CurrentCamera.ViewportSize
-	context=new("Frame",gui,{Position=UDim2.fromOffset(math.clamp(pos.X,0,math.max(0,viewport.X-148)),math.clamp(pos.Y,0,math.max(0,viewport.Y-76))),Size=UDim2.fromOffset(148,76),BackgroundColor3=Theme.Panel,BorderSizePixel=0,ZIndex=41,Active=true})
+	local isBag=definitions[item.DefinitionId].ContainerType~=nil
+	local menuHeight=isBag and 112 or 76
+	context=new("Frame",gui,{Position=UDim2.fromOffset(math.clamp(pos.X,0,math.max(0,viewport.X-148)),math.clamp(pos.Y,0,math.max(0,viewport.Y-menuHeight))),Size=UDim2.fromOffset(148,menuHeight),BackgroundColor3=Theme.Panel,BorderSizePixel=0,ZIndex=41,Active=true})
 	local wearable=wearableSlot(item)
 	local split=menuButton(context,wearable and "Equip" or "Split",4,wearable~=nil or item.Quantity>1)
 	local drop=menuButton(context,"Drop",40,true)
+	if isBag then
+		local inspect=menuButton(context,"Open",76,true)
+		inspect.Activated:Connect(function() clearMenus();request("Inspect",{Id=item.Id}) end)
+	end
 	if wearable then
 		split.Activated:Connect(function() clearMenus();request("Equip",{Id=item.Id,Slot=wearable}) end)
 	elseif item.Quantity>1 then split.Activated:Connect(function() splitPrompt(item) end) end
@@ -382,30 +396,46 @@ render=function()
 	for _,child in ipairs(grid:GetChildren()) do child:Destroy() end
 	if not data then return end
 	local bag=data.Backpack
+	local inspected=data.Inspected
+	local hasSections=bag or inspected
 	status.Text=string.format("CAPACITY   |   %.2f kg   |   %d x %d",data.CarriedWeight or data.Weight,data.Width,data.Height)
-	grid.Position=UDim2.fromOffset(0,bag and 22 or 0)
+	grid.Position=UDim2.fromOffset(0,hasSections and 22 or 0)
 	grid.Size=UDim2.fromOffset(data.Width*cellW,data.Height*cellH)
 	drawSection(grid,data)
 	local total=data.Height*cellH
-	if bag then
+	if hasSections then
 		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,0),Size=UDim2.fromOffset(470,22),BackgroundTransparency=1,Text="PERSONAL STORAGE",TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
 		total+=22
+	end
+	if bag then
 		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(470,26),BackgroundTransparency=1,Text=string.format("BACKPACK   |   %.2f kg   |   %d x %d",bag.Weight,bag.Width,bag.Height),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
 		bagGrid=new("Frame",scroll,{Position=UDim2.fromOffset(0,total+36),Size=UDim2.fromOffset(bag.Width*cellW,bag.Height*cellH),BackgroundColor3=Theme.Cell,BorderSizePixel=0,ClipsDescendants=true,Active=true})
 		bagGrid:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() if bagGrid then resizeGridLines(bagGrid) end end)
 		drawSection(bagGrid,bag)
 		total+=36+bag.Height*cellH
 	else
-		bagGrid=nil;scroll.CanvasPosition=Vector2.zero
+		bagGrid=nil
 	end
+	if inspected then
+		local title=inspected.Ground and "GROUND BAG" or "OPEN BAG"
+		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(420,26),BackgroundTransparency=1,Text=string.format("%s   |   %.2f kg   |   %d x %d",title,inspected.Weight,inspected.Width,inspected.Height),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
+		local dismiss=button(scroll,"X",UDim2.fromOffset(440,total+8),UDim2.fromOffset(32,26))
+		Theme.Icon(dismiss,"Close")
+		dismiss.Activated:Connect(function() request("CloseInspect",{}) end)
+		local g=new("Frame",scroll,{Position=UDim2.fromOffset(0,total+36),Size=UDim2.fromOffset(inspected.Width*cellW,inspected.Height*cellH),BackgroundColor3=Theme.Cell,BorderSizePixel=0,ClipsDescendants=true,Active=true})
+		g:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() resizeGridLines(g) end)
+		drawSection(g,inspected)
+		total+=36+inspected.Height*cellH
+	end
+	if not hasSections then scroll.CanvasPosition=Vector2.zero end
 	scroll.CanvasSize=UDim2.fromOffset(0,total)
-	scroll.ScrollingEnabled=bag~=nil
+	scroll.ScrollingEnabled=hasSections~=nil
 	if not find(selected) then selected=nil end
 	if data.Error then info.Text=data.Error elseif selected then choose(find(selected)) else info.Text="Select or drag an item" end
 end
 UIS.InputChanged:Connect(function(input)
 	if not drag then return end
-	if input.UserInputType==Enum.UserInputType.MouseWheel and gui.Enabled and drag.Active and data and data.Backpack then
+	if input.UserInputType==Enum.UserInputType.MouseWheel and gui.Enabled and drag.Active and multiple() then
 		local old=scroll.CanvasPosition
 		local maxY=math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y)
 		scroll.CanvasPosition=Vector2.new(old.X,math.clamp(old.Y-input.Position.Z*120*scale.Scale,0,maxY))
@@ -422,13 +452,27 @@ UIS.InputEnded:Connect(function(input)
 	drag.Position=point(input)
 	local d=drag
 	local action,x,y,_,_,target,dest=candidate()
-	if not gui.Enabled or not d.Active then clearDrag();return end
+	if not gui.Enabled or not d.Active then
+		clearDrag()
+		local item=find(d.Id)
+		if gui.Enabled and item and definitions[item.DefinitionId].ContainerType then
+			local now=os.clock()
+			if lastClickId==d.Id and lastClickTime and now-lastClickTime<.35 then
+				lastClickId=nil
+				request("Inspect",{Id=d.Id})
+			else lastClickId=d.Id;lastClickTime=now end
+		end
+		return
+	end
 	local item=find(d.Id)
 	local slot=item and clothingTarget(item,d.Position)
 	if slot then
 		clearDrag()
 		request("Equip",{Id=d.Id,Slot=slot})
 		return
+	end
+	if action=="Store" then
+		clearDrag();request("StoreInBag",{Id=d.Id,Target=target});return
 	end
 	if action=="Merge" or action=="Move" then
 		local item,source=find(d.Id)
@@ -442,7 +486,7 @@ UIS.InputEnded:Connect(function(input)
 	end
 end)
 RunService.RenderStepped:Connect(function(dt)
-	if not gui.Enabled or not drag or not drag.Active or not data or not data.Backpack then return end
+	if not gui.Enabled or not drag or not drag.Active or not multiple() then return end
 	local p=drag.Position
 	local a,b=scroll.AbsolutePosition,scroll.AbsolutePosition+scroll.AbsoluteSize
 	if p.X<a.X or p.X>b.X then return end
@@ -466,7 +510,7 @@ end
 rotate.Activated:Connect(rotateItem)
 actions.Activated:Connect(function() local item=find(selected);if item then openMenu(item,actions.AbsolutePosition) end end)
 local previewCamera
-local function setOpen(open)
+local function setOpen(open,initial)
 	if open and not canOpen() then warn("[Inventory] Open blocked: character unavailable, seated or ragdolled"); return end
 	clearDrag()
 	clearMenus()
@@ -485,8 +529,25 @@ local function setOpen(open)
 	gui.Enabled=open
 	Input.ResetSprint()
 	layout()
-	if open then request("Get") end
+	if open then
+		if initial then data=initial;render();scroll.CanvasPosition=Vector2.new(0,math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y)) else request("Get") end
+	elseif data and data.Inspected and not busy then request("CloseInspect",{}) end
 end
+local inspectEvent=RS:WaitForChild("SMInspectBag",10)
+if inspectEvent then inspectEvent.OnClientEvent:Connect(function(result)
+	if busy then return end
+	setOpen(true,result)
+end) end
+-- Refresh shared ground storage only when idle; never interrupt an active drag.
+task.spawn(function()
+	while true do
+		task.wait(.7)
+		if gui.Enabled and data and data.Inspected and data.Inspected.Ground and not drag and not busy and not context and not dialog then
+			local ok,result=pcall(function() return remote:InvokeServer("Get") end)
+			if ok and result and gui.Enabled and not drag and not busy and (result.Revision~=data.Revision or not result.Inspected) then data=result;render() end
+		end
+	end
+end)
 close.Activated:Connect(function() setOpen(false) end)
 toggle.Activated:Connect(function() setOpen(not gui.Enabled) end)
 CAS:BindActionAtPriority("SMInventoryToggle",function(_,state)

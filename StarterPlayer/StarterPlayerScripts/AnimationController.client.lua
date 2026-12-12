@@ -29,6 +29,8 @@ local fallSpeed = 0
 local HARD_LANDING_SPEED = 65
 local FALL_ANIMATION_SPEED = 40
 local FALL_ANIMATION_DROP = 5
+local LEDGE_FALL_DROP = 2
+local LEDGE_FALL_SPEED = 20
 local HARD_LANDING_DROP = 10
 local groundedY
 local departureY
@@ -184,9 +186,9 @@ local function bind(model)
 			jumpUntil = os.clock() + math.clamp(tracks.Jump.Length, 0.12, 0.35)
 			play("Jump")
 		elseif state == Enum.HumanoidStateType.Freefall then
-			if previousState ~= Enum.HumanoidStateType.Jumping then
+			if not departureY then
 				fallSpeed = 0
-				voluntaryJump = false
+				voluntaryJump = previousState == Enum.HumanoidStateType.Jumping
 				departureY = groundedY or r.Position.Y
 			end
 			fallSpeed = math.max(fallSpeed, -r.AssemblyLinearVelocity.Y)
@@ -212,7 +214,7 @@ local function bind(model)
 			else
 				landingUntil = 0
 			end
-		elseif state ~= Enum.HumanoidStateType.Jumping then
+		elseif state ~= Enum.HumanoidStateType.Jumping and (h.FloorMaterial ~= Enum.Material.Air or state == Enum.HumanoidStateType.Swimming or state == Enum.HumanoidStateType.Climbing or state == Enum.HumanoidStateType.Seated) then
 			fallSpeed = 0
 			voluntaryJump = false
 			departureY = nil
@@ -228,7 +230,13 @@ end
 RunService.PreSimulation:Connect(function()
 	if not ready or character ~= player.Character or not humanoid or not root or humanoid.Health <= 0 then return end
 	local state = humanoid:GetState()
-	if state == Enum.HumanoidStateType.Freefall or state == Enum.HumanoidStateType.Jumping then
+	local airborne = state == Enum.HumanoidStateType.Freefall or state == Enum.HumanoidStateType.Jumping or (state == Enum.HumanoidStateType.Running and humanoid.FloorMaterial == Enum.Material.Air)
+	if airborne then
+		if not departureY then
+			departureY = groundedY or root.Position.Y
+			voluntaryJump = state == Enum.HumanoidStateType.Jumping
+			fallSpeed = 0
+		end
 		fallSpeed = math.max(fallSpeed, -root.AssemblyLinearVelocity.Y)
 	elseif humanoid.FloorMaterial ~= Enum.Material.Air then
 		groundedY = root.Position.Y
@@ -250,9 +258,16 @@ RunService.Heartbeat:Connect(function(dt)
 		play("Climb", math.clamp(math.abs(velocity.Y) / config.Climb.ReferenceSpeed, 0, 2))
 	elseif state == Enum.HumanoidStateType.Jumping then
 		play("Jump")
-	elseif state == Enum.HumanoidStateType.Freefall then
-		local drop = math.max(0, (departureY or root.Position.Y) - root.Position.Y)
-		if drop >= FALL_ANIMATION_DROP and fallSpeed >= FALL_ANIMATION_SPEED then
+	elseif state == Enum.HumanoidStateType.Freefall or (resolved == "Airborne" and state == Enum.HumanoidStateType.Running) then
+		if not departureY then departureY = groundedY or root.Position.Y end
+		fallSpeed = math.max(fallSpeed, -velocity.Y)
+		local drop = math.max(0, departureY - root.Position.Y)
+		local minDrop = voluntaryJump and FALL_ANIMATION_DROP or LEDGE_FALL_DROP
+		local minSpeed = voluntaryJump and FALL_ANIMATION_SPEED or LEDGE_FALL_SPEED
+		if currentName == "Fall" or (drop >= minDrop and fallSpeed >= minSpeed and velocity.Y < 0) then
+			if currentName ~= "Fall" then
+				print("[Animation] Fall triggered:", math.round(drop), "studs;", math.round(fallSpeed), "studs/s; clip length", tracks.Fall.Length)
+			end
 			play("Fall")
 		elseif voluntaryJump then
 			local track = tracks.Jump

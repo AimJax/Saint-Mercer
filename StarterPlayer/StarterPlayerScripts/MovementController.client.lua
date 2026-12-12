@@ -10,7 +10,7 @@ local SPRINT_SPEED = 22
 local ACCELERATION = 56
 local DECELERATION = 70
 local TURN_RESPONSE = 14
-local JUMP_HEIGHT = 2.2
+local JUMP_HEIGHT = 4.4
 local JUMP_COOLDOWN = 0.65
 local lastJumpAt = -math.huge
 

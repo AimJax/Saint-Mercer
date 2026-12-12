@@ -160,7 +160,12 @@ local function request(action,fields)
 	if fields then fields.Revision=data.Revision end
 	local ok,result=pcall(function() return remote:InvokeServer(action,fields) end)
 	busy=false
-	if ok and result then data=result; render() else render();info.Text="Connection failed" end
+	if ok and result then
+		data=result;render()
+		if action=="Inspect" and result.Inspected then
+			task.defer(function() if gui.Enabled and data==result then scroll.CanvasPosition=Vector2.new(0,math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y)) end end)
+		end
+	else render();info.Text="Connection failed" end
 end
 local function choose(item)
 	selected=item.Id
@@ -530,7 +535,10 @@ local function setOpen(open,initial)
 	Input.ResetSprint()
 	layout()
 	if open then
-		if initial then data=initial;render();scroll.CanvasPosition=Vector2.new(0,math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y)) else request("Get") end
+		if initial then
+			data=initial;render()
+			task.defer(function() if gui.Enabled and data==initial then scroll.CanvasPosition=Vector2.new(0,math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y)) end end)
+		else request("Get") end
 	elseif data and data.Inspected and not busy then request("CloseInspect",{}) end
 end
 local inspectEvent=RS:WaitForChild("SMInspectBag",10)
@@ -543,8 +551,10 @@ task.spawn(function()
 	while true do
 		task.wait(.7)
 		if gui.Enabled and data and data.Inspected and data.Inspected.Ground and not drag and not busy and not context and not dialog then
+			busy=true
 			local ok,result=pcall(function() return remote:InvokeServer("Get") end)
-			if ok and result and gui.Enabled and not drag and not busy and (result.Revision~=data.Revision or not result.Inspected) then data=result;render() end
+			busy=false
+			if ok and result and gui.Enabled and not drag and (result.Revision~=data.Revision or not result.Inspected) then data=result;render() end
 		end
 	end
 end)

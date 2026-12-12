@@ -176,6 +176,12 @@ remote.OnServerInvoke = function(player, action, request)
 		part.Anchored = true
 		part.CanCollide = false
 		part.Position = floor.Position + Vector3.new(0,0.18,0)
+		if Definitions[item.DefinitionId].ContainerType then
+			local torso=player.Character:FindFirstChild("UpperTorso")
+			local size=torso and torso.Size or Vector3.new(2,1.6,1)
+			part.CFrame=CFrame.new(floor.Position+Vector3.new(0,.36,0))*CFrame.Angles(math.rad(90),0,0)
+			Bags.MakeDrop(part,size)
+		end
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.ActionText = "Pick up"
 		prompt.ObjectText = part.Name .. " x" .. item.Quantity

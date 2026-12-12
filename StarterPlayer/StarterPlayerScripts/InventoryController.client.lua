@@ -3,6 +3,7 @@ local RS=game:GetService("ReplicatedStorage")
 local UIS=game:GetService("UserInputService")
 local CAS=game:GetService("ContextActionService")
 local StarterGui=game:GetService("StarterGui")
+local GuiService=game:GetService("GuiService")
 local Input=require(script.Parent:WaitForChild("InputController"))
 local player=Players.LocalPlayer
 local pg=player:WaitForChild("PlayerGui")
@@ -74,9 +75,13 @@ local function resetShading()
 	table.clear(shaded)
 end
 local RunService=game:GetService("RunService")
+local function mousePoint()
+	local inset=GuiService:GetGuiInset()
+	return UIS:GetMouseLocation()-inset
+end
 local function point(input)
 	if input.UserInputType==Enum.UserInputType.Touch then return Vector2.new(input.Position.X,input.Position.Y) end
-	return UIS:GetMouseLocation()
+	return mousePoint()
 end
 local function dimensions(item,rotated)
 	local d=definitions[item.DefinitionId]
@@ -122,6 +127,7 @@ local function clearDrag()
 	resetShading()
 	if drag and drag.Tile and drag.Tile.Parent then
 		local tile=drag.Tile
+		tile.AnchorPoint=Vector2.zero
 		tile.Position=drag.OriginalPosition
 		tile.Size=drag.OriginalSize
 		tile.BackgroundColor3=drag.OriginalColor
@@ -139,13 +145,13 @@ local function updateDrag()
 	local action,x,y,w,h,target=candidate()
 	local tile=drag.Tile
 	local dw,dh=dimensions(item,drag.Rotated)
-	local size=Vector2.new(grid.AbsoluteSize.X/data.Width,grid.AbsoluteSize.Y/data.Height)
 	local localPointer=drag.Position-grid.AbsolutePosition
 	tile.AutoButtonColor=false
 	tile.ZIndex=12
 	tile.Visible=true
 	tile.Size=UDim2.fromScale((dw-3/cellW)/data.Width,(dh-3/cellH)/data.Height)
-	tile.Position=UDim2.fromScale(localPointer.X/grid.AbsoluteSize.X-(dw-3/cellW)/(2*data.Width),localPointer.Y/grid.AbsoluteSize.Y-(dh-3/cellH)/(2*data.Height))
+	tile.AnchorPoint=Vector2.new(0.5,0.5)
+	tile.Position=UDim2.fromScale(localPointer.X/grid.AbsoluteSize.X,localPointer.Y/grid.AbsoluteSize.Y)
 	tile.BackgroundColor3=Color3.fromRGB(59,73,81)
 	local key=action..":"..x..":"..y..":"..w..":"..h
 	if drag.Key==key then return end
@@ -251,6 +257,7 @@ UIS.InputEnded:Connect(function(input)
 		updateDrag()
 		local item=find(d.Id)
 		if action=="Move" and item.X==x and item.Y==y and item.Rotated==d.Rotated then clearDrag();choose(item);return end
+		d.Tile.AnchorPoint=Vector2.zero
 		d.Tile.Position=UDim2.fromOffset((x-1)*cellW+1,(y-1)*cellH+1)
 		d.Tile.Size=UDim2.fromOffset((d.Rotated and definitions[item.DefinitionId].Height or definitions[item.DefinitionId].Width)*cellW-3,(d.Rotated and definitions[item.DefinitionId].Width or definitions[item.DefinitionId].Height)*cellH-3)
 		resetShading()
@@ -297,7 +304,7 @@ end)
 RunService.RenderStepped:Connect(function()
 	if gui.Enabled and not canOpen() then setOpen(false);return end
 	if drag and drag.Input.UserInputType==Enum.UserInputType.MouseButton1 then
-		drag.Position=UIS:GetMouseLocation()
+		drag.Position=mousePoint()
 		if drag.Active or (drag.Position-drag.Start).Magnitude>2 then updateDrag() end
 	end
 end)

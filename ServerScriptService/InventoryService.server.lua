@@ -11,50 +11,21 @@ local inventories = {}
 local drops = Instance.new("Folder")
 drops.Name = "SMWorldItems"
 drops.Parent = workspace
-local W, H = 8, 6
+local Containers = require(script.Parent:WaitForChild("ContainerService"))
 local QA = RunService:IsStudio() or game.PlaceId == 133351465612805
 local function integer(v) return type(v) == "number" and v >= 1 and v <= 120 and v % 1 == 0 end
-local function dimensions(item, rotated)
-	local d = Definitions[item.DefinitionId]
-	return rotated and d.Height or d.Width, rotated and d.Width or d.Height
-end
-local function fits(inv, item, x, y, rotated, ignore)
-	local w, h = dimensions(item, rotated)
-	if not integer(x) or not integer(y) or x+w-1 > W or y+h-1 > H then return false end
-	for id, p in pairs(inv.positions) do
-		if id ~= ignore then
-			local other = Items.Get(id)
-			local ow, oh = dimensions(other, p.Rotated)
-			if x < p.X+ow and x+w > p.X and y < p.Y+oh and y+h > p.Y then return false end
-		end
-	end
-	return true
-end
-local function free(inv, item)
-	for y=1,H do for x=1,W do
-		if fits(inv,item,x,y,false) then return {X=x,Y=y,Rotated=false} end
-	end end
-end
 local function snapshot(inv, reason)
-	local list, weight = {}, 0
-	for id,p in pairs(inv.positions) do
-		local item = Items.Get(id)
-		if item then
-			local row = table.clone(item)
-			row.X, row.Y, row.Rotated = p.X,p.Y,p.Rotated
-			table.insert(list,row)
-			weight += Items.GetWeight(id)
-		end
-	end
-	local equipped = {}
-	for slot,id in pairs(inv.equipped) do
-		equipped[slot] = Items.Get(id)
-	end
-	return {Width=W,Height=H,Items=list,Equipped=equipped,Weight=weight,Revision=inv.revision,Error=reason}
+	local result=Containers.Snapshot(inv.container)
+	local equipped={}
+	for slot,id in pairs(inv.equipped) do equipped[slot]=Items.Get(id) end
+	result.Equipped=equipped
+	result.Revision=inv.revision
+	result.Error=reason
+	return result
 end
 local function setup(player)
 	if inventories[player] then return end
-	local inv = {positions={},equipped={},revision=0,last=0,busy=false}
+	local inv = {container=assert(Containers.Create("Personal",player.UserId)),equipped={},revision=0,last=0,busy=false}
 	inventories[player] = inv
 	for slot,definition in pairs(Database.Slots) do
 		local item=Items.Create(definition.Starter,1)
@@ -63,8 +34,10 @@ local function setup(player)
 	if QA then
 		for _, entry in ipairs({{"bandage",5},{"bandage",2},{"medkit",1},{"water_bottle",1},{"flashlight",1},{"test_pistol",1},{"test_magazine",1},{"test_ammunition",40},{"test_ammunition",20},{"backpack",1},{"alternate_bottom",1}}) do
 			local item = Items.Create(entry[1],entry[2])
-			local p = free(inv,item)
-			if p then inv.positions[item.Id]=p else Items.Destroy(item.Id) end
+			local positions=Containers.GetPositions(inv.container)
+			local p=Containers.FindFree(inv.container,item)
+			if p then positions[item.Id]=p end
+			if not p or not Containers.Replace(inv.container,positions) then Items.Destroy(item.Id) end
 		end
 	end
 end
@@ -72,7 +45,10 @@ Players.PlayerAdded:Connect(setup)
 Players.PlayerRemoving:Connect(function(player)
 	local inv = inventories[player]
 	if inv then
-		for id in pairs(inv.positions) do Items.Destroy(id) end
+		local positions=Containers.GetPositions(inv.container)
+		Containers.Replace(inv.container,{})
+		Containers.Destroy(inv.container)
+		for id in pairs(positions) do Items.Destroy(id) end
 		for _,id in pairs(inv.equipped) do Items.Destroy(id) end
 	end
 	inventories[player]=nil
@@ -96,15 +72,15 @@ remote.OnServerInvoke = function(player, action, request)
 		local oldItem=oldId and Items.Get(oldId)
 		local newItem
 		if action=="Equip" then
-			if type(request.Id)~="string" or not inv.positions[request.Id] then return snapshot(inv,"Item not owned") end
+			if type(request.Id)~="string" or Containers.GetLocation(request.Id)~=inv.container then return snapshot(inv,"Item not owned") end
 			newItem=Items.Get(request.Id)
 			if not newItem or Definitions[newItem.DefinitionId].ClothingSlot~=slot then return snapshot(inv,"Wrong clothing slot") end
 		elseif not oldItem then return snapshot(inv,"Slot is empty") end
 		-- Plan the entire exchange before changing appearance or ownership.
-		local positions=table.clone(inv.positions)
+		local positions=Containers.GetPositions(inv.container)
 		if newItem then positions[newItem.Id]=nil end
 		if oldItem then
-			local placement=free({positions=positions},oldItem)
+			local placement=Containers.FindFree(inv.container,oldItem,positions)
 			if not placement then return snapshot(inv,"No space for equipped clothing") end
 			positions[oldId]=placement
 		end
@@ -112,25 +88,26 @@ remote.OnServerInvoke = function(player, action, request)
 		local called,applied=pcall(Clothing.ApplyItem,player,slot,newItem and newItem.DefinitionId or Database.GetSlot(slot).Fallback)
 		inv.busy=false
 		if not called or not applied or inventories[player]~=inv then return snapshot(inv,"Clothing change failed") end
-		inv.positions=positions
+		assert(Containers.Replace(inv.container,positions),"Equipment layout invariant failed")
 		inv.equipped[slot]=newItem and newItem.Id or nil
 		inv.revision+=1
 		return snapshot(inv)
 	end
-	if type(request.Id)~="string" or not inv.positions[request.Id] then return snapshot(inv,"Invalid or stale request") end
+	if type(request.Id)~="string" or Containers.GetLocation(request.Id)~=inv.container then return snapshot(inv,"Invalid or stale request") end
 	local id=request.Id
 	local item=Items.Get(id)
 	if not item then return snapshot(inv,"Missing item") end
 	if action=="Move" then
-		if type(request.Rotated)~="boolean" or not fits(inv,item,request.X,request.Y,request.Rotated,id) then return snapshot(inv,"No space") end
-		inv.positions[id]={X=request.X,Y=request.Y,Rotated=request.Rotated}
+		if not Containers.Transfer(inv.container,inv.container,id,request.X,request.Y,request.Rotated) then return snapshot(inv,"No space") end
 	elseif action=="Split" then
 		if not integer(request.Quantity) or request.Quantity>=item.Quantity then return snapshot(inv,"Invalid quantity") end
-		local p=free(inv,item)
+		local p=Containers.FindFree(inv.container,item)
 		if not p then return snapshot(inv,"No free space") end
 		local child=Items.Split(id,request.Quantity)
 		if not child then return snapshot(inv,"Cannot split") end
-		inv.positions[child.Id]=p
+		local positions=Containers.GetPositions(inv.container)
+		positions[child.Id]=p
+		assert(Containers.Replace(inv.container,positions),"Split layout invariant failed")
 	elseif action=="Drop" then
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		if not root then return snapshot(inv,"Unavailable") end
@@ -154,7 +131,9 @@ remote.OnServerInvoke = function(player, action, request)
 		prompt.MaxActivationDistance = 7
 		prompt.Parent = part
 		local claimed = false
-		inv.positions[id] = nil
+		local positions=Containers.GetPositions(inv.container)
+		positions[id]=nil
+		assert(Containers.Replace(inv.container,positions),"Drop layout invariant failed")
 		part.Destroying:Connect(function() if not claimed then Items.Destroy(id) end end)
 		prompt.Triggered:Connect(function(taker)
 			local dest = inventories[taker]
@@ -164,20 +143,26 @@ remote.OnServerInvoke = function(player, action, request)
 			if claimed or not dest or dest.busy or not th or th.Health <= 0 or th:GetAttribute("SMRagdolled") or not tr or (tr.Position-part.Position).Magnitude > 8 then return end
 			local current = Items.Get(id)
 			if not current then return end
-			local placement = free(dest,current)
+			local placement = Containers.FindFree(dest.container,current)
 			if not placement then return end
+			local positions=Containers.GetPositions(dest.container)
+			positions[id]=placement
+			if not Containers.Replace(dest.container,positions) then return end
 			claimed = true
-			dest.positions[id] = placement
 			dest.revision += 1
 			part:Destroy()
 		end)
 		part.Parent = drops
 		task.delay(300,function() if part.Parent then part:Destroy() end end)
 	elseif action=="Merge" then
-		if type(request.Target)~="string" or not inv.positions[request.Target] then return snapshot(inv,"Invalid target") end
+		if type(request.Target)~="string" or Containers.GetLocation(request.Target)~=inv.container then return snapshot(inv,"Invalid target") end
 		local target,remaining=Items.Merge(request.Target,id)
 		if not target then return snapshot(inv,"Cannot merge") end
-		if not remaining then inv.positions[id]=nil end
+		if not remaining then
+			local positions=Containers.GetPositions(inv.container)
+			positions[id]=nil
+			assert(Containers.Replace(inv.container,positions),"Merge layout invariant failed")
+		end
 	else return snapshot(inv,"Unknown action") end
 	inv.revision+=1
 	return snapshot(inv)

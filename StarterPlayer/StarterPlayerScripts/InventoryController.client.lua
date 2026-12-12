@@ -49,7 +49,7 @@ Theme.Icon(close,"Close")
 Theme.Icon(rotate,"Rotate")
 Theme.Icon(actions,"Utility")
 Theme.Icon(toggle,"Inventory")
-Theme.Icon(quick,"Transfer")
+quick.Text="⇄";quick.TextScaled=true
 new("UIStroke",toggle,{Color=Theme.Line,Transparency=.35,Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
 new("UICorner",toggle,{CornerRadius=UDim.new(0,4)})
 local slotAction=new("BindableEvent",gui,{Name="ClothingSlotAction"})
@@ -241,6 +241,7 @@ local function inside(object,p)
 end
 local function stopSweep()
 	sweep=nil
+	if not drag then scroll.ScrollingEnabled=multiple()~=nil end
 end
 local function shiftHeld()
 	return UIS:IsKeyDown(Enum.KeyCode.LeftShift) or UIS:IsKeyDown(Enum.KeyCode.RightShift)
@@ -324,6 +325,7 @@ local function beginDrag(item,input)
 	choose(item)
 	local p=point(input)
 	local tile=tiles[item.Id]
+	if not tile then return end
 	if input.UserInputType==Enum.UserInputType.Touch then scroll.ScrollingEnabled=false end
 	drag={Id=item.Id,Input=input,StartedAt=os.clock(),Touch=input.UserInputType==Enum.UserInputType.Touch,StartCanvas=scroll.CanvasPosition,Start=p,Position=p,Rotated=item.Rotated,Tile=tile,Active=false,OriginalPosition=tile.Position,OriginalSize=tile.Size,OriginalColor=tile.BackgroundColor3,OriginalZ=tile.ZIndex}
 end
@@ -395,12 +397,12 @@ local function splitPrompt(item)
 	clearMenus()
 	showClothing(false)
 	dialog=new("Frame",gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(0,0,0),BackgroundTransparency=.45,Active=true,ZIndex=50})
-	local card=new("Frame",dialog,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(280,174),BackgroundColor3=Theme.Panel,BorderSizePixel=0,ZIndex=51})
+	local card=new("Frame",dialog,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(280,186),BackgroundColor3=Theme.Panel,BorderSizePixel=0,ZIndex=51})
 	local heading=new("TextLabel",card,{Position=UDim2.fromOffset(12,8),Size=UDim2.fromOffset(256,32),BackgroundTransparency=1,Text="Split "..definitions[item.DefinitionId].Name,TextColor3=Color3.new(1,1,1),TextSize=16,ZIndex=52})
-	local amount=new("TextBox",card,{Position=UDim2.fromOffset(16,48),Size=UDim2.fromOffset(248,38),BackgroundColor3=Theme.Cell,TextColor3=Color3.new(1,1,1),Text=tostring(math.floor(item.Quantity/2)),TextSize=20,ClearTextOnFocus=false,ZIndex=52})
-	local hint=new("TextLabel",card,{Position=UDim2.fromOffset(12,89),Size=UDim2.fromOffset(256,22),BackgroundTransparency=1,Text="Enter 1–"..(item.Quantity-1),TextColor3=Color3.fromRGB(170,170,170),TextSize=13,ZIndex=52})
-	local yes=button(card,"Yes",UDim2.fromOffset(16,126),UDim2.fromOffset(120,32))
-	local cancel=button(card,"Cancel",UDim2.fromOffset(144,126),UDim2.fromOffset(120,32))
+	local amount=new("TextBox",card,{Position=UDim2.fromOffset(16,48),Size=UDim2.fromOffset(248,44),BackgroundColor3=Theme.Cell,TextColor3=Color3.new(1,1,1),Text=tostring(math.floor(item.Quantity/2)),TextSize=20,ClearTextOnFocus=false,ZIndex=52})
+	local hint=new("TextLabel",card,{Position=UDim2.fromOffset(12,95),Size=UDim2.fromOffset(256,22),BackgroundTransparency=1,Text="Enter 1–"..(item.Quantity-1),TextColor3=Color3.fromRGB(170,170,170),TextSize=13,ZIndex=52})
+	local yes=button(card,"Yes",UDim2.fromOffset(16,126),UDim2.fromOffset(120,44))
+	local cancel=button(card,"Cancel",UDim2.fromOffset(144,126),UDim2.fromOffset(120,44))
 	yes.ZIndex=52;cancel.ZIndex=52
 	cancel.Activated:Connect(clearMenus)
 	yes.Activated:Connect(function()
@@ -468,7 +470,9 @@ local function drawSection(targetGrid,section)
 			if input.UserInputType==Enum.UserInputType.MouseButton1 and (UIS:IsKeyDown(Enum.KeyCode.LeftShift) or UIS:IsKeyDown(Enum.KeyCode.RightShift)) then
 				-- Global input handler owns the gesture; never depend on tile lifetime.
 			elseif input.UserInputType==Enum.UserInputType.Touch and quickMode then
-				if not sweep or sweep.Released then startSweep(point(input));if sweep then sweep.Touch=input end end
+				if not sweep or sweep.Released then
+					startSweep(point(input));if sweep then sweep.Touch=input;scroll.ScrollingEnabled=false end
+				end
 			elseif input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then beginDrag(item,input)
 			elseif input.UserInputType==Enum.UserInputType.MouseButton2 then openMenu(item,point(input)) end
 		end)
@@ -516,7 +520,7 @@ render=function()
 	end
 	if not hasSections then scroll.CanvasPosition=Vector2.zero end
 	scroll.CanvasSize=UDim2.fromOffset(0,total)
-	scroll.ScrollingEnabled=hasSections~=nil
+	scroll.ScrollingEnabled=hasSections~=nil and not (sweep and sweep.Touch and not sweep.Released)
 	refreshTouchControls()
 	if not find(selected) then selected=nil end
 	if data.Error then info.Text=data.Error elseif selected then choose(find(selected)) else info.Text="Select or drag an item" end
@@ -547,8 +551,8 @@ UIS.InputChanged:Connect(function(input)
 	end
 end)
 UIS.InputEnded:Connect(function(input)
-	if sweep and input==sweep.Touch then sweep.Released=true end
-	if input.UserInputType==Enum.UserInputType.MouseButton1 or ((input.KeyCode==Enum.KeyCode.LeftShift or input.KeyCode==Enum.KeyCode.RightShift) and not shiftHeld()) then
+	if sweep and input==sweep.Touch then sweep.Released=true;scroll.ScrollingEnabled=multiple()~=nil end
+	if (not sweep or not sweep.Touch) and (input.UserInputType==Enum.UserInputType.MouseButton1 or ((input.KeyCode==Enum.KeyCode.LeftShift or input.KeyCode==Enum.KeyCode.RightShift) and not shiftHeld())) then
 		if sweep then sweep.Released=true end
 	end
 	if not drag or input~=drag.Input and not (input.UserInputType==Enum.UserInputType.MouseButton1 and drag.Input.UserInputType==Enum.UserInputType.MouseButton1) then return end
@@ -646,7 +650,7 @@ task.spawn(function()
 end)
 UIS.WindowFocusReleased:Connect(function() stopSweep();clearDrag() end)
 local function rotateItem()
-	if dialog then return end
+	if dialog or busy then return end
 	if drag then drag.Rotated=not drag.Rotated;drag.Key=nil;updateDrag();return end
 	local item=find(selected)
 	if item then request("Move",{Id=item.Id,X=item.X,Y=item.Y,Rotated=not item.Rotated}) end

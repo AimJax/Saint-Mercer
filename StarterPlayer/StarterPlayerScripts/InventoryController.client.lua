@@ -30,7 +30,7 @@ new("UIStroke",panel,{Color=Theme.Line,Transparency=.55,Thickness=1})
 local scale=new("UIScale",panel,{Scale=1})
 local close=button(panel,"X",UDim2.fromOffset(454,6),UDim2.fromOffset(32,26))
 local status=new("TextLabel",panel,{Position=UDim2.fromOffset(6,6),Size=UDim2.fromOffset(440,26),BackgroundTransparency=1,Text="",TextColor3=Theme.Muted,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left})
-local grid=new("Frame",panel,{Position=UDim2.fromOffset(6,36),Size=UDim2.fromOffset(480,360),BackgroundColor3=Theme.Panel,BorderSizePixel=0,Active=true,ClipsDescendants=true})
+local grid=new("Frame",panel,{Position=UDim2.fromOffset(6,36),Size=UDim2.fromOffset(480,360),BackgroundColor3=Theme.Cell,BorderSizePixel=0,Active=true,ClipsDescendants=true})
 local info=new("TextLabel",panel,{Position=UDim2.fromOffset(6,398),Size=UDim2.fromOffset(390,26),BackgroundTransparency=1,Text="",TextSize=12,TextTruncate=Enum.TextTruncate.AtEnd,TextColor3=Theme.Muted,TextXAlignment=Enum.TextXAlignment.Left})
 local rotate=button(panel,"Rotate [R]",UDim2.fromOffset(454,398),UDim2.fromOffset(32,26))
 local actions=button(panel,"Actions",UDim2.fromOffset(416,398),UDim2.fromOffset(32,26))
@@ -77,6 +77,14 @@ local function layout()
 		local factor=math.max(.1,math.min(touch and 1.35 or 1,maxW/492,(maxH-reserved)/360))
 		if not touch then factor=math.max(.1,math.min(1,maxW/492,maxH/430)) end
 		scale.Scale=factor
+		local lines=grid:FindFirstChild("GridLines")
+		if lines then
+			for _,line in ipairs(lines:GetChildren()) do
+				if line:IsA("Frame") then
+					line.Size=line.Size.X.Scale==1 and UDim2.new(1,0,0,1/factor) or UDim2.new(0,1/factor,1,0)
+				end
+			end
+		end
 		local header=touch and (44/factor+6) or 36
 		local footer=touch and (44/factor+6) or 34
 		local control=touch and 44/factor or 32
@@ -289,13 +297,24 @@ render=function()
 	status.Text=string.format("CAPACITY   |   %.2f kg   |   %d x %d",data.Weight,data.Width,data.Height)
 	for y=1,data.Height do for x=1,data.Width do
 		cells[(y-1)*data.Width+x]=new("Frame",grid,{Position=UDim2.fromOffset((x-1)*cellW,(y-1)*cellH),Size=UDim2.fromOffset(cellW,cellH),BackgroundColor3=Theme.Cell,BorderSizePixel=0})
-		new("UIStroke",cells[(y-1)*data.Width+x],{Color=Color3.fromRGB(15,20,16),Thickness=1,Transparency=0,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+		
 	end end
+	-- Draw each shared boundary exactly once. Use a separate layer so UIScale
+	-- cannot cause adjacent cell outlines to overlap or disappear.
+	local lines=new("Frame",grid,{Name="GridLines",Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ZIndex=2})
+	local lineColor=Color3.fromRGB(15,20,16)
+	for x=1,data.Width-1 do
+		new("Frame",lines,{AnchorPoint=Vector2.new(.5,0),Position=UDim2.fromScale(x/data.Width,0),Size=UDim2.new(0,1/math.max(scale.Scale,.1),1,0),BackgroundColor3=lineColor,BorderSizePixel=0,ZIndex=2})
+	end
+	for y=1,data.Height-1 do
+		new("Frame",lines,{AnchorPoint=Vector2.new(0,.5),Position=UDim2.fromScale(0,y/data.Height),Size=UDim2.new(1,0,0,1/math.max(scale.Scale,.1)),BackgroundColor3=lineColor,BorderSizePixel=0,ZIndex=2})
+	end
 	for _,item in ipairs(data.Items) do
 		local d=definitions[item.DefinitionId]
 		local w,h=item.Rotated and d.Height or d.Width,item.Rotated and d.Width or d.Height
 		local tile=button(grid,d.Name..(item.Quantity>1 and "\n×"..item.Quantity or ""),UDim2.fromOffset((item.X-1)*cellW+1,(item.Y-1)*cellH+1),UDim2.fromOffset(w*cellW-3,h*cellH-3))
 		tiles[item.Id]=tile
+		tile.ZIndex=3
 		tile.TextWrapped=true
 		tile.TextSize=12
 		tile.BackgroundColor3=Theme.Tile
@@ -399,7 +418,20 @@ RunService:BindToRenderStep("SaintMercerInventory",Enum.RenderPriority.Camera.Va
 	local portrait=gui:GetAttribute("PreviewPortrait")
 	-- Match the desktop character-to-screen height ratio on every landscape device.
 	local distance=10
-	if portrait then distance=10*fullSize.Y/math.max(height,1) end
+	-- Match the accepted desktop/phone zoom, but fit narrower preview regions.
+	-- The wardrobe columns consume about 18% of preview width on each side.
+	local slotSize=math.max(12,math.min(62,width*.18,height*.20))
+	local clearWidth=math.max(1,width-2*slotSize-16)
+	local characterSize=character:GetExtentsSize()
+	local halfFov=math.tan(math.rad(45/2))
+	local horizontalFit=characterSize.X*fullSize.Y/(2*halfFov*clearWidth)
+	local verticalFit=characterSize.Y*fullSize.Y/(2*halfFov*math.max(1,height*.90))
+	local depth=characterSize.Z*.5
+	local aspect=fullSize.X/math.max(fullSize.Y,1)
+	-- Keep the accepted wide-phone framing; constrain narrower tablet layouts.
+	if portrait or aspect<1.85 then
+		distance=math.max(distance,horizontalFit+depth,verticalFit+depth)
+	end
 	local front=CFrame.lookAt(center+root.CFrame.LookVector*distance,center)
 	camera.CameraType=Enum.CameraType.Scriptable
 	camera.FieldOfViewMode=Enum.FieldOfViewMode.Vertical

@@ -42,44 +42,14 @@ local function installRuntime(target)
 	local pad = target.CentralHub["QA Spawn"]
 	assert(pad:IsA("SpawnLocation") and pad:GetAttribute("Generator") == OWNER, "Missing generated hub spawn")
 	local server = make("Script", "StudioUtilities")
-	local access = make("ModuleScript", "TesterAccess", server)
-	access.Source = [==[
-local QA_UNIVERSE = 10785508270
-local testers = {
-	[4782403146] = true, -- AimJaxXx
-	[7764728278] = true, -- AbsolutelyYes11
-	[4079078796] = true, -- Ice_meng27
-}
-
-local function environmentEnabled(universe, studio)
-	return universe == QA_UNIVERSE or (studio and universe == 0)
-end
-
-local function authorized(universe, studio, userId)
-	return environmentEnabled(universe, studio) and (studio or testers[userId] == true)
-end
-
-return table.freeze({environmentEnabled = environmentEnabled, authorized = authorized})
-]==]
 	server.Source = [==[
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
-local access = require(script.TesterAccess)
-local universe, studio = game.GameId, RunService:IsStudio()
-if not access.environmentEnabled(universe, studio) then return end
-
-local function authorized(player)
-	return player.Parent == Players and access.authorized(universe, studio, player.UserId)
-end
-
 local root = script.Parent
-local hub = root.CentralHub
-local spawn = hub["QA Spawn"]
-spawn.Enabled = true
--- Eliminate the original low spawn from the engine's first-spawn selection.
-local original = workspace:FindFirstChild("SpawnLocation")
-if original and original:IsA("SpawnLocation") and original.Position.Y < spawn.Position.Y then
-	original.Enabled = false
+local spawn = root.CentralHub["QA Spawn"]
+if game.GameId ~= 10785508270 and not (game.GameId == 0 and RunService:IsStudio()) then
+	spawn.Enabled = false
+	return
 end
 
 local function move(player, position)
@@ -92,26 +62,10 @@ local function move(player, position)
 	end
 end
 
-local initialized = {}
 local function setup(player)
-	if initialized[player] or not authorized(player) then return end
-	initialized[player] = true
 	player.RespawnLocation = spawn
-	local function placeAtHub(character)
-		local hrp = character:WaitForChild("HumanoidRootPart", 15)
-		if hrp and player.Character == character and authorized(player) then
-			-- Preserve the engine's spread across the pad when several players respawn.
-			local relative = spawn.CFrame:PointToObjectSpace(hrp.Position)
-			if math.abs(relative.X) > spawn.Size.X/2 or math.abs(relative.Z) > spawn.Size.Z/2
-				or relative.Y < 0 or relative.Y > 12 then
-				move(player, hub:GetAttribute("Arrival"))
-			end
-		end
-	end
-	player.CharacterAdded:Connect(function(character) task.defer(placeAtHub, character) end)
-	if player.Character then task.defer(placeAtHub, player.Character) end
-	local gui = player:WaitForChild("PlayerGui", 30)
-	if gui and authorized(player) and not gui:FindFirstChild("ProvingGroundsHUD") then
+	local gui = player:WaitForChild("PlayerGui")
+	if not gui:FindFirstChild("ProvingGroundsHUD") then
 		script.ProvingGroundsHUD:Clone().Parent = gui
 	end
 end
@@ -134,13 +88,11 @@ end
 local last={}
 Players.PlayerRemoving:Connect(function(player)
 	last[player]=nil
-	initialized[player]=nil
 end)
 for _,prompt in root:GetDescendants() do
 	if not prompt:IsA("ProximityPrompt") then continue end
 	prompt.Enabled = true
 	prompt.Triggered:Connect(function(player)
-		if not authorized(player) then return end
 		local char=player.Character
 		local hrp=char and char:FindFirstChild("HumanoidRootPart")
 		local hum=char and char:FindFirstChildOfClass("Humanoid")
@@ -230,7 +182,8 @@ input.InputBegan:Connect(function(event, processed)
 	end
 end)
 ]==]
-	pad.Enabled = false
+	pad.Enabled = true
+	pad.Neutral = true
 	for _, item in target:GetDescendants() do
 		if item:IsA("ProximityPrompt") and item:GetAttribute("Generator") == OWNER then
 			item.ClickablePrompt = true
@@ -241,8 +194,16 @@ end)
 	if previous then previous:Destroy() end
 end
 
+local function disableBaseplateSpawn()
+	local original = workspace:FindFirstChild("SpawnLocation")
+	if original and original:IsA("SpawnLocation") then
+		original.Enabled = false
+	end
+end
+
 if old and not rebuild then
 	installRuntime(old)
+	disableBaseplateSpawn()
 	print("Updated QA utilities in place. Run Verify.luau before saving.")
 	return
 end
@@ -742,4 +703,5 @@ if not ok then
 	error(err)
 end
 if old then old:Destroy() end
+disableBaseplateSpawn()
 print("Saint Mercer proving grounds ready:",#plots,"facilities;",#root:GetDescendants(),"generated instances.")

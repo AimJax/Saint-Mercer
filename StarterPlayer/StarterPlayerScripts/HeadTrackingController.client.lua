@@ -1,5 +1,6 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local Pose = require(script.Parent:WaitForChild("LocalPoseState"))
 local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -7,6 +8,7 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local RESPONSE = 10
 local RETURN_RESPONSE = 14
+local EPSILON = math.rad(0.01)
 
 local character
 local humanoid
@@ -21,13 +23,14 @@ local nextSearch = 0
 local behind = false
 
 local function removeOffset()
-	if joint and joint.Parent then
+	if lastOffset ~= CFrame.identity and joint and joint.Parent then
 		joint.Transform = joint.Transform * lastOffset:Inverse()
 	end
 	lastOffset = CFrame.identity
 end
 
 local function reset()
+	Pose.SetHead(nil, 0, 0)
 	removeOffset()
 	joint = nil
 	yaw = 0
@@ -121,6 +124,10 @@ RunService.PreSimulation:Connect(function(dt)
 	local alpha = 1 - math.exp(-(allowed and RESPONSE or RETURN_RESPONSE) * dt)
 	yaw += (targetYaw - yaw) * alpha
 	pitch += (targetPitch - pitch) * alpha
+	if targetYaw == 0 and math.abs(yaw) < EPSILON then yaw = 0 end
+	if targetPitch == 0 and math.abs(pitch) < EPSILON then pitch = 0 end
+	Pose.SetHead(character, yaw, pitch)
+	if yaw == 0 and pitch == 0 then return end
 	lastOffset = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0)
 	joint.Transform = joint.Transform * lastOffset
 end)

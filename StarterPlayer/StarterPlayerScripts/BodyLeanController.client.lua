@@ -1,5 +1,6 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local Pose = require(script.Parent:WaitForChild("LocalPoseState"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -7,6 +8,8 @@ local MAX_PITCH = math.rad(8)
 local MAX_ROLL = math.rad(12)
 local RESPONSE = 12
 local reportedMissing = false
+local nextSearch = 0
+local EPSILON = math.rad(0.01)
 
 local character
 local humanoid
@@ -19,13 +22,14 @@ local roll = 0
 local lastOffset = CFrame.identity
 
 local function removeOffset()
-	if joint and joint.Parent then
+	if lastOffset ~= CFrame.identity and joint and joint.Parent then
 		joint.Transform = joint.Transform * lastOffset:Inverse()
 	end
 	lastOffset = CFrame.identity
 end
 
 local function reset()
+	Pose.SetLean(nil, 0, 0)
 	removeOffset()
 	joint = nil
 	previousVelocity = nil
@@ -37,8 +41,13 @@ end
 local function bind(model)
 	reset()
 	character = model
-	humanoid = model:WaitForChild("Humanoid")
-	root = model:WaitForChild("HumanoidRootPart")
+	humanoid, root = nil, nil
+	nextSearch = 0
+	reportedMissing = false
+	local h = model:WaitForChild("Humanoid", 10)
+	local r = model:WaitForChild("HumanoidRootPart", 10)
+	if player.Character ~= model or character ~= model then return end
+	humanoid, root = h, r
 end
 
 RunService.PreAnimation:Connect(removeOffset)
@@ -47,6 +56,8 @@ RunService.PreSimulation:Connect(function(dt)
 	if not character or character ~= player.Character or not humanoid or not root then return end
 	local waist = joint
 	if not waist or not waist:IsDescendantOf(character) then
+		if os.clock() < nextSearch then return end
+		nextSearch = os.clock() + 0.5
 		waist = nil
 		for _, candidate in ipairs(character:GetDescendants()) do
 			if candidate.Name == "Waist" and (candidate:IsA("Motor6D") or candidate:IsA("AnimationConstraint")) then
@@ -101,11 +112,16 @@ RunService.PreSimulation:Connect(function(dt)
 	local alpha = 1 - math.exp(-RESPONSE * dt)
 	pitch += (targetPitch - pitch) * alpha
 	roll += (targetRoll - roll) * alpha
+	if targetPitch == 0 and math.abs(pitch) < EPSILON then pitch = 0 end
+	if targetRoll == 0 and math.abs(roll) < EPSILON then roll = 0 end
+	Pose.SetLean(character, pitch, roll)
+	if pitch == 0 and roll == 0 then return end
 	lastOffset = CFrame.Angles(pitch, 0, roll)
 	joint.Transform = joint.Transform * lastOffset
 end)
 
-player.CharacterRemoving:Connect(function()
+player.CharacterRemoving:Connect(function(model)
+	if character ~= model then return end
 	reset()
 	character = nil
 	humanoid = nil

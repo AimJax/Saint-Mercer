@@ -2,7 +2,8 @@ local Players = game:GetService("Players")
 local ClothingService = require(script.Parent:WaitForChild("ClothingService"))
 
 local function applyAppearance(player, character)
-	local humanoid = character:WaitForChild("Humanoid")
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	if not humanoid or player.Parent ~= Players or player.Character ~= character then return end
 
 	local success, avatar = pcall(function()
 		return Players:GetHumanoidDescriptionFromUserIdAsync(player.UserId)
@@ -10,6 +11,11 @@ local function applyAppearance(player, character)
 
 	if not success then
 		warn("Failed to load avatar for " .. player.Name)
+		return
+	end
+
+	if player.Parent ~= Players or player.Character ~= character or humanoid.Health <= 0 then
+		avatar:Destroy()
 		return
 	end
 
@@ -27,17 +33,13 @@ local function applyAppearance(player, character)
 	appearance.MoodAnimation = avatar.MoodAnimation
 	local hair = {}
 	for _, accessory in ipairs(avatar:GetAccessories(true)) do
-		print("[Appearance] Avatar accessory:", accessory.AssetId, accessory.AccessoryType, accessory.IsLayered)
 		if accessory.AccessoryType == Enum.AccessoryType.Hair or accessory.AccessoryType == Enum.AccessoryType.Face or accessory.AccessoryType == Enum.AccessoryType.Eyebrow or accessory.AccessoryType == Enum.AccessoryType.Eyelash then
 			table.insert(hair, accessory)
 		end
 	end
 	appearance:SetAccessories(hair, true)
 
-	print("[Appearance] UserId:", player.UserId, "Face:", avatar.Face, "Head:", avatar.Head, "Allowed accessory count:", #hair)
-	if avatar.Face == 0 and avatar.Head ~= 0 then
-		print("[Appearance] Custom head detected; preserving player head.")
-	end
+	avatar:Destroy()
 
 	appearance.HeightScale = 1
 	appearance.WidthScale = 1
@@ -53,12 +55,11 @@ local function applyAppearance(player, character)
 		humanoid:ApplyDescriptionResetAsync(appearance)
 	end)
 
+	appearance:Destroy()
 	if applied then
-		ClothingService.MarkReady(player, character)
-		for _, accessory in ipairs(humanoid:GetAccessories()) do
-			print("[Appearance] Applied accessory:", accessory.Name, accessory.AccessoryType)
+		if player.Parent == Players and player.Character == character and humanoid.Health > 0 then
+			ClothingService.MarkReady(player, character)
 		end
-		print("Saint Mercer appearance loaded: " .. player.Name)
 	else
 		warn("Appearance failed: " .. tostring(err))
 	end

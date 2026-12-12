@@ -41,6 +41,7 @@ function ClothingService.MarkReady(player, character)
 end
 
 local function handleRequest(player, action, slotName, itemId)
+	if player.Parent ~= Players then return end
 	local state = getState(player)
 	local now = os.clock()
 	if state.busy or now - state.lastRequest < 0.75 then
@@ -80,17 +81,18 @@ local function handleRequest(player, action, slotName, itemId)
 	end
 
 	state.busy = true
+	local description
 	local ok, err = pcall(function()
-		local description = humanoid:GetAppliedDescription()
+		description = humanoid:GetAppliedDescription()
 		for name, slot in pairs(Database.Slots) do
 			description[slot.Property] = Database.GetItem(proposed[name]).AssetId
 		end
 		humanoid:ApplyDescriptionAsync(description)
 	end)
+	if description then description:Destroy() end
 	if ok and player.Character == character and states[player] == state then
 		state.equipped = proposed
 		publishState(player, state)
-		print("[Wardrobe] Applied:", player.Name, action)
 	elseif not ok then
 		warn("[Wardrobe] Clothing change failed:", err)
 	end

@@ -1,6 +1,6 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
+local Input = require(script.Parent:WaitForChild("InputController"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -16,8 +16,6 @@ local humanoid
 local root
 local speed = 0
 local lastDirection = Vector3.zero
-local walking = false
-local sprinting = false
 local locked = false
 local jumpWasEnabled = true
 
@@ -25,15 +23,13 @@ local function bindCharacter(model)
 	character = model
 	humanoid = nil
 	root = nil
-	local h = model:WaitForChild("Humanoid")
-	local r = model:WaitForChild("HumanoidRootPart")
-	if player.Character ~= model then return end
+	local h = model:WaitForChild("Humanoid", 10)
+	local r = model:WaitForChild("HumanoidRootPart", 10)
+	if player.Character ~= model or character ~= model or not h or not r then return end
 	humanoid = h
 	root = r
 	speed = 0
 	lastDirection = Vector3.zero
-	walking = false
-	sprinting = false
 	humanoid.AutoRotate = false
 	humanoid.WalkSpeed = JOG_SPEED
 	humanoid:SetAttribute("SMTargetSpeed", 0)
@@ -46,25 +42,6 @@ local function wardrobeOpen()
 	local gui = playerGui:FindFirstChild("Wardrobe")
 	return gui and gui:IsA("ScreenGui") and gui.Enabled
 end
-
-UserInputService.InputBegan:Connect(function(input, processed)
-	if processed or locked or wardrobeOpen() then return end
-	if input.KeyCode == Enum.KeyCode.LeftAlt then
-		walking = not walking
-	elseif input.KeyCode == Enum.KeyCode.LeftShift then
-		sprinting = true
-	end
-end)
-
-UserInputService.InputEnded:Connect(function(input)
-	if input.KeyCode == Enum.KeyCode.LeftShift then
-		sprinting = false
-	end
-end)
-
-UserInputService.WindowFocusReleased:Connect(function()
-	sprinting = false
-end)
 
 local function approach(current, target, amount)
 	return current + math.clamp(target - current, -amount, amount)
@@ -79,7 +56,7 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 				jumpWasEnabled = humanoid:GetStateEnabled(Enum.HumanoidStateType.Jumping)
 				humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
 			end
-			sprinting = false
+			Input.ResetSprint()
 		else
 			if humanoid then humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, jumpWasEnabled) end
 		end
@@ -110,6 +87,7 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 
 	local direction = humanoid.MoveDirection
 	local moving = direction.Magnitude > 0.05
+	local walking, sprinting = Input.GetGait()
 	local target = moving and (sprinting and SPRINT_SPEED or walking and WALK_SPEED or JOG_SPEED) or 0
 	humanoid:SetAttribute("SMTargetSpeed", target)
 	local rate = target > speed and ACCELERATION or DECELERATION
@@ -131,6 +109,13 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 			root.CFrame = root.CFrame:Lerp(desired, 1 - math.exp(-TURN_RESPONSE * dt))
 		end
 	end
+end)
+
+player.CharacterRemoving:Connect(function(model)
+	if character ~= model then return end
+	character, humanoid, root = nil, nil, nil
+	speed = 0
+	lastDirection = Vector3.zero
 end)
 
 player.CharacterAdded:Connect(bindCharacter)

@@ -67,10 +67,11 @@ local function bind(model)
 	local token = generation
 	cleanup(true)
 	character = model
-	humanoid = model:WaitForChild("Humanoid", 10)
-	root = model:WaitForChild("HumanoidRootPart", 10)
-	if token ~= generation or player.Character ~= model or not humanoid or not root then return end
-	local h = humanoid
+	humanoid, root = nil, nil
+	local h = model:WaitForChild("Humanoid", 10)
+	local r = model:WaitForChild("HumanoidRootPart", 10)
+	if token ~= generation or player.Character ~= model or not h or not r then return end
+	humanoid, root = h, r
 	local animator = h:WaitForChild("Animator", 10)
 	if token ~= generation or player.Character ~= model then return end
 	if not animator then
@@ -219,9 +220,11 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 
-player.CharacterRemoving:Connect(function()
+player.CharacterRemoving:Connect(function(model)
+	if character ~= model then return end
 	generation += 1
 	cleanup(false)
+	character, humanoid, root = nil, nil, nil
 end)
 
 player.CharacterAdded:Connect(bind)

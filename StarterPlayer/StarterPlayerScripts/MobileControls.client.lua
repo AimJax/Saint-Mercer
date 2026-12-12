@@ -1,5 +1,6 @@
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
+local Theme = require(script.Parent:WaitForChild("UITheme"))
 local Input = require(script.Parent:WaitForChild("InputController"))
 
 local player = Players.LocalPlayer
@@ -10,8 +11,8 @@ gui.DisplayOrder = 4
 gui.Enabled = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
-local neutral = Color3.fromRGB(38, 43, 50)
-local active = Color3.fromRGB(54, 112, 83)
+local neutral = Theme.Button
+local active = Theme.Active
 
 local function create(name, label, action)
 	local button = Instance.new("TextButton")
@@ -38,9 +39,12 @@ local function create(name, label, action)
 	return button
 end
 
-local walk = create("Walk", "WALK", Input.ToggleWalk)
-local sprint = create("Sprint", "RUN", nil)
-local crouch = create("Crouch", "C", Input.ToggleCrouch)
+local walk = create("Walk", "", Input.ToggleWalk)
+Theme.Icon(walk,"Walk")
+local sprint = create("Sprint", "", nil)
+Theme.Icon(sprint,"Sprint")
+local crouch = create("Crouch", "", Input.ToggleCrouch)
+Theme.Icon(crouch,"Crouch")
 local utilityOpen = false
 local wardrobe = create("Wardrobe", "Clothes", function()
 	utilityOpen = false
@@ -50,6 +54,8 @@ local utility = create("Utility", "⋯", function()
 	utilityOpen = not utilityOpen
 	wardrobe.Visible = utilityOpen
 end)
+Theme.Icon(wardrobe,"Inventory")
+Theme.Icon(utility,"Utility")
 local sprintTouch
 local function releaseSprint()
 	sprintTouch = nil
@@ -92,7 +98,7 @@ local function refresh()
 	local walking, sprinting = Input.GetGait()
 	walk.BackgroundColor3 = walking and active or neutral
 	sprint.BackgroundColor3 = sprinting and active or neutral
-	gui.Enabled = Input.IsTouch() and humanoid ~= nil and humanoid.Health > 0 and not Input.IsWardrobeOpen()
+	gui.Enabled = Input.IsTouch() and humanoid ~= nil and humanoid.Health > 0 and not Input.IsWardrobeOpen() and not Input.IsInventoryOpen()
 	local onFoot = humanoid ~= nil and not humanoid.SeatPart
 	crouch.Visible = onFoot
 	local crouched = humanoid and humanoid:GetAttribute("SMCrouched") == true
@@ -101,7 +107,8 @@ local function refresh()
 	walk.Visible = onFoot
 	sprint.Visible = onFoot
 	utility.Visible = onFoot
-	wardrobe.Visible = onFoot and utilityOpen
+	wardrobe.Visible = false
+	utility.Visible = false
 	if not onFoot or not sprinting then releaseSprint() end
 	sprint.BackgroundTransparency = sprinting and 0.25 or 0.55
 	walk.BackgroundTransparency = walking and 0.25 or 0.55

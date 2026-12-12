@@ -24,9 +24,11 @@ local jumpUntil = 0
 local smoothedSpeed = 0
 local ready = false
 local lastStepAt = -math.huge
+local fallSpeed = 0
 
 local function cleanup(restoreDefault)
 	ready = false
+	fallSpeed = 0
 	if muteConnection then muteConnection:Disconnect(); muteConnection = nil end
 	for _, connection in ipairs(markerConnections) do connection:Disconnect() end
 	table.clear(markerConnections)
@@ -160,13 +162,23 @@ local function bind(model)
 	landingUntil = 0
 	jumpUntil = 0
 	smoothedSpeed = 0
-	stateConnection = h.StateChanged:Connect(function(_, state)
+	stateConnection = h.StateChanged:Connect(function(previousState, state)
 		if state == Enum.HumanoidStateType.Jumping then
+			fallSpeed = 0
 			landingUntil = 0
 			jumpUntil = os.clock() + math.clamp(tracks.Jump.Length, 0.12, 0.35)
 			play("Jump")
+		elseif state == Enum.HumanoidStateType.Freefall then
+			if previousState ~= Enum.HumanoidStateType.Jumping then fallSpeed = 0 end
+			fallSpeed = math.max(fallSpeed, -r.AssemblyLinearVelocity.Y)
 		elseif state == Enum.HumanoidStateType.Landed then
-			footsteps.Play(model, "HumanoidRootPart", true)
+			local impactSpeed = math.clamp(math.max(fallSpeed, -r.AssemblyLinearVelocity.Y), 0, 160)
+			fallSpeed = 0
+			h:SetAttribute("SMLandingImpactSpeed", impactSpeed)
+			h:SetAttribute("SMLandingSequence", (h:GetAttribute("SMLandingSequence") or 0) + 1)
+			if impactSpeed >= 12 then
+				footsteps.Play(model, "HumanoidRootPart", true, false, impactSpeed)
+			end
 			jumpUntil = 0
 			landingUntil = os.clock() + math.min(tracks.Land.Length, 0.4)
 			if h.MoveDirection.Magnitude < 0.05 then
@@ -174,6 +186,8 @@ local function bind(model)
 			else
 				landingUntil = 0
 			end
+		elseif state ~= Enum.HumanoidStateType.Jumping then
+			fallSpeed = 0
 		end
 	end)
 	deathConnection = h.Died:Connect(function()
@@ -182,6 +196,14 @@ local function bind(model)
 	ready = true
 	print("[Animation] Controller ready: 7 clips loaded")
 end
+
+RunService.PreSimulation:Connect(function()
+	if not ready or character ~= player.Character or not humanoid or not root or humanoid.Health <= 0 then return end
+	local state = humanoid:GetState()
+	if state == Enum.HumanoidStateType.Freefall or state == Enum.HumanoidStateType.Jumping then
+		fallSpeed = math.max(fallSpeed, -root.AssemblyLinearVelocity.Y)
+	end
+end)
 
 RunService.Heartbeat:Connect(function(dt)
 	if not ready or character ~= player.Character or not humanoid or not root or humanoid.Health <= 0 then return end

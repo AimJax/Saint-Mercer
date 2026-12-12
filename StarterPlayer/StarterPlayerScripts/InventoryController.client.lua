@@ -49,7 +49,7 @@ local slotAction=new("BindableEvent",gui,{Name="ClothingSlotAction"})
 local data,selected,drag,busy=nil,nil,nil,false
 local bagGrid
 local function multiple() return data and (data.Backpack or data.Inspected) end
-local lastClickId,lastClickTime
+
 local sections={}
 local function wearableSlot(item)
 	local d=definitions[item.DefinitionId]
@@ -265,7 +265,7 @@ local function beginDrag(item,input)
 	choose(item)
 	local p=point(input)
 	local tile=tiles[item.Id]
-	drag={Id=item.Id,Input=input,Start=p,Position=p,Rotated=item.Rotated,Tile=tile,Active=false,OriginalPosition=tile.Position,OriginalSize=tile.Size,OriginalColor=tile.BackgroundColor3,OriginalZ=tile.ZIndex}
+	drag={Id=item.Id,Input=input,StartedAt=os.clock(),Start=p,Position=p,Rotated=item.Rotated,Tile=tile,Active=false,OriginalPosition=tile.Position,OriginalSize=tile.Size,OriginalColor=tile.BackgroundColor3,OriginalZ=tile.ZIndex}
 end
 local function clearDrag(pending)
 	resetShading()
@@ -279,7 +279,6 @@ local function clearDrag(pending)
 		tile.BackgroundColor3=drag.OriginalColor
 		tile.ZIndex=drag.OriginalZ
 		tile.Visible=not pending
-		tile.AutoButtonColor=false
 	end
 	drag=nil
 end
@@ -386,9 +385,17 @@ local function drawSection(targetGrid,section)
 	for _,item in ipairs(section.Items) do
 		local d=definitions[item.DefinitionId]
 		local w,h=dimensions(item,item.Rotated)
-		local tile=button(targetGrid,d.Name..(item.Quantity>1 and "\n×"..item.Quantity or ""),UDim2.fromOffset((item.X-1)*cellW+1,(item.Y-1)*cellH+1),UDim2.fromOffset(w*cellW-3,h*cellH-3))
+		-- Passive label with explicit input handling: no native button hover/press tint.
+		local tile=new("TextLabel",targetGrid,{
+			Text=d.Name..(item.Quantity>1 and "\n×"..item.Quantity or ""),
+			Position=UDim2.fromOffset((item.X-1)*cellW+1,(item.Y-1)*cellH+1),
+			Size=UDim2.fromOffset(w*cellW-3,h*cellH-3),
+			BackgroundColor3=Theme.Tile,BorderSizePixel=0,
+			TextColor3=Theme.Text,Font=Enum.Font.GothamMedium,TextSize=12,
+			Active=true,Selectable=false
+		})
 		tiles[item.Id]=tile
-		tile.ZIndex=3;tile.TextWrapped=true;tile.TextSize=12;tile.BackgroundColor3=Theme.Tile;tile.AutoButtonColor=false
+		tile.ZIndex=3;tile.TextWrapped=true;tile.TextSize=12;tile.BackgroundColor3=Theme.Tile
 		new("UICorner",tile,{CornerRadius=UDim.new(0,3)})
 		new("UIStroke",tile,{Color=Theme.Line,Thickness=1,Transparency=.35,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
 		tile.InputBegan:Connect(function(input)
@@ -466,15 +473,25 @@ UIS.InputEnded:Connect(function(input)
 	local d=drag
 	local action,x,y,_,_,target,dest=candidate()
 	if not gui.Enabled or not d.Active then
-		clearDrag()
-		local item=find(d.Id)
-		if gui.Enabled and item and definitions[item.DefinitionId].ContainerType then
-			local now=os.clock()
-			if lastClickId==d.Id and lastClickTime and now-lastClickTime<.35 then
-				lastClickId=nil
-				request("Inspect",{Id=d.Id})
-			else lastClickId=d.Id;lastClickTime=now end
+		local item,source=find(d.Id)
+		if gui.Enabled and item and inside(d.Tile,d.Position) and (d.Position-d.Start).Magnitude<=2 then
+			local slot=wearableSlot(item)
+			if input.UserInputType==Enum.UserInputType.Touch and os.clock()-d.StartedAt>=.45 then
+				clearDrag()
+				openMenu(item,d.Position)
+				return
+			end
+			if slot and source==data then
+				clearDrag(true)
+				request("Equip",{Id=d.Id,Slot=slot})
+				return
+			elseif slot then
+				clearDrag()
+				info.Text="Move wearable to personal storage to equip"
+				return
+			end
 		end
+		clearDrag()
 		return
 	end
 	local item=find(d.Id)

@@ -1,5 +1,4 @@
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
 local Input = require(script.Parent:WaitForChild("InputController"))
 
 local player = Players.LocalPlayer
@@ -37,50 +36,32 @@ local walk = create("Walk", "Walk", Input.ToggleWalk)
 local sprint = create("Sprint", "Sprint", Input.ToggleSprint)
 local wardrobe = create("Wardrobe", "Clothes", Input.RequestWardrobe)
 
+local playerGui = player:WaitForChild("PlayerGui")
+local humanoid
+local characterConnections = {}
+local wardrobeConnection
+local stickConnections = {}
+local stick
+local frame
+local queued = false
+local stickQueued = false
+
+local function disconnectAll(connections)
+	for _, connection in ipairs(connections) do connection:Disconnect() end
+	table.clear(connections)
+end
+
 local function refresh()
 	local walking, sprinting = Input.GetGait()
 	walk.BackgroundColor3 = walking and active or neutral
 	sprint.BackgroundColor3 = sprinting and active or neutral
+	gui.Enabled = Input.IsTouch() and humanoid ~= nil and humanoid.Health > 0 and not Input.IsWardrobeOpen()
+	local onFoot = humanoid ~= nil and not humanoid.SeatPart
+	walk.Visible = onFoot
+	sprint.Visible = onFoot
 end
 
-local playerGui = player:WaitForChild("PlayerGui")
-local lastThumbstick
-local function positionThumbstick()
-	local touchGui = playerGui:FindFirstChild("TouchGui")
-	local frame = touchGui and touchGui:FindFirstChild("TouchControlFrame")
-	local stick = frame and (frame:FindFirstChild("ClassicThumbstickFrame") or frame:FindFirstChild("ThumbstickFrame"))
-	if not stick or not stick:IsA("GuiObject") then
-		return
-	end
-	if lastThumbstick ~= stick then
-		lastThumbstick = stick
-		print("[MobileControls] Fixed joystick:", stick:GetFullName())
-	end
-	local scale = stick:FindFirstChild("SMJoystickScale")
-	if not scale then
-		scale = Instance.new("UIScale")
-		scale.Name = "SMJoystickScale"
-		scale.Parent = stick
-	end
-	scale.Scale = 1.45
-	stick.AnchorPoint = Vector2.new(0.5, 0.5)
-	local height = frame.AbsoluteSize.Y
-	local radius = stick.AbsoluteSize.X / 2
-	local x = math.max(76, radius + 24)
-	local bottom = math.max(height * 0.28, radius + 24)
-	stick.Position = UDim2.new(0, x, 1, -bottom)
-end
-
-Input.Changed:Connect(refresh)
-refresh()
-
-RunService.RenderStepped:Connect(function()
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local open = Input.IsWardrobeOpen()
-	gui.Enabled = Input.IsTouch() and humanoid ~= nil and humanoid.Health > 0 and not open
-	if Input.IsTouch() then positionThumbstick() end
-	if not gui.Enabled then return end
+local function layout()
 	local height = gui.AbsoluteSize.Y
 	local size = math.clamp(math.floor(height * 0.13), 48, 72)
 	local edge = 14
@@ -92,6 +73,114 @@ RunService.RenderStepped:Connect(function()
 	walk.Position = UDim2.new(1, -edge - size - 10, 1, -jumpReserve)
 	wardrobe.AnchorPoint = Vector2.new(1, 0)
 	wardrobe.Position = UDim2.new(1, -edge, 0, 54)
-	walk.Visible = not humanoid.SeatPart
-	sprint.Visible = not humanoid.SeatPart
+end
+
+local function positionThumbstick()
+	if not Input.IsTouch() or not stick or not frame or not stick:IsDescendantOf(playerGui) then return end
+	local scale = stick:FindFirstChild("SMJoystickScale")
+	if not scale then
+		scale = Instance.new("UIScale")
+		scale.Name = "SMJoystickScale"
+		scale.Scale = 1.45
+		scale.Parent = stick
+	elseif scale.Scale ~= 1.45 then
+		scale.Scale = 1.45
+	end
+	local anchor = Vector2.new(0.5, 0.5)
+	if stick.AnchorPoint ~= anchor then stick.AnchorPoint = anchor end
+	local radius = stick.AbsoluteSize.X / 2
+	local position = UDim2.new(0, math.max(76, radius + 24), 1, -math.max(frame.AbsoluteSize.Y * 0.28, radius + 24))
+	if stick.Position ~= position then stick.Position = position end
+end
+
+local function schedulePosition()
+	if stickQueued then return end
+	stickQueued = true
+	task.defer(function()
+		stickQueued = false
+		positionThumbstick()
+	end)
+end
+
+local function bindThumbstick()
+	local touchGui = playerGui:FindFirstChild("TouchGui")
+	local nextFrame = touchGui and touchGui:FindFirstChild("TouchControlFrame")
+	local nextStick = nextFrame and (nextFrame:FindFirstChild("ClassicThumbstickFrame") or nextFrame:FindFirstChild("ThumbstickFrame"))
+	if nextStick and not nextStick:IsA("GuiObject") then nextStick = nil end
+	if nextStick ~= stick or nextFrame ~= frame then
+		disconnectAll(stickConnections)
+		stick, frame = nextStick, nextFrame
+		if stick and frame then
+			for _, property in ipairs({"AbsoluteSize", "Position", "AnchorPoint"}) do
+				table.insert(stickConnections, stick:GetPropertyChangedSignal(property):Connect(schedulePosition))
+			end
+			table.insert(stickConnections, frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(schedulePosition))
+		end
+	end
+	schedulePosition()
+end
+
+local function scheduleRefresh()
+	if queued then return end
+	queued = true
+	task.defer(function()
+		queued = false
+		refresh()
+		bindThumbstick()
+	end)
+end
+
+local function bindWardrobe()
+	if wardrobeConnection then wardrobeConnection:Disconnect(); wardrobeConnection = nil end
+	local screen = playerGui:FindFirstChild("Wardrobe")
+	if screen and screen:IsA("ScreenGui") then
+		wardrobeConnection = screen:GetPropertyChangedSignal("Enabled"):Connect(scheduleRefresh)
+	end
+	scheduleRefresh()
+end
+
+local function bindCharacter(character)
+	disconnectAll(characterConnections)
+	humanoid = nil
+	scheduleRefresh()
+	local nextHumanoid = character:WaitForChild("Humanoid", 10)
+	if player.Character ~= character or not nextHumanoid or not nextHumanoid:IsA("Humanoid") then return end
+	disconnectAll(characterConnections)
+	humanoid = nextHumanoid
+	table.insert(characterConnections, humanoid.Died:Connect(scheduleRefresh))
+	table.insert(characterConnections, humanoid:GetPropertyChangedSignal("SeatPart"):Connect(scheduleRefresh))
+	scheduleRefresh()
+end
+
+player.CharacterAdded:Connect(bindCharacter)
+player.CharacterRemoving:Connect(function(character)
+	if humanoid and humanoid:IsDescendantOf(character) then
+		disconnectAll(characterConnections)
+		humanoid = nil
+	end
+	scheduleRefresh()
 end)
+
+local function hierarchyChanged(object)
+	if object.Name == "Wardrobe" and object.Parent == playerGui then
+		bindWardrobe()
+	elseif object.Name == "TouchGui" or object.Name == "TouchControlFrame" or object.Name == "ClassicThumbstickFrame" or object.Name == "ThumbstickFrame" then
+		scheduleRefresh()
+	end
+end
+
+playerGui.DescendantAdded:Connect(hierarchyChanged)
+playerGui.DescendantRemoving:Connect(function(object)
+	if object.Name == "Wardrobe" and object.Parent == playerGui then
+		task.defer(bindWardrobe)
+	elseif object == stick or object == frame or object.Name == "TouchGui" then
+		scheduleRefresh()
+	end
+end)
+
+Input.Changed:Connect(scheduleRefresh)
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+layout()
+bindWardrobe()
+if player.Character then task.spawn(bindCharacter, player.Character) end
+scheduleRefresh()

@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Input = require(script.Parent:WaitForChild("InputController"))
+local CharacterState = require(script.Parent:WaitForChild("CharacterState"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -70,17 +71,17 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 		end
 	end
 
-	if not humanoid or not root or not character or character ~= player.Character or humanoid.Health <= 0 then
+	if not humanoid or not root or not character or character ~= player.Character then
 		return
 	end
 
-	local recovering = (humanoid:GetAttribute("SMHardLandingUntil") or 0) > os.clock() and not humanoid.SeatPart
-	local state = humanoid:GetState()
-	local grounded = humanoid.FloorMaterial ~= Enum.Material.Air and (state == Enum.HumanoidStateType.Running or state == Enum.HumanoidStateType.Landed)
-	local canJump = requestedJump and not locked and not recovering and not humanoid.SeatPart and grounded and Input.CanLook() and os.clock() - lastJumpAt >= JUMP_COOLDOWN
+	local now = os.clock()
+	local state = CharacterState.Resolve(humanoid, locked, now)
+	CharacterState.Publish(humanoid, state)
+	local canJump = requestedJump and CharacterState.CanJump(state, humanoid) and Input.CanLook() and now - lastJumpAt >= JUMP_COOLDOWN
 	humanoid.Jump = canJump
 	if canJump then lastJumpAt = os.clock() end
-	if locked or recovering then
+	if CharacterState.BlocksMovement(state) then
 		humanoid:SetAttribute("SMTargetSpeed", 0)
 		speed = 0
 		lastDirection = Vector3.zero
@@ -90,7 +91,7 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 		return
 	end
 
-	if humanoid.SeatPart then
+	if state == "Seated" then
 		humanoid:SetAttribute("SMTargetSpeed", 0)
 		speed = 0
 		lastDirection = Vector3.zero

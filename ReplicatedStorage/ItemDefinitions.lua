@@ -4,7 +4,7 @@ local definitions = {
 	bandage = {Name = "Bandage", Category = "Medical", Width = 1, Height = 1, Weight = 0.05, MaxStack = 5, MaxCondition = 100},
 	medkit = {Name = "Medkit", Category = "Medical", Width = 2, Height = 2, Weight = 0.8, MaxStack = 1, MaxCondition = 100},
 	flashlight = {Name = "Flashlight", Category = "Utility", Width = 1, Height = 2, Weight = 0.3, MaxStack = 1, MaxCondition = 100},
-	backpack = {Name = "Backpack", Category = "Container", Width = 3, Height = 4, Weight = 0.9, MaxStack = 1, MaxCondition = 100},
+	backpack = {Name = "Backpack", Category = "Container", ContainerType = "StandardBackpack", Width = 3, Height = 4, Weight = 0.9, MaxStack = 1, MaxCondition = 100},
 	armor_carrier = {Name = "Armor Carrier", Category = "Equipment", Width = 3, Height = 3, Weight = 1.2, MaxStack = 1, MaxCondition = 100},
 	armor_plate = {Name = "Armor Plate", Category = "Armor", Width = 2, Height = 2, Weight = 2.5, MaxStack = 1, MaxCondition = 100},
 	test_pistol = {Name = "Test Pistol", Category = "Weapon", Width = 2, Height = 1, Weight = 0.8, MaxStack = 1, MaxCondition = 100},

@@ -16,8 +16,43 @@ local Bags=require(script.Parent:WaitForChild("BackpackService"))
 local function bagContainer(inv)
 	return inv.equipped.Backpack and Bags.Get(inv.equipped.Backpack)
 end
+local worldBags={}
+local opened=Instance.new("RemoteEvent")
+opened.Name="SMInspectBag"
+opened.Parent=RS
+local function nearby(inv,part)
+	local char=inv.player.Character
+	local root=char and char:FindFirstChild("HumanoidRootPart")
+	local h=char and char:FindFirstChildOfClass("Humanoid")
+	if not (part and part.Parent==drops and root and h and h.Health>0 and not h:GetAttribute("SMRagdolled") and (root.Position-part.Position).Magnitude<=8) then return false end
+	local params=RaycastParams.new()
+	params.FilterType=Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances={char,drops}
+	params.RespectCanCollide=true
+	return not workspace:Raycast(root.Position,part.Position-root.Position,params)
+end
+local function canInspect(inv,id)
+	if type(id)~="string" then return false end
+	local item=Items.Get(id)
+	if not item or not Definitions[item.DefinitionId].ContainerType then return false end
+	return Containers.GetLocation(id)==inv.container or nearby(inv,worldBags[id])
+end
+local function inspected(inv)
+	if canInspect(inv,inv.inspect) then return Bags.Get(inv.inspect) end
+	inv.inspect=nil
+end
 local function accessible(inv,id)
-	return id~=nil and (id==inv.container or id==bagContainer(inv))
+	return id~=nil and (id==inv.container or id==bagContainer(inv) or id==inspected(inv))
+end
+local function changed(inv,source,dest)
+	inv.revision+=1
+	-- Other viewers of the same ground bag must refresh before mutating it.
+	for _,other in pairs(inventories) do
+		if other~=inv then
+			local c=inspected(other)
+			if c and (c==source or c==dest) then other.revision+=1 end
+		end
+	end
 end
 local QA = RunService:IsStudio() or game.PlaceId == 133351465612805
 local function integer(v) return type(v) == "number" and v >= 1 and v <= 120 and v % 1 == 0 end
@@ -26,6 +61,12 @@ local function snapshot(inv, reason)
 	local equipped={}
 	for slot,id in pairs(inv.equipped) do equipped[slot]=Items.Get(id) end
 	result.Equipped=equipped
+	local inspect=inspected(inv)
+	if inspect then
+		result.Inspected=Containers.Snapshot(inspect)
+		result.Inspected.BagId=inv.inspect
+		result.Inspected.Ground=worldBags[inv.inspect]~=nil
+	end
 	local bag=bagContainer(inv)
 	if bag then result.Backpack=Containers.Snapshot(bag) end
 	local carried=result.Weight
@@ -42,7 +83,7 @@ local function snapshot(inv, reason)
 end
 local function setup(player)
 	if inventories[player] then return end
-	local inv = {container=assert(Containers.Create("Personal",player.UserId)),equipped={},revision=0,last=0,busy=false}
+	local inv = {player=player,container=assert(Containers.Create("Personal",player.UserId)),equipped={},revision=0,last=0,busy=false}
 	inventories[player] = inv
 	local function attach(character)
 		character:WaitForChild("UpperTorso",10)
@@ -91,6 +132,16 @@ remote.OnServerInvoke = function(player, action, request)
 	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if not h or h.Health<=0 or h:GetAttribute("SMRagdolled") then return snapshot(inv,"Unavailable") end
 	if type(request)~="table" or request.Revision~=inv.revision then return snapshot(inv,"Invalid or stale request") end
+	if action=="Inspect" then
+		if not canInspect(inv,request.Id) then return snapshot(inv,"Bag unavailable") end
+		inv.inspect=request.Id
+		inv.revision+=1
+		return snapshot(inv)
+	elseif action=="CloseInspect" then
+		inv.inspect=nil
+		inv.revision+=1
+		return snapshot(inv)
+	end
 	if (action=="Equip" or action=="Unequip") and request.Slot=="Backpack" then
 		local old=inv.equipped.Backpack
 		local incoming=action=="Equip" and type(request.Id)=="string" and Items.Get(request.Id) or nil
@@ -146,8 +197,20 @@ remote.OnServerInvoke = function(player, action, request)
 	local id=request.Id
 	local item=Items.Get(id)
 	if not item then return snapshot(inv,"Missing item") end
-	if action=="Move" then
+	local affectedDest
+	if action=="StoreInBag" then
+		local target=request.Target
+		if type(target)~="string" or Containers.GetLocation(target)~=inv.container or target==id then return snapshot(inv,"Bag not carried") end
+		local dest=Bags.Get(target)
+		if not dest or Definitions[item.DefinitionId].ContainerType then return snapshot(inv,"Cannot store bag inside bag") end
+		if source==dest then return snapshot(inv) end
+		local p=Containers.FindFree(dest,item)
+		if not p then return snapshot(inv,"No space in bag") end
+		if not Containers.Transfer(source,dest,id,p.X,p.Y,p.Rotated) then return snapshot(inv,"No space in bag") end
+		affectedDest=dest
+	elseif action=="Move" then
 		local dest=request.Container or source
+		affectedDest=dest
 		if not accessible(inv,dest) then return snapshot(inv,"Invalid destination") end
 		if not Containers.Transfer(source,dest,id,request.X,request.Y,request.Rotated) then return snapshot(inv,"No space") end
 	elseif action=="Split" then
@@ -191,10 +254,39 @@ remote.OnServerInvoke = function(player, action, request)
 		prompt.MaxActivationDistance = 7
 		prompt.Parent = part
 		local claimed = false
+		local isBag=Definitions[item.DefinitionId].ContainerType~=nil
 		local positions=Containers.GetPositions(source)
 		positions[id]=nil
 		assert(Containers.Replace(source,positions),"Drop layout invariant failed")
-		part.Destroying:Connect(function() if not claimed then Bags.DestroyItem(id) end end)
+		if isBag then
+			worldBags[id]=part
+			local inspectPrompt=Instance.new("ProximityPrompt")
+			inspectPrompt.Name="InspectBag"
+			inspectPrompt.Style=Enum.ProximityPromptStyle.Custom
+			inspectPrompt:SetAttribute("SMItemPrompt",true)
+			inspectPrompt:SetAttribute("SMInspect",true)
+			inspectPrompt.ActionText="Inspect"
+			inspectPrompt.ObjectText=part.Name
+			inspectPrompt.KeyboardKeyCode=Enum.KeyCode.F
+			inspectPrompt.GamepadKeyCode=Enum.KeyCode.ButtonY
+			inspectPrompt.MaxActivationDistance=7
+			inspectPrompt.Exclusivity=Enum.ProximityPromptExclusivity.OnePerButton
+			inspectPrompt.Parent=part
+			inspectPrompt.Triggered:Connect(function(taker)
+				local viewer=inventories[taker]
+				if claimed or not viewer or viewer.busy or not nearby(viewer,part) then return end
+				viewer.inspect=id
+				viewer.revision+=1
+				opened:FireClient(taker,snapshot(viewer))
+			end)
+		end
+		part.Destroying:Connect(function()
+			worldBags[id]=nil
+			for _,viewer in pairs(inventories) do
+				if viewer.inspect==id then viewer.inspect=nil;viewer.revision+=1 end
+			end
+			if not claimed then Bags.DestroyItem(id) end
+		end)
 		prompt.Triggered:Connect(function(taker)
 			local dest = inventories[taker]
 			local char = taker.Character
@@ -216,6 +308,7 @@ remote.OnServerInvoke = function(player, action, request)
 		task.delay(300,function() if part.Parent then part:Destroy() end end)
 	elseif action=="Merge" then
 		if type(request.Target)~="string" or not accessible(inv,Containers.GetLocation(request.Target)) then return snapshot(inv,"Invalid target") end
+		affectedDest=Containers.GetLocation(request.Target)
 		local target,remaining=Items.Merge(request.Target,id)
 		if not target then return snapshot(inv,"Cannot merge") end
 		if not remaining then
@@ -224,7 +317,7 @@ remote.OnServerInvoke = function(player, action, request)
 			assert(Containers.Replace(source,positions),"Merge layout invariant failed")
 		end
 	else return snapshot(inv,"Unknown action") end
-	inv.revision+=1
+	changed(inv,source,affectedDest)
 	return snapshot(inv)
 end
 remote.Parent=RS

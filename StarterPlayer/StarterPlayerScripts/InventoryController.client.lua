@@ -3,7 +3,6 @@ local RS=game:GetService("ReplicatedStorage")
 local UIS=game:GetService("UserInputService")
 local CAS=game:GetService("ContextActionService")
 local StarterGui=game:GetService("StarterGui")
-local GuiService=game:GetService("GuiService")
 local Input=require(script.Parent:WaitForChild("InputController"))
 local Theme=require(script.Parent:WaitForChild("UITheme"))
 local CharacterState=require(script.Parent:WaitForChild("CharacterState"))
@@ -96,12 +95,9 @@ local function resetShading()
 	table.clear(shaded)
 end
 local RunService=game:GetService("RunService")
-local function mousePoint()
-	return UIS:GetMouseLocation()+GuiService:GetGuiInset()
-end
 local function point(input)
-	if input.UserInputType==Enum.UserInputType.Touch then return Vector2.new(input.Position.X,input.Position.Y) end
-	return mousePoint()
+	-- InputObject.Position and GuiObject.AbsolutePosition share Core UI safe-inset coordinates.
+	return Vector2.new(input.Position.X,input.Position.Y)
 end
 local function dimensions(item,rotated)
 	local d=definitions[item.DefinitionId]
@@ -357,10 +353,6 @@ RunService:BindToRenderStep("SaintMercerInventory",Enum.RenderPriority.Camera.Va
 	camera.FieldOfView=45
 	camera.CFrame=view
 	camera.Focus=CFrame.new(center)
-	if drag and drag.Input.UserInputType==Enum.UserInputType.MouseButton1 then
-		drag.Position=mousePoint()
-		if drag.Active or (drag.Position-drag.Start).Magnitude>2 then updateDrag() end
-	end
 end)
 Input.Changed:Connect(layout)
 local cameraConnection

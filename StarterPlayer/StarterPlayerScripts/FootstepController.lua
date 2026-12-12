@@ -9,10 +9,10 @@ function FootstepController.Prepare(character)
 	local session = {sounds = {}, serials = {}, lastImpact = -math.huge}
 	sessions[character] = session
 	for _, name in ipairs({"LeftFoot", "RightFoot", "HumanoidRootPart"}) do
-		local part = character:FindFirstChild(name)
+		local part = character:FindFirstChild("HumanoidRootPart")
 		if part then
 			local sound = Instance.new("Sound")
-			sound.Name = "SMFootstep"
+			sound.Name = "SMFootstep_" .. name
 			sound.SoundId = config.SoundId
 			sound.Volume = config.Volume
 			sound.RollOffMinDistance = 4

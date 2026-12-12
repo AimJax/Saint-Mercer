@@ -3,11 +3,9 @@ local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
-local MAX_PITCH = math.rad(20)
-local MAX_ROLL = math.rad(30)
-local RESPONSE = 20
-local diagnostic = true
-local reportedJoint = false
+local MAX_PITCH = math.rad(8)
+local MAX_ROLL = math.rad(12)
+local RESPONSE = 12
 local reportedMissing = false
 
 local character
@@ -97,16 +95,7 @@ RunService.PreSimulation:Connect(function(dt)
 		local factor = math.clamp(speed / 14, 0, 1)
 		local forwardAcceleration = acceleration:Dot(forward)
 		targetPitch = math.clamp(-forwardAcceleration / 65, -1, 1) * MAX_PITCH
-		targetRoll = math.clamp(turnRate / 5, -1, 1) * MAX_ROLL * factor
-	end
-
-	if diagnostic then
-		targetPitch = 0
-		targetRoll = math.rad(35)
-		if not reportedJoint then
-			print("[BodyLean] Diagnostic active: constant 35 degree torso tilt")
-			reportedJoint = true
-		end
+		targetRoll = math.clamp(-turnRate / 5, -1, 1) * MAX_ROLL * factor
 	end
 
 	local alpha = 1 - math.exp(-RESPONSE * dt)

@@ -27,12 +27,17 @@ local lastStepAt = -math.huge
 local fallSpeed = 0
 local HARD_LANDING_SPEED = 65
 local FALL_ANIMATION_SPEED = 40
+local FALL_ANIMATION_DROP = 5
+local HARD_LANDING_DROP = 10
+local groundedY
+local departureY
 local voluntaryJump = false
 
 local function cleanup(restoreDefault)
 	ready = false
 	fallSpeed = 0
 	voluntaryJump = false
+	groundedY, departureY = nil, nil
 	if humanoid then humanoid:SetAttribute("SMHardLandingUntil", 0) end
 	if muteConnection then muteConnection:Disconnect(); muteConnection = nil end
 	for _, connection in ipairs(markerConnections) do connection:Disconnect() end
@@ -166,10 +171,13 @@ local function bind(model)
 
 	landingUntil = 0
 	jumpUntil = 0
+	groundedY = r.Position.Y
+	departureY = nil
 	smoothedSpeed = 0
 	stateConnection = h.StateChanged:Connect(function(previousState, state)
 		if state == Enum.HumanoidStateType.Jumping then
 			voluntaryJump = true
+			departureY = groundedY or r.Position.Y
 			fallSpeed = 0
 			landingUntil = 0
 			jumpUntil = os.clock() + math.clamp(tracks.Jump.Length, 0.12, 0.35)
@@ -178,24 +186,27 @@ local function bind(model)
 			if previousState ~= Enum.HumanoidStateType.Jumping then
 				fallSpeed = 0
 				voluntaryJump = false
+				departureY = groundedY or r.Position.Y
 			end
 			fallSpeed = math.max(fallSpeed, -r.AssemblyLinearVelocity.Y)
 		elseif state == Enum.HumanoidStateType.Landed then
 			local impactSpeed = math.clamp(math.max(fallSpeed, -r.AssemblyLinearVelocity.Y), 0, 160)
+			local drop = math.max(0, (departureY or r.Position.Y) - r.Position.Y)
+			departureY = nil
+			groundedY = r.Position.Y
 			fallSpeed = 0
 			voluntaryJump = false
 			h:SetAttribute("SMLandingImpactSpeed", impactSpeed)
+			h:SetAttribute("SMLandingDrop", drop)
 			h:SetAttribute("SMLandingSequence", (h:GetAttribute("SMLandingSequence") or 0) + 1)
 			if impactSpeed >= 12 then
 				footsteps.Play(model, "HumanoidRootPart", true, false, impactSpeed)
 			end
 			jumpUntil = 0
-			local hard = impactSpeed >= HARD_LANDING_SPEED
-			landingUntil = os.clock() + math.min(tracks.Land.Length, hard and 0.55 or 0.4)
+			local hard = drop >= HARD_LANDING_DROP and impactSpeed >= HARD_LANDING_SPEED
 			if hard then
+				landingUntil = os.clock() + math.min(tracks.Land.Length, 0.55)
 				h:SetAttribute("SMHardLandingUntil", landingUntil)
-				play("Land")
-			elseif h.MoveDirection.Magnitude < 0.05 then
 				play("Land")
 			else
 				landingUntil = 0
@@ -203,6 +214,7 @@ local function bind(model)
 		elseif state ~= Enum.HumanoidStateType.Jumping then
 			fallSpeed = 0
 			voluntaryJump = false
+			departureY = nil
 		end
 	end)
 	deathConnection = h.Died:Connect(function()
@@ -217,6 +229,8 @@ RunService.PreSimulation:Connect(function()
 	local state = humanoid:GetState()
 	if state == Enum.HumanoidStateType.Freefall or state == Enum.HumanoidStateType.Jumping then
 		fallSpeed = math.max(fallSpeed, -root.AssemblyLinearVelocity.Y)
+	elseif humanoid.FloorMaterial ~= Enum.Material.Air then
+		groundedY = root.Position.Y
 	end
 end)
 
@@ -235,12 +249,14 @@ RunService.Heartbeat:Connect(function(dt)
 	elseif state == Enum.HumanoidStateType.Jumping then
 		play("Jump")
 	elseif state == Enum.HumanoidStateType.Freefall then
-		if fallSpeed >= FALL_ANIMATION_SPEED then
+		local drop = math.max(0, (departureY or root.Position.Y) - root.Position.Y)
+		if drop >= FALL_ANIMATION_DROP and fallSpeed >= FALL_ANIMATION_SPEED then
 			play("Fall")
 		elseif voluntaryJump then
-			play("Jump")
 			local track = tracks.Jump
-			if track.IsPlaying and track.TimePosition >= track.Length - 0.06 then
+			if currentName ~= "Jump" then
+				play("Jump")
+			elseif track.IsPlaying and track.TimePosition >= math.max(0, track.Length - 0.08) then
 				track:AdjustSpeed(0)
 			end
 		elseif currentName == "Fall" then

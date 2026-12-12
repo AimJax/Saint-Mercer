@@ -97,8 +97,7 @@ local function resetShading()
 end
 local RunService=game:GetService("RunService")
 local function mousePoint()
-	local inset=GuiService:GetGuiInset()
-	return UIS:GetMouseLocation()-inset
+	return UIS:GetMouseLocation()+GuiService:GetGuiInset()
 end
 local function point(input)
 	if input.UserInputType==Enum.UserInputType.Touch then return Vector2.new(input.Position.X,input.Position.Y) end

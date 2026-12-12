@@ -3,9 +3,9 @@ local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
-local MAX_PITCH = math.rad(5)
-local MAX_ROLL = math.rad(8)
-local RESPONSE = 10
+local MAX_PITCH = math.rad(20)
+local MAX_ROLL = math.rad(30)
+local RESPONSE = 20
 
 local character
 local humanoid

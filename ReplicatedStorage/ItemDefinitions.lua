@@ -2,7 +2,6 @@ local definitions = {
 	water_bottle = {Name = "Water Bottle", Category = "Consumable", Width = 1, Height = 2, Weight = 0.5, MaxStack = 1, MaxCondition = 100},
 	bandage = {Name = "Bandage", Category = "Medical", Width = 1, Height = 1, Weight = 0.05, MaxStack = 5, MaxCondition = 100},
 	medkit = {Name = "Medkit", Category = "Medical", Width = 2, Height = 2, Weight = 0.8, MaxStack = 1, MaxCondition = 100},
-	phone = {Name = "Phone", Category = "Utility", Width = 1, Height = 2, Weight = 0.18, MaxStack = 1, MaxCondition = 100},
 	flashlight = {Name = "Flashlight", Category = "Utility", Width = 1, Height = 2, Weight = 0.3, MaxStack = 1, MaxCondition = 100},
 	backpack = {Name = "Backpack", Category = "Container", Width = 3, Height = 4, Weight = 0.9, MaxStack = 1, MaxCondition = 100},
 	armor_carrier = {Name = "Armor Carrier", Category = "Equipment", Width = 3, Height = 3, Weight = 1.2, MaxStack = 1, MaxCondition = 100},

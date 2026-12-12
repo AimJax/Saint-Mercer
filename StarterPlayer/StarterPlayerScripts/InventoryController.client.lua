@@ -382,7 +382,7 @@ render=function()
 	for _,child in ipairs(grid:GetChildren()) do child:Destroy() end
 	if not data then return end
 	local bag=data.Backpack
-	status.Text=string.format("CAPACITY   |   %.2f kg   |   %d x %d",data.Weight+(bag and bag.Weight or 0),data.Width,data.Height)
+	status.Text=string.format("CAPACITY   |   %.2f kg   |   %d x %d",data.CarriedWeight or data.Weight,data.Width,data.Height)
 	grid.Position=UDim2.fromOffset(0,bag and 22 or 0)
 	grid.Size=UDim2.fromOffset(data.Width*cellW,data.Height*cellH)
 	drawSection(grid,data)

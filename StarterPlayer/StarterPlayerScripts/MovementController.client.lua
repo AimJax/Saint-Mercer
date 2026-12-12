@@ -11,6 +11,8 @@ local ACCELERATION = 56
 local DECELERATION = 70
 local TURN_RESPONSE = 14
 local JUMP_HEIGHT = 2.2
+local JUMP_COOLDOWN = 0.65
+local lastJumpAt = -math.huge
 
 local character
 local humanoid
@@ -30,6 +32,8 @@ local function bindCharacter(model)
 	humanoid = h
 	root = r
 	speed = 0
+	lastJumpAt = -math.huge
+	Input.ConsumeJump()
 	lastDirection = Vector3.zero
 	humanoid.AutoRotate = false
 	humanoid.WalkSpeed = JOG_SPEED
@@ -51,6 +55,7 @@ local function approach(current, target, amount)
 end
 
 RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character.Value + 1, function(dt)
+	local requestedJump = Input.ConsumeJump()
 	local shouldLock = wardrobeOpen() == true
 	if shouldLock ~= locked then
 		locked = shouldLock
@@ -70,6 +75,11 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 	end
 
 	local recovering = (humanoid:GetAttribute("SMHardLandingUntil") or 0) > os.clock() and not humanoid.SeatPart
+	local state = humanoid:GetState()
+	local grounded = humanoid.FloorMaterial ~= Enum.Material.Air and (state == Enum.HumanoidStateType.Running or state == Enum.HumanoidStateType.Landed)
+	local canJump = requestedJump and not locked and not recovering and not humanoid.SeatPart and grounded and Input.CanLook() and os.clock() - lastJumpAt >= JUMP_COOLDOWN
+	humanoid.Jump = canJump
+	if canJump then lastJumpAt = os.clock() end
 	if locked or recovering then
 		humanoid:SetAttribute("SMTargetSpeed", 0)
 		speed = 0

@@ -86,7 +86,7 @@ closeButton.Visible = false
 local list = Instance.new("Frame")
 list.AnchorPoint = Vector2.new(0.5, 0.5)
 list.Size = UDim2.fromOffset(184, 140)
-list.BackgroundColor3 = Color3.fromRGB(25, 27, 32)
+list.BackgroundColor3 = Theme.Panel
 list.BorderSizePixel = 0
 list.Visible = false
 list.Parent = overlay
@@ -116,14 +116,7 @@ layout.Parent = scroll
 local selected
 local itemButtons = {}
 local lastRequest = -math.huge
-local savedCamera
 local readyConnection
-local renderName = "SaintMercerWardrobe"
-local renderWardrobe
-local lastViewport
-local diameter, spacing, radius, centerX
-local positions = {}
-local openCharacter, openRoot
 
 local function refresh()
 	local character = player.Character
@@ -136,7 +129,7 @@ local function refresh()
 		local icon = slot.Button:FindFirstChild("SMIcon")
 		if icon then for _, line in ipairs(icon:GetChildren()) do if line:IsA("Frame") then line.BackgroundTransparency = available and 0 or .65 end end end
 		slot.Button.Active = available and ready == true
-		slot.Stroke.Color = selected == slot and white or Color3.fromRGB(110, 116, 125)
+		slot.Stroke.Color = selected == slot and white or Theme.Line
 		slot.Stroke.Transparency = selected == slot and 0 or 0.45
 	end
 	for id, object in pairs(itemButtons) do

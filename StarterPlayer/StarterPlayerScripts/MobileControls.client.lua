@@ -40,6 +40,7 @@ end
 
 local walk = create("Walk", "WALK", Input.ToggleWalk)
 local sprint = create("Sprint", "RUN", nil)
+local crouch = create("Crouch", "C", Input.ToggleCrouch)
 local utilityOpen = false
 local wardrobe = create("Wardrobe", "Clothes", function()
 	utilityOpen = false
@@ -93,6 +94,10 @@ local function refresh()
 	sprint.BackgroundColor3 = sprinting and active or neutral
 	gui.Enabled = Input.IsTouch() and humanoid ~= nil and humanoid.Health > 0 and not Input.IsWardrobeOpen()
 	local onFoot = humanoid ~= nil and not humanoid.SeatPart
+	crouch.Visible = onFoot
+	local crouched = humanoid and humanoid:GetAttribute("SMCrouched") == true
+	crouch.BackgroundColor3 = crouched and active or neutral
+	crouch.BackgroundTransparency = crouched and 0.25 or 0.55
 	walk.Visible = onFoot
 	sprint.Visible = onFoot
 	utility.Visible = onFoot
@@ -110,6 +115,8 @@ local function layout()
 	walk.Size = UDim2.fromOffset(math.max(48, size), 34)
 	walk.AnchorPoint = Vector2.new(0.5, 1)
 	walk.Position = UDim2.new(0, 82, 1, -math.max(156, height * 0.46))
+	crouch.Size = UDim2.fromOffset(size, size)
+	crouch.Position = UDim2.new(1, -edge - size - 12, 1, -jumpReserve)
 	sprint.Size = UDim2.fromOffset(size, size)
 	sprint.Position = UDim2.new(1, -edge, 1, -jumpReserve)
 	utility.Size = UDim2.fromOffset(42, 42)
@@ -190,6 +197,7 @@ local function bindCharacter(character)
 	if player.Character ~= character or not nextHumanoid or not nextHumanoid:IsA("Humanoid") then return end
 	disconnectAll(characterConnections)
 	humanoid = nextHumanoid
+	table.insert(characterConnections, humanoid:GetAttributeChangedSignal("SMCrouched"):Connect(scheduleRefresh))
 	table.insert(characterConnections, humanoid.Died:Connect(scheduleRefresh))
 	table.insert(characterConnections, humanoid:GetPropertyChangedSignal("SeatPart"):Connect(scheduleRefresh))
 	scheduleRefresh()

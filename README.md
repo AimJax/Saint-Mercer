@@ -51,6 +51,7 @@ StarterPlayer
     CameraController           (LocalScript)
     AnimationController        (LocalScript)
     BodyLeanController         (LocalScript)
+    HeadTrackingController     (LocalScript)
     FootstepController         (ModuleScript)
 ```
 
@@ -67,10 +68,12 @@ StarterPlayer
 - [CameraController](StarterPlayer/StarterPlayerScripts/CameraController.client.lua): mouse-driven orbit, zoom, smoothed follow, spherecast collision, mouse release for wardrobe and menus, and camera handoff.
 
 - [AnimationConfig](ReplicatedStorage/AnimationConfig.lua): published animation IDs, reference speeds, looping, priorities and transition tuning.
-- [AnimationController](StarterPlayer/StarterPlayerScripts/AnimationController.client.lua): loads tracks using the character's replicated Animator, replaces default Animate playback after successful loading, selects locomotion based on horizontal velocity and Humanoid states, crossfades tracks, handles wardrobe idle and respawns.
+- [AnimationController](StarterPlayer/StarterPlayerScripts/AnimationController.client.lua): loads tracks using the character's replicated Animator, replaces default Animate playback after successful loading, selects locomotion based on movement intent and Humanoid states, scales playback using horizontal velocity, crossfades tracks, handles wardrobe idle and respawns.
 
-- [FootstepConfig](ReplicatedStorage/FootstepConfig.lua): provisional Creator Store sound IDs and material mapping.
-- [FootstepController](StarterPlayer/StarterPlayerScripts/FootstepController.lua): local spatial one-shot audio, foot-level raycasts, pitch/volume variation and default running/landing sound muting for the local character. AnimationController triggers Walk/Sprint footstep markers and physical Landed events (including moving landings).
+- [FootstepConfig](ReplicatedStorage/FootstepConfig.lua): temporary built-in audio sample, playback duration and volume.
+- [FootstepController](StarterPlayer/StarterPlayerScripts/FootstepController.lua): reusable preloaded spatial emitters on HumanoidRootPart, with default running/landing sound muting for the local character. AnimationController triggers Walk/Sprint footstep markers and physical Landed events (including moving landings).
+
+- [HeadTrackingController](StarterPlayer/StarterPlayerScripts/HeadTrackingController.client.lua): additive camera-direction neck overlay supporting Motor6D and AnimationConstraint. Speed-dependent yaw/pitch limits (idle 55/22 degrees, walk 45/20, sprint 15/8), rear-angle fade and hysteresis to prevent flips at the rear, smooth return to neutral during wardrobe, airborne, seated, menu, focus-loss and text-entry states. Joint is reacquired after appearance changes. Local prototype committed; awaiting Studio verification.
 
 ## Published animation assets
 
@@ -101,13 +104,13 @@ StarterPlayer
 3. Tune playback reference speeds and transitions, then implement procedural body leaning and movement feedback.
 4. Deferred wardrobe work: verify respawn retention, replication, camera restoration, additional viewport sizes and create original starter/modesty assets.
 
-Movement is currently a client-side feel prototype, not a secure authoritative movement system. Default animations remain available as an asset-load fallback. The new custom animation controller is untested. Jog temporarily reuses Sprint at reduced playback speed; reference speeds are provisional. Swimming, seating and ragdoll-specific animations are not implemented. Server-side movement validation, mobile sprint/walk inputs and vehicle integration are pending.
+Movement is currently a client-side feel prototype, not a secure authoritative movement system. Default animations remain available as an asset-load fallback. Custom locomotion playback and start/stop transitions have been playtested by the developer. Jog temporarily reuses Sprint at reduced playback speed; reference speeds are provisional. Swimming, seating and ragdoll-specific animations are not implemented. Server-side movement validation, mobile sprint/walk inputs and vehicle integration are pending.
 
 ## Footstep prototype
 
-- Walk v4, Sprint v2 and Land v2 were observed in Creator Dashboard with original IDs retained after marker editing. Runtime marker delivery is not yet verified. Walk markers approximately 0.15 and 0.66 seconds; Sprint times not recorded.
+- Walk v4, Sprint v2 and Land v2 were observed in Creator Dashboard with original IDs retained after marker editing. Runtime marker delivery verified by developer. Walk markers approximately 0.15 and 0.66 seconds; Sprint times not recorded.
 - Use Overwrite an existing asset and Filter ID for future animation edits. Duplicate Walk 123857680694295 is unused. Fall 109405893127797 remains active regardless of its dashboard label; rename to SM_Fall after verifying the clip.
-- Provisional audio sources: [Concrete 1](https://create.roblox.com/store/asset/87061775498714), [Concrete 2](https://create.roblox.com/store/asset/18984787734), [Grass](https://create.roblox.com/store/asset/133687456650659), [Wood](https://create.roblox.com/store/asset/118963081526014). Audio duration, permissions, quality and attribution requirements need verification. Unmapped surfaces use concrete; landing temporarily uses a pitched-down footstep. LandingImpact animation marker is not consumed because moving landings skip the Land clip. Physical landing events trigger audio instead.
+- Provisional audio sources: [Concrete 1](https://create.roblox.com/store/asset/87061775498714), [Concrete 2](https://create.roblox.com/store/asset/18984787734), [Grass](https://create.roblox.com/store/asset/133687456650659), [Wood](https://create.roblox.com/store/asset/118963081526014). Audio duration, permissions, quality and attribution requirements need verification. These provisional IDs are no longer active. All surfaces and landing currently use the same temporary built-in sample. LandingImpact animation marker is not consumed because moving landings skip the Land clip. Physical landing events trigger audio instead.
 - Initial implementation is local-only; remote-player synchronized audio and broader material coverage are pending. Debug marker output is enabled for testing. Default sound muting and wardrobe suppression require runtime verification.
 
 ## Development workflow
@@ -122,10 +125,10 @@ GitHub is the source-code repository; Roblox Studio is the runtime editor. There
 
 ## Third-party asset credits
 
-- **godofsun95** — R15 Animation Pack (candidate locomotion assets, imported for evaluation). Source: [Roblox Developer Forum](https://devforum.roblox.com/t/r15-animation-pack/2690333), file `lol_r15_anims.rbxm`. The source author requests in-game attribution. The imported demo rig is named `godofsun95`; the forum author is currently displayed as `anon91967745`, so confirm the preferred credit name before release. Add in-game credits if any clips are retained. Imported clips: Climb, Fall, Idle, Jump, Land, Sprint, Walk. All seven clips passed developer preview and were published under the developer account with attribution; runtime permissions and gameplay playback remain to be tested.
+- **godofsun95** — R15 Animation Pack (candidate locomotion assets, imported for evaluation). Source: [Roblox Developer Forum](https://devforum.roblox.com/t/r15-animation-pack/2690333), file `lol_r15_anims.rbxm`. The source author requests in-game attribution. The imported demo rig is named `godofsun95`; the forum author is currently displayed as `anon91967745`, so confirm the preferred credit name before release. Add in-game credits if any clips are retained. Imported clips: Climb, Fall, Idle, Jump, Land, Sprint, Walk. All seven clips passed developer preview and were published under the developer account with attribution; gameplay playback verified on the developer avatar; multiplayer permissions and replication remain to be tested.
 
 ## Locomotion polish update
 
 - Developer verified improved start/stop transitions and synchronized temporary footstep playback. MovementController exposes intended gait speed; AnimationController selects gait from intent, scales playback by velocity, interrupts landing recovery when moving, and uses a faster stopping threshold.
 - Footstep audio currently uses a single built-in temporary sample and reusable preloaded emitters on HumanoidRootPart. Surface-specific audio and multiplayer footsteps are deferred until environmental development.
-- [BodyLeanController](StarterPlayer/StarterPlayerScripts/BodyLeanController.client.lua): optional additive local R15 Waist Motor6D overlay, using acceleration and turn rate with smoothing. Initial limits are 5 degrees pitch and 8 degrees roll. Suppressed during wardrobe, airborne and seated states. Committed, awaiting Studio playtest; multiplayer replication is not implemented.
+- [BodyLeanController](StarterPlayer/StarterPlayerScripts/BodyLeanController.client.lua): additive local R15 Waist overlay supporting Motor6D and AnimationConstraint, using acceleration and turn rate with smoothing. Limits are 8 degrees pitch and 12 degrees roll. Suppressed during wardrobe, airborne and seated states. Developer verified the dynamic effect after an AnimationConstraint diagnostic; multiplayer replication is not implemented.

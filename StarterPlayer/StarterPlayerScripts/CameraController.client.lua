@@ -8,6 +8,10 @@ local playerGui = player:WaitForChild("PlayerGui")
 local SENSITIVITY = 0.003
 local MIN_DISTANCE = 6
 local MAX_DISTANCE = 16
+local BASE_FOV = 70
+local JOG_FOV = 73
+local SPRINT_FOV = 80
+local fov = BASE_FOV
 local distance = 10
 local actualDistance = distance
 local yaw = 0
@@ -62,6 +66,7 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 
 	if wardrobeOpen() or not camera or not root or not humanoid or humanoid.Health <= 0 then
 		active = false
+		fov = BASE_FOV
 		releaseMouse()
 		return
 	end
@@ -75,13 +80,14 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 		pitch = math.rad(12)
 		focus = target
 		actualDistance = distance
+		fov = BASE_FOV
 	elseif not active then
 		focus = target
+		fov = BASE_FOV
 	end
 
 	active = true
 	camera.CameraType = Enum.CameraType.Scriptable
-	camera.FieldOfView = 70
 
 	local capture = windowFocused and not menuOpen and not UserInputService:GetFocusedTextBox()
 	if capture then
@@ -93,6 +99,25 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	else
 		releaseMouse()
 	end
+
+	local targetFov = BASE_FOV
+	local state = humanoid:GetState()
+	if capture and not humanoid.SeatPart and humanoid.FloorMaterial ~= Enum.Material.Air and state == Enum.HumanoidStateType.Running then
+		local velocity = root.AssemblyLinearVelocity
+		local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+		local intended = humanoid:GetAttribute("SMTargetSpeed") or 0
+		if intended > 0 then
+			speed = math.min(speed, intended)
+			if speed <= 14 then
+				targetFov = BASE_FOV + (JOG_FOV - BASE_FOV) * math.clamp((speed - 7) / 7, 0, 1)
+			else
+				targetFov = JOG_FOV + (SPRINT_FOV - JOG_FOV) * math.clamp((speed - 14) / 8, 0, 1)
+			end
+		end
+	end
+	local fovResponse = targetFov > fov and 5 or 8
+	fov += (targetFov - fov) * (1 - math.exp(-fovResponse * dt))
+	camera.FieldOfView = fov
 
 	focus = focus:Lerp(target, 1 - math.exp(-22 * dt))
 	local rotation = CFrame.fromOrientation(-pitch, yaw, 0)

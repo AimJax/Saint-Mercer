@@ -208,6 +208,7 @@ slotAction.Event:Connect(function(slot)
 end)
 local tiles={}
 local sweep
+local touchPan
 local lastTransferAt=0
 local GuiService=game:GetService("GuiService")
 local cells={}
@@ -319,6 +320,7 @@ local function candidate()
 end
 local function beginDrag(item,input)
 	if busy or drag then return end
+	if input.UserInputType==Enum.UserInputType.Touch and touchPan and touchPan.Input~=input then return end
 	stopSweep()
 	if dialog then return end
 	clearMenus()
@@ -326,7 +328,7 @@ local function beginDrag(item,input)
 	local p=point(input)
 	local tile=tiles[item.Id]
 	if not tile then return end
-	if input.UserInputType==Enum.UserInputType.Touch then scroll.ScrollingEnabled=false end
+	if input.UserInputType==Enum.UserInputType.Touch then touchPan=nil;scroll.ScrollingEnabled=false end
 	drag={Id=item.Id,Input=input,StartedAt=os.clock(),Touch=input.UserInputType==Enum.UserInputType.Touch,StartCanvas=scroll.CanvasPosition,Start=p,Position=p,Rotated=item.Rotated,Tile=tile,Active=false,OriginalPosition=tile.Position,OriginalSize=tile.Size,OriginalColor=tile.BackgroundColor3,OriginalZ=tile.ZIndex}
 end
 local function clearDrag(pending)
@@ -527,6 +529,12 @@ render=function()
 end
 UIS.InputChanged:Connect(function(input)
 	if sweep and not sweep.Released and (input==sweep.Touch or (not sweep.Touch and input.UserInputType==Enum.UserInputType.MouseMovement)) then queueSweep(point(input)) end
+	if touchPan and input==touchPan.Input then
+		local delta=point(input)-touchPan.Start
+		local maxY=math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y)
+		scroll.CanvasPosition=Vector2.new(0,math.clamp(touchPan.Canvas.Y-delta.Y,0,maxY))
+		return
+	end
 	if not drag then return end
 	if input.UserInputType==Enum.UserInputType.MouseWheel and gui.Enabled and drag.Active and multiple() then
 		local old=scroll.CanvasPosition
@@ -539,7 +547,7 @@ UIS.InputChanged:Connect(function(input)
 		drag.Position=point(input)
 		local delta=drag.Position-drag.Start
 		if drag.Touch and not drag.Active then
-			if drag.Scrolling or (multiple() and os.clock()-drag.StartedAt<.22 and math.abs(delta.Y)>10 and math.abs(delta.Y)>math.abs(delta.X)*1.3) then
+			if drag.Scrolling or (multiple() and not drag.Held and math.abs(delta.Y)>=8 and math.abs(delta.Y)>=math.abs(delta.X)) then
 				drag.Scrolling=true
 				scroll.ScrollingEnabled=false
 				local maxY=math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y)
@@ -547,10 +555,15 @@ UIS.InputChanged:Connect(function(input)
 				return
 			end
 		end
-		if drag.Active or delta.Magnitude>(drag.Touch and 10 or 2) then updateDrag() end
+		if drag.Touch and not drag.Active then
+			-- Ignore small finger jitter; holding still arms vertical item dragging.
+			if not drag.Held and delta.Magnitude<14 then return end
+		end
+		if drag.Active or delta.Magnitude>(drag.Touch and 8 or 2) then updateDrag() end
 	end
 end)
 UIS.InputEnded:Connect(function(input)
+	if touchPan and input==touchPan.Input then touchPan=nil;scroll.ScrollingEnabled=multiple()~=nil end
 	if sweep and input==sweep.Touch then sweep.Released=true;scroll.ScrollingEnabled=multiple()~=nil end
 	if (not sweep or not sweep.Touch) and (input.UserInputType==Enum.UserInputType.MouseButton1 or ((input.KeyCode==Enum.KeyCode.LeftShift or input.KeyCode==Enum.KeyCode.RightShift) and not shiftHeld())) then
 		if sweep then sweep.Released=true end
@@ -607,6 +620,9 @@ UIS.InputEnded:Connect(function(input)
 	end
 end)
 RunService.RenderStepped:Connect(function(dt)
+	if drag and drag.Touch and not drag.Active and not drag.Scrolling and not drag.Held and os.clock()-drag.StartedAt>=.30 and (drag.Position-drag.Start).Magnitude<8 then
+		drag.Held=true
+	end
 	if sweep and not sweep.Released and not sweep.Touch then
 		if shiftHeld() and UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then queueSweep(cursorPoint()) else sweep.Released=true end
 	end
@@ -648,7 +664,7 @@ task.spawn(function()
 		end
 	end
 end)
-UIS.WindowFocusReleased:Connect(function() stopSweep();clearDrag() end)
+UIS.WindowFocusReleased:Connect(function() touchPan=nil;stopSweep();clearDrag() end)
 local function rotateItem()
 	if dialog or busy then return end
 	if drag then drag.Rotated=not drag.Rotated;drag.Key=nil;updateDrag();return end
@@ -672,7 +688,7 @@ scrollUp.Activated:Connect(function() pageScroll(-1) end)
 scrollDown.Activated:Connect(function() pageScroll(1) end)
 local previewCamera
 local function setOpen(open,initial)
-	stopSweep();quickMode=false;refreshTouchControls()
+	touchPan=nil;stopSweep();quickMode=false;refreshTouchControls()
 	if open and not canOpen() then warn("[Inventory] Open blocked: character unavailable, seated or ragdolled"); return end
 	clearDrag()
 	clearMenus()
@@ -707,7 +723,7 @@ end) end
 task.spawn(function()
 	while true do
 		task.wait(.7)
-		if gui.Enabled and data and data.Inspected and data.Inspected.Ground and not drag and not busy and not sweep and not context and not dialog then
+		if gui.Enabled and data and data.Inspected and data.Inspected.Ground and not drag and not touchPan and not busy and not sweep and not context and not dialog then
 			busy=true
 			local ok,result=pcall(function() return remote:InvokeServer("Get") end)
 			busy=false
@@ -723,6 +739,15 @@ CAS:BindActionAtPriority("SMInventoryToggle",function(_,state)
 	return Enum.ContextActionResult.Sink
 end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.Tab)
 UIS.InputBegan:Connect(function(input,processed)
+	if gui.Enabled and input.UserInputType==Enum.UserInputType.Touch and not drag and not touchPan and not dialog and not context and multiple() and inside(scroll,point(input)) then
+		local p=point(input)
+		local overItem=false
+		for _,tile in pairs(tiles) do if tile.Visible and inside(tile,p) then overItem=true;break end end
+		if not overItem then
+			touchPan={Input=input,Start=p,Canvas=scroll.CanvasPosition}
+			scroll.ScrollingEnabled=false
+		end
+	end
 	if gui.Enabled and input.UserInputType==Enum.UserInputType.MouseButton1 and shiftHeld() and not dialog and inside(scroll,point(input)) then
 		startSweep(point(input))
 		return

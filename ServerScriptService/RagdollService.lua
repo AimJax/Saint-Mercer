@@ -51,10 +51,15 @@ local function connectJoint(r, joint, folder)
 	local socket = Instance.new("BallSocketConstraint")
 	socket.Attachment0, socket.Attachment1 = a0, a1
 	socket.LimitsEnabled = true
-	socket.UpperAngle = joint.Name == "Neck" and 35 or 65
+	local name = joint.Name
+	local shoulder = name:find("Shoulder") ~= nil
+	local hip = name:find("Hip") ~= nil
+	local distal = name:find("Wrist") ~= nil or name:find("Ankle") ~= nil
+	socket.UpperAngle = shoulder and 85 or hip and 55 or name == "Waist" and 30 or name == "Neck" and 30 or distal and 35 or 65
 	socket.TwistLimitsEnabled = true
-	socket.TwistLowerAngle, socket.TwistUpperAngle = -40, 40
-	socket.MaxFrictionTorque = 8
+	local twist = shoulder and 40 or hip and 25 or 18
+	socket.TwistLowerAngle, socket.TwistUpperAngle = -twist, twist
+	socket.MaxFrictionTorque = shoulder and 5 or hip and 8 or 12
 	socket.Parent = folder
 	table.insert(r.joints, {joint = joint, enabled = joint.Enabled, a0 = a0, a1 = a1})
 	joint.Enabled = false
@@ -102,7 +107,9 @@ function Ragdoll.BeginAir(h)
 	Ragdoll.Activate(h, 0)
 	if not r.active then return false end
 	r.airborne = true
-	r.nextFlail = 0
+	r.airStart = os.clock()
+	r.flailPhase = random:NextNumber(0, math.pi * 2)
+	r.flailDirection = random:NextNumber() < 0.5 and -1 or 1
 	return true
 end
 
@@ -168,13 +175,29 @@ RunService.Heartbeat:Connect(function(dt)
 		if not h.Parent or not r.root.Parent then records[h] = nil; continue end
 		if not r.active or h.Health <= 0 then continue end
 		if r.airborne then
-			if os.clock() >= r.nextFlail and r.root.AssemblyLinearVelocity.Y < -20 then
-				r.nextFlail = os.clock() + random:NextNumber(0.18, 0.32)
+			local velocity = r.root.AssemblyLinearVelocity
+			if velocity.Y < -20 then
+				local age = os.clock() - r.airStart
+				local phase = age * 7 + r.flailPhase
+				local envelope = math.clamp(age / 0.18, 0, 1) * math.clamp((-velocity.Y - 20) / 45, 0, 1)
 				for part in pairs(r.parts) do
-					if part.Parent and (part.Name:find("LowerArm") or part.Name:find("LowerLeg")) then
-						local axis = Vector3.new(random:NextNumber(-1, 1), random:NextNumber(-0.5, 0.5), random:NextNumber(-1, 1))
-						part:ApplyAngularImpulse(axis * part.AssemblyMass * 2.5)
+					local name = part.Name
+					local arm = name:find("UpperArm") ~= nil
+					local leg = name:find("UpperLeg") ~= nil
+					if part.Parent and (arm or leg) then
+						local side = name:find("Left") and -1 or 1
+						local wave = math.sin(phase + (side == 1 and math.pi or 0) + (leg and 0.8 or 0))
+						local localAxis = Vector3.new(wave * (arm and 1 or 0.65), side * 0.15, side * (0.35 + 0.2 * math.cos(phase)))
+						local axis = r.root.CFrame:VectorToWorldSpace(localAxis)
+						local angular = part.AssemblyAngularVelocity
+						if angular.Magnitude < 9 then
+							part:ApplyAngularImpulse(axis * part.AssemblyMass * envelope * 0.7)
+						end
 					end
+				end
+				if age < 0.3 and r.root.AssemblyAngularVelocity.Magnitude < 5 then
+					local axis = r.root.CFrame:VectorToWorldSpace(Vector3.new(0.4, 0, r.flailDirection * 0.35))
+					r.root:ApplyAngularImpulse(axis * r.root.AssemblyMass * 0.35)
 				end
 			end
 			continue

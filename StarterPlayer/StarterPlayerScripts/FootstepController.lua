@@ -174,12 +174,13 @@ function FootstepController.Play(character, footName, impact, received, impactSp
 		remote:FireServer(character, footName, impact and impactSpeed or nil)
 	end
 
+	local crouched = not impact and humanoid:GetAttribute("SMCrouched") == true
 	local weakest
 	if received then
 		local listener = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		if not listener then return end
 		local distance = (listener.Position - root.Position).Magnitude
-		if distance > 45 then return end
+		if distance > (crouched and 12 or 45) then return end
 		local count, weakestScore = 0, -math.huge
 		for voice, info in pairs(remoteVoices) do
 			if voice.Parent and voice ~= session.voices[footName] then
@@ -212,7 +213,9 @@ function FootstepController.Play(character, footName, impact, received, impactSp
 	active[sound] = {session = session, foot = footName}
 	if received then remoteVoices[sound] = {impact = impact} end
 	sound.Parent = root
+	sound.RollOffMaxDistance = crouched and 12 or 45
 	local intensity = impact and (0.35 + 1.45 * math.clamp((impactSpeed - 12) / 68, 0, 1)) or (speed >= 18 and 1.05 or speed >= 10 and 0.85 or 0.65)
+	if crouched then intensity *= 0.3 end
 	local gain = (config.SampleGain and config.SampleGain[sound.SoundId]) or 1
 	sound.Volume = math.clamp(config.Volume * deviceGain * gain * intensity * random:NextNumber(0.92, 1.08), 0, 1)
 	sound.PlaybackSpeed = random:NextNumber(0.95, 1.05)

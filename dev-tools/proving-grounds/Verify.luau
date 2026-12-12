@@ -46,6 +46,21 @@ local runtime = root.StudioUtilities
 assert(runtime:IsA("Script") and runtime.Enabled)
 local hud = runtime.ProvingGroundsHUD
 assert(hud:IsA("ScreenGui") and not hud.ResetOnSpawn and hud.Diagnostics.Enabled)
+assert(runtime.CrowdLab:IsA("ModuleScript") and hud.CrowdDiagnostics:IsA("ModuleScript"))
+assert(game.StarterPlayer.DevTouchMovementMode == Enum.DevTouchMovementMode.Thumbstick, "Expected native fixed thumbstick")
+local controls = root.Performance.CrowdControls
+for _, n in {0,10,25,50,75,100} do
+	local prompt = controls["Sign "..n.." NPCs"].Operate
+	assert(prompt:GetAttribute("Action") == "Population" and prompt:GetAttribute("Setting") == n)
+end
+for _, mode in {"Idle","Active","Mixed"} do
+	local prompt = controls["Sign "..mode].Operate
+	assert(prompt:GetAttribute("Action") == "Mode" and prompt:GetAttribute("Setting") == mode)
+end
+for label, action in {["Pose on/off"]="Pose", ["Audio on/off"]="Audio", ["NPC collisions"]="Collisions", ["Start 30s run"]="Benchmark"} do
+	assert(controls["Sign "..label].Operate:GetAttribute("Action") == action)
+end
+assert(#controls:GetChildren() == 13)
 for _, item in root:GetDescendants() do
 	if item:IsA("ProximityPrompt") then
 		assert(item.ClickablePrompt and not item.Enabled and item.Style == Enum.ProximityPromptStyle.Default)

@@ -42,6 +42,217 @@ local function installRuntime(target)
 	local pad = target.CentralHub["QA Spawn"]
 	assert(pad:IsA("SpawnLocation") and pad:GetAttribute("Generator") == OWNER, "Missing generated hub spawn")
 	local server = make("Script", "StudioUtilities")
+	local crowd = make("ModuleScript", "CrowdLab", server)
+	crowd.Source = [==[
+-- Shared server workload. Only StudioUtilities invokes this in an enabled QA session.
+return function(lab)
+	local replicated = game:GetService("ReplicatedStorage")
+	local run = game:GetService("RunService")
+	local physics = game:GetService("PhysicsService")
+	local stats = game:GetService("Stats")
+	local animation = require(replicated.AnimationConfig)
+	local footstep = require(replicated.FootstepConfig)
+	local foundation = game.StarterPlayer:WaitForChild("StarterCharacter")
+	local center = lab:GetAttribute("Center")
+	local group = "SMQACrowd"
+	if not physics:IsCollisionGroupRegistered(group) then physics:RegisterCollisionGroup(group) end
+	physics:CollisionGroupSetCollidable(group, group, false)
+
+	local state = Instance.new("Folder")
+	state.Name = "SMQACrowdBenchmark"
+	for key, value in {Count=0, Requested=0, Mode="Idle", Pose=false, Audio=false, Collisions=false, RunStart=0, Revision=0} do
+		state:SetAttribute(key, value)
+	end
+	state.Parent = replicated
+	local folder = Instance.new("Folder")
+	folder.Name = "Crowd"
+	folder.Parent = lab
+	local actors, clips = {}, {}
+	for _, name in {"Idle","Walk","Sprint","Jump"} do
+		local clip = Instance.new("Animation")
+		clip.AnimationId = "rbxassetid://" .. animation[name].Id
+		clips[name] = clip
+	end
+	local clock, tickTime, heartbeatTime, heartbeats = 0, 0, 0, 0
+	local wanted, mode, sounds = 0, "Idle", false
+
+	local function poseAtStart(actor)
+		actor.model:PivotTo(CFrame.new(actor.home))
+		actor.root.AssemblyLinearVelocity = Vector3.zero
+		actor.root.AssemblyAngularVelocity = Vector3.zero
+		actor.hum:Move(Vector3.zero)
+		actor.nextStep, actor.nextJump = 0.03 * (actor.index % 11), 3 + actor.index % 7
+		if actor.jump then actor.jump:Stop(0) end
+		if actor.track then actor.track.TimePosition = 0 end
+	end
+
+	local function locomotion(actor, name, ratio)
+		if actor.clip ~= name then
+			if actor.track then actor.track:Stop(0) actor.track:Destroy() end
+			actor.clip = name
+			actor.track = actor.animator:LoadAnimation(clips[name])
+			actor.track.Priority = animation[name].Priority
+			actor.track.Looped = true
+			actor.track:Play(0)
+		end
+		actor.track:AdjustSpeed(ratio)
+	end
+
+	local function configure(actor)
+		local moving = mode == "Active" or (mode == "Mixed" and actor.index % 4 ~= 0)
+		local speed = moving and ({7,14,22})[1 + (actor.index-1)%3] or 0
+		actor.speed = speed
+		actor.hum.WalkSpeed = speed
+		local clip = speed == 0 and "Idle" or speed == 22 and "Sprint" or "Walk"
+		locomotion(actor, clip, speed == 0 and 1 or speed / animation[clip].ReferenceSpeed)
+		actor.hum:Move(Vector3.zero)
+		if sounds and moving and not actor.sound then
+			local sound = Instance.new("Sound")
+			sound.Name = "QA Footstep"
+			sound.SoundId, sound.Volume = footstep.SoundId, footstep.Volume
+			sound.RollOffMaxDistance = 55
+			sound.Parent = actor.root
+			actor.sound = sound
+		elseif (not sounds or not moving) and actor.sound then
+			actor.sound:Destroy()
+			actor.sound = nil
+		end
+	end
+
+	local function add(index)
+		local model = foundation:Clone()
+		model.Name = string.format("QA R15 %03d", index)
+		model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+		for _, item in model:GetDescendants() do
+			if item:IsA("LuaSourceContainer") or item:IsA("Shirt") or item:IsA("Pants") then
+				item:Destroy()
+			elseif item:IsA("BasePart") then
+				item.CollisionGroup = group
+			end
+		end
+		-- The starter outfit's existing shirt and pants texture IDs, resolved on the QA avatar.
+		local shirt = Instance.new("Shirt")
+		shirt.ShirtTemplate = "rbxassetid://1804746"
+		shirt.Parent = model
+		local pants = Instance.new("Pants")
+		pants.PantsTemplate = "rbxassetid://382537949"
+		pants.Parent = model
+		local hum = model.Humanoid
+		hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+		local animator = hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", hum)
+		local root = model.HumanoidRootPart
+		local n = index - 1
+		local home = center + Vector3.new((n%10-4.5)*4.8, hum.HipHeight + root.Size.Y/2 + 0.3, 42 + (math.floor(n/10)-4.5)*4.8)
+		model.PrimaryPart = root
+		model:PivotTo(CFrame.new(home))
+		model.Parent = folder
+		root:SetNetworkOwner(nil)
+		local actor = {index=index, model=model, root=root, hum=hum, animator=animator, home=home}
+		actors[index] = actor
+		poseAtStart(actor)
+		configure(actor)
+		model:AddTag("SMQACrowdActor")
+	end
+
+	local function clear()
+		for _, actor in actors do
+			for _, track in actor.animator:GetPlayingAnimationTracks() do track:Stop(0) end
+			if actor.track then actor.track:Destroy() end
+			if actor.jump then actor.jump:Destroy() end
+		end
+		folder:ClearAllChildren()
+		table.clear(actors)
+		state:SetAttribute("Count", 0)
+	end
+
+	local function step(actor)
+		if actor.speed == 0 then return end
+		local speed = actor.speed
+		local phase = clock * speed/8 + actor.index*0.53
+		local goal = actor.home + Vector3.new(math.sin(phase)*8, 0, math.cos(phase)*5)
+		local delta = goal - actor.root.Position
+		local flat = Vector3.new(delta.X, 0, delta.Z)
+		actor.hum:Move(flat.Magnitude > 0.3 and flat.Unit or Vector3.zero)
+		if mode == "Mixed" and clock >= actor.nextJump then
+			actor.nextJump = clock + 5 + actor.index%5
+			actor.hum.Jump = true
+			if not actor.jump then
+				actor.jump = actor.animator:LoadAnimation(clips.Jump)
+				actor.jump.Priority = Enum.AnimationPriority.Action
+			end
+			actor.jump:Play(0.1)
+		end
+		if actor.sound then
+			if clock >= actor.nextStep and actor.hum.FloorMaterial ~= Enum.Material.Air then
+				actor.nextStep = clock + 2.8/speed + 0.15
+				actor.stopSound = clock + footstep.SampleDuration
+				actor.sound.TimePosition = 0
+				actor.sound:Play()
+			elseif actor.stopSound and clock >= actor.stopSound then
+				actor.sound:Stop()
+				actor.stopSound = nil
+			end
+		end
+	end
+
+	run.Heartbeat:Connect(function(dt)
+		clock += dt
+		tickTime += dt
+		heartbeatTime += dt
+		heartbeats += 1
+		if heartbeatTime >= 1 then
+			state:SetAttribute("HeartbeatMs", heartbeatTime*1000/heartbeats)
+			local ok, mb = pcall(stats.GetTotalMemoryUsageMb, stats)
+			state:SetAttribute("ServerMB", ok and mb > 0 and mb or nil)
+			heartbeatTime, heartbeats = 0, 0
+		end
+		if #actors < wanted then
+			for index = #actors+1, math.min(#actors+2, wanted) do add(index) end
+			state:SetAttribute("Count", #actors)
+		end
+		if tickTime >= 0.1 then
+			tickTime = 0
+			for _, actor in actors do step(actor) end
+		end
+	end)
+
+	local counts = {[0]=true,[10]=true,[25]=true,[50]=true,[75]=true,[100]=true}
+	return function(action, setting)
+		if action == "Benchmark" then
+			local now = workspace:GetServerTimeNow()
+			local start = state:GetAttribute("RunStart")
+			if #actors ~= wanted or (start > 0 and now-start < 35) then return end
+			clock = 0
+			for _, actor in actors do poseAtStart(actor) end
+			state:SetAttribute("RunStart", now)
+			return
+		end
+		if action == "Population" and counts[setting] then
+			wanted = setting
+			clear()
+			state:SetAttribute("Requested", wanted)
+		elseif action == "Mode" and (setting == "Idle" or setting == "Active" or setting == "Mixed") then
+			mode = setting
+			state:SetAttribute("Mode", mode)
+			for _, actor in actors do configure(actor) end
+		elseif action == "Audio" then
+			sounds = not sounds
+			state:SetAttribute("Audio", sounds)
+			for _, actor in actors do configure(actor) end
+		elseif action == "Pose" then
+			state:SetAttribute("Pose", not state:GetAttribute("Pose"))
+		elseif action == "Collisions" then
+			local enabled = not state:GetAttribute("Collisions")
+			physics:CollisionGroupSetCollidable(group, group, enabled)
+			state:SetAttribute("Collisions", enabled)
+		else
+			return
+		end
+		state:SetAttribute("RunStart", 0)
+		state:SetAttribute("Revision", state:GetAttribute("Revision")+1)
+	end
+end
+]==]
 	server.Source = [==[
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
@@ -71,11 +282,15 @@ local function setup(player)
 end
 Players.PlayerAdded:Connect(setup)
 for _, player in Players:GetPlayers() do task.spawn(setup, player) end
+local crowdAction = require(script.CrowdLab)(root.Performance)
 local loadFolder=Instance.new("Folder")
 loadFolder.Name="ActiveLoad"
 loadFolder.Parent=root.Performance
 local function loadBodies(n)
 	loadFolder:ClearAllChildren()
+	local bench = game.ReplicatedStorage.SMQACrowdBenchmark
+	bench:SetAttribute("RunStart", 0)
+	bench:SetAttribute("PhysicsBodies", n)
 	local center=root.Performance:GetAttribute("Center")
 	for i=0,n-1 do
 		local p=Instance.new("Part")
@@ -113,7 +328,8 @@ for _,prompt in root:GetDescendants() do
 			end
 		elseif action=="Clear" then loadBodies(0)
 		elseif action=="Stress16" then loadBodies(16)
-		elseif action=="Stress64" then loadBodies(64) end
+		elseif action=="Stress64" then loadBodies(64)
+		else crowdAction(action,prompt:GetAttribute("Setting")) end
 	end)
 end
 ]==]
@@ -121,6 +337,174 @@ end
 	hud.ResetOnSpawn = false
 	hud.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	local client = make("LocalScript", "Diagnostics", hud)
+	local diagnostics = make("ModuleScript","CrowdDiagnostics",hud)
+	diagnostics.Source = [==[
+-- Registered by the existing diagnostics HUD. Frame buffers are local to each observer.
+return function(gui, label, characterText)
+	local run = game:GetService("RunService")
+	local stats = game:GetService("Stats")
+	local tags = game:GetService("CollectionService")
+	local state = game.ReplicatedStorage:WaitForChild("SMQACrowdBenchmark")
+	local joints = {}
+	local function bind(model)
+		local function joint(name)
+			local j = model:FindFirstChild(name, true)
+			return j and (j:IsA("AnimationConstraint") or j:IsA("Motor6D")) and j or nil
+		end
+		joints[model] = {neck=joint("Neck"), waist=joint("Waist"), root=model:FindFirstChild("HumanoidRootPart")}
+	end
+	local function restore(actor)
+		for _, name in {"neck","waist"} do
+			local j, previous = actor[name], actor[name.."Base"]
+			if j and j.Parent and previous then j.Transform = previous end
+			actor[name.."Base"] = nil
+		end
+	end
+	local poseConnections = {}
+	local function setupPose()
+		for _, c in poseConnections do c:Disconnect() end
+		table.clear(poseConnections)
+		for _, a in joints do restore(a) end
+		table.clear(joints)
+		if not state:GetAttribute("Pose") then return end
+		for _, model in tags:GetTagged("SMQACrowdActor") do bind(model) end
+		table.insert(poseConnections, tags:GetInstanceAddedSignal("SMQACrowdActor"):Connect(bind))
+		table.insert(poseConnections, tags:GetInstanceRemovedSignal("SMQACrowdActor"):Connect(function(m)
+			if joints[m] then restore(joints[m]) joints[m] = nil end
+		end))
+		table.insert(poseConnections, run.PreAnimation:Connect(function()
+			for _, a in joints do restore(a) end
+		end))
+		table.insert(poseConnections, run.PreSimulation:Connect(function()
+			local camera = workspace.CurrentCamera
+			if not camera then return end
+			for _, a in joints do
+				if not a.root or not a.root.Parent then continue end
+				local cf = a.root.CFrame
+				if a.neck then
+					local v = cf:PointToObjectSpace(camera.CFrame.Position)
+					a.neckBase = a.neck.Transform
+					a.neck.Transform = a.neckBase * CFrame.Angles(math.clamp(math.atan2(v.Y,math.max(v.Magnitude,1)), -0.3,0.3), math.clamp(math.atan2(-v.X,-v.Z),-0.65,0.65),0)
+				end
+				if a.waist then
+					local v = cf:VectorToObjectSpace(a.root.AssemblyLinearVelocity)
+					a.waistBase = a.waist.Transform
+					a.waist.Transform = a.waistBase * CFrame.Angles(math.clamp(v.Z/140,-0.18,0.18),0,math.clamp(-v.X/65,-0.2,0.2))
+				end
+			end
+		end))
+	end
+	state:GetAttributeChangedSignal("Pose"):Connect(setupPose)
+	setupPose()
+
+	local function summarize(times)
+		local count = #times
+		if count == 0 then return "FPS avg/1% low n/a  |  ms avg/p99 n/a" end
+		table.sort(times)
+		local sum, tail = 0, 0
+		local slow = math.ceil(count/100)
+		for i, dt in times do
+			sum += dt
+			if i > count-slow then tail += dt end
+		end
+		return string.format("FPS avg/1%% low %.1f/%.1f  |  ms avg/p99 %.2f/%.2f",
+			count/sum, slow/tail, sum*1000/count, times[math.ceil(count*0.99)]*1000)
+	end
+	local function metric(value)
+		return typeof(value) == "number" and string.format("%.1f",value) or "n/a"
+	end
+	local function memory()
+		local ok, mb = pcall(stats.GetTotalMemoryUsageMb,stats)
+		return metric(ok and mb > 0 and mb)
+	end
+	local function systemText()
+		return string.format("MB client/server %s/%s  |  HB %s ms",memory(),metric(state:GetAttribute("ServerMB")),metric(state:GetAttribute("HeartbeatMs")))
+	end
+	local function settings()
+		return string.format("%d/%d %s  pose:%s audio:%s collisions:%s  bodies:%d",state:GetAttribute("Count"),state:GetAttribute("Requested"),state:GetAttribute("Mode"),
+			tostring(state:GetAttribute("Pose")),tostring(state:GetAttribute("Audio")),tostring(state:GetAttribute("Collisions")),state:GetAttribute("PhysicsBodies") or 0)
+	end
+	local function timeline(t)
+		if t < 5 then return string.format("Warm-up %.1f/5 s",t) end
+		return string.format("Benchmark %.1f/30 s",math.clamp(t-5,0,30))
+	end
+	local function viewpoint()
+		local camera = workspace.CurrentCamera
+		if not camera then return "view n/a" end
+		local visible = 0
+		for _, model in tags:GetTagged("SMQACrowdActor") do
+			local root = model:FindFirstChild("HumanoidRootPart")
+			if root then
+				local _, inside = camera:WorldToViewportPoint(root.Position)
+				if inside then visible += 1 end
+			end
+		end
+		return string.format("%dx%d | roots on screen %d", math.round(camera.ViewportSize.X), math.round(camera.ViewportSize.Y), visible)
+	end
+
+	local sample, window = {}, {}
+	local start, elapsed, previousTime, refresh = nil, 0, nil, 0
+	local overflow, result = false, ""
+	local connection
+	local function onFrame(dt)
+		local now = workspace:GetServerTimeNow()
+		if start then
+			elapsed = now-start
+			if previousTime and previousTime >= start+5 and now <= start+35 and dt > 0 then
+				if #sample < 32768 then table.insert(sample,dt) else overflow=true end
+			end
+			previousTime = now
+			if elapsed >= 35 then
+				result = string.format("SMQA | 5s+30s | %s | frames %d | %s | %s",
+					settings(),#sample,overflow and "sample buffer full; invalid" or summarize(sample),systemText()) .. " | " .. viewpoint()
+				print(result)
+				gui:SetAttribute("LastBenchmark", result)
+				table.clear(sample)
+				start = nil
+			end
+		end
+		if label.Visible then
+			if dt > 0 and #window < 2048 then table.insert(window,dt) end
+			refresh += dt
+			if refresh >= 0.5 then
+				refresh = 0
+				local phase = start and timeline(elapsed) or (result ~= "" and "Finished • see Output" or "Ready")
+				label.Text = string.format("%s\nFPS now %.1f  |  %s\n%s\nCrowd %s\n%s",characterText(),1/math.max(dt,0.000001),summarize(window),systemText(),settings(),phase)
+				table.clear(window)
+			end
+		elseif not start and connection then
+			connection:Disconnect()
+			connection=nil
+		end
+	end
+	local function connect()
+		if not connection and (label.Visible or start) then
+			connection=run.PreRender:Connect(onFrame)
+		end
+	end
+	label:GetPropertyChangedSignal("Visible"):Connect(function()
+		table.clear(window)
+		refresh=0
+		connect()
+	end)
+	local function changed()
+		local stamp=state:GetAttribute("RunStart")
+		start=nil
+		table.clear(sample)
+		result=""
+		previousTime=nil
+		overflow=false
+		if stamp > 0 and workspace:GetServerTimeNow()-stamp < 5 then
+			start=stamp
+			gui:SetAttribute("LastBenchmark",nil)
+			connect()
+		end
+	end
+	state:GetAttributeChangedSignal("RunStart"):Connect(changed)
+	changed()
+	connect()
+end
+]==]
 	client.Source = [==[
 local run = game:GetService("RunService")
 local input = game:GetService("UserInputService")
@@ -150,30 +534,22 @@ label.TextColor3=toggle.TextColor3
 label.TextWrapped=true
 label.Visible=false
 label.Parent=gui
-local connection
+local function characterText()
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hrp or not hum then return "Waiting for character" end
+	local pos,vel=hrp.Position,hrp.AssemblyLinearVelocity
+	local attrs={}
+	for _,instance in {player,char,hum} do
+		for k,v in instance:GetAttributes() do table.insert(attrs,k.."="..tostring(v)) end
+	end
+	table.sort(attrs)
+	return string.format("XYZ %.1f %.1f %.1f  |  %.1f st/s\n%s  |  %s\n%s",pos.X,pos.Y,pos.Z,Vector3.new(vel.X,0,vel.Z).Magnitude,hum:GetState().Name,hum.FloorMaterial.Name,table.concat(attrs,"  "))
+end
+require(gui.CrowdDiagnostics)(gui,label,characterText)
 local function toggleDiagnostics()
 	label.Visible=not label.Visible
-	if connection then connection:Disconnect() connection=nil end
-	if not label.Visible then return end
-	local elapsed,frames=0,0
-	connection=run.PreRender:Connect(function(dt)
-		elapsed+=dt
-		frames+=1
-		if elapsed<0.25 then return end
-		local char=player.Character
-		local hrp=char and char:FindFirstChild("HumanoidRootPart")
-		local hum=char and char:FindFirstChildOfClass("Humanoid")
-		if hum and hrp then
-			local pos,vel=hrp.Position,hrp.AssemblyLinearVelocity
-			local attrs={}
-			for _,instance in {player,char,hum} do
-				for k,v in instance:GetAttributes() do table.insert(attrs,k.."="..tostring(v)) end
-			end
-			table.sort(attrs)
-			label.Text=string.format("XYZ  %.1f   %.1f   %.1f\nSpeed  %.1f st/s   |   %s\nFloor  %s\n%.0f FPS    %.1f ms\n%s",pos.X,pos.Y,pos.Z,Vector3.new(vel.X,0,vel.Z).Magnitude,hum:GetState().Name,hum.FloorMaterial.Name,frames/elapsed,elapsed*1000/frames,table.concat(attrs,"  "))
-		end
-		elapsed,frames=0,0
-	end)
 end
 toggle.Activated:Connect(toggleDiagnostics)
 input.InputBegan:Connect(function(event, processed)
@@ -182,6 +558,35 @@ input.InputBegan:Connect(function(event, processed)
 	end
 end)
 ]==]
+	local lab = target.Performance
+	local controls = lab:FindFirstChild("CrowdControls")
+	if controls then
+		assert(controls:GetAttribute("Generator")==OWNER, "Crowd controls name conflict")
+		for _,item in controls:GetDescendants() do assert(item:GetAttribute("Generator")==OWNER, item.Name) end
+	end
+	local replacement = make("Model","CrowdControls")
+	local template = lab["Sign 16 bodies"]
+	local function control(title,action,value,x,z)
+		local sign = template:Clone()
+		sign.Name = "Sign "..title
+		sign.Position = lab:GetAttribute("Center")+Vector3.new(x,1.5,z)
+		for _,item in sign:GetDescendants() do
+			if item:IsA("TextLabel") then item.Text=title end
+		end
+		sign.Operate.ActionText=title
+		sign.Operate.ObjectText="Crowd lab"
+		sign.Operate:SetAttribute("Action",action)
+		sign.Operate:SetAttribute("Setting",value)
+		sign.Parent=replacement
+	end
+	for i,n in {0,10,25,50,75,100} do control(n.." NPCs","Population",n,(i-3.5)*18,0) end
+	for i,name in {"Idle","Active","Mixed"} do control(name,"Mode",name,-63+(i-1)*18,12) end
+	control("Pose on/off","Pose",nil,0,12)
+	control("Audio on/off","Audio",nil,19,12)
+	control("NPC collisions","Collisions",nil,38,12)
+	control("Start 30s run","Benchmark",nil,0,82)
+	replacement.Parent=lab
+	if controls then controls:Destroy() end
 	pad.Enabled = true
 	pad.Neutral = true
 	for _, item in target:GetDescendants() do

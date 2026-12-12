@@ -34,7 +34,7 @@ For a full local geometry rebuild, set `workspace.SaintMercerTestMap:SetAttribut
 | Interaction | Apartment and office rooms, shop, warehouse, garage, exterior stairs, furniture and crates. Reset Props returns four movable crates to their original transforms and clears their velocities. |
 | Combat | Melee and dummy marks, four range distances, cover, observation stairs, indoor fixtures and a future target rail. Fixtures contain no combat scripts. |
 | Vehicles | 752-stud arterial and drag strip, slalom, skidpad, figure eight, city junctions, parking, grades, banked bend, uneven dirt circuit, workshop, drive-through bay and impact wall. |
-| Performance | Replication marks, observer positions, staging bays and a shared physics pen. The 16/64-body stations replace the active set. Clear Load empties it. Every play session starts empty. |
+| Performance | Crowd staging grid and benchmark controls, plus the original 16/64-body physics pen and Clear Load station. Both workloads start empty. |
 | UrbanBlock | Connected sidewalks, crosswalk, four accessible buildings with roof access, alleys, public parking, street lighting and pocket park. |
 
 ## Utilities and ownership
@@ -46,6 +46,30 @@ The server checks for a living character and enforces a maximum server-measured 
 The `plots` table defines facility centers and footprints. Facility builders use local positions relative to those centers. Choose the grid-aligned `origin` in a clean copy before first generation. Use an empty volume spanning approximately X −780 to 780, Z −1080 to 400, and Y −25 to 105 **relative to that origin**. The tool checks liquid and solid occupancy in its two water volumes. It does not survey existing buildings for spatial overlap.
 
 On a full rebuild the generator stages a replacement, checks ownership of every descendant of the old root and verifies the original water cells. A name conflict, user-added descendant, changed origin or conflicting water voxel stops the replacement. A successful rebuild reuses the water and replaces the owned map model. If a conflict is reported, preserve the affected content and regenerate in a clean local copy. Deleting the model alone leaves the separately stored water in Terrain.
+
+## Crowd benchmark
+
+At Performance, select **0, 10, 25, 50, 75 or 100 NPCs**, then **Idle**, **Active** or **Mixed**. Each population replaces the previous one. **0 NPCs** removes all rigs immediately. Pose, spatial footstep audio and NPC-to-NPC collision switches operate independently. The original physics pen has separate controls. The HUD shows the active/requested counts and switches.
+
+The server clones the actual StarterCharacter, removes character scripts, dresses the rigs in the starter outfit and plays the published clips. Active rigs follow deterministic loops at 7, 14 and 22 studs/s. Mixed adds idle rigs and periodic jumps. Clients layer optional neck and waist offsets onto streamed rigs. NPCs keep world contact with crowd collisions off.
+
+For comparable runs, use the same device, graphics settings, camera framing and viewport. Clear the physics pen, select the scenario and wait for the requested count. Stand at **Start 30s run** facing the crowd. Activate the native prompt (E or tap). A start resets formation and movement phase for all observers. Each connected client excludes the first five seconds and measures the following 30. A configuration change cancels an active run. Run again at the same station after completion.
+
+The existing diagnostics panel updates at most twice per second and shows current FPS, recent frame statistics, memory, server Heartbeat, crowd settings and benchmark time. Each observer prints a compact **SMQA** report to client Output / Developer Console at completion. Studio also exposes the report on the HUD’s LastBenchmark attribute. The average is frames divided by total sampled seconds. The 1% low is the reciprocal of the mean of the slowest 1% of frame times (rounded up). P99 uses nearest rank. Only complete frames inside the measurement window count. The sample limit is 32,768; an overflow marks the run invalid. Memory and the recent mean server Heartbeat interval are end-of-run snapshots. Unavailable values display as n/a. Studio client and server memory may cover the same process.
+
+These simulated crowds exercise rendering, animation, physics and representative audio. Real 50-player network scalability needs a separate multiplayer test with real connections. The previously observed 239–240 FPS may be capped and is not a controlled comparison.
+
+### Local Studio reference
+
+One local client, 1309 × 346 viewport, automatic graphics, observer at the start station facing the crowd, empty physics pen. Host hardware included an i7-4770K and RTX 2060 SUPER. Each result excludes the 5-second warm-up. For the mixed runs, all three switches were on and all 50 rig roots were in the camera frustum at completion.
+
+| Population | Frames | Avg FPS | 1% low FPS | Avg ms | P99 ms | Client/server MB | Heartbeat ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Empty | 1800 | 60.0 | 46.0 | 16.67 | 19.51 | 2804.8 / 2804.8 | 16.6 |
+| 50 mixed, run 1 | 1796 | 59.9 | 36.6 | 16.69 | 22.42 | 2859.7 / 2859.5 | 16.7 |
+| 50 mixed, run 2 | 1799 | 60.0 | 41.5 | 16.67 | 22.48 | 2865.8 / 2865.7 | 16.7 |
+
+The roughly 60 FPS Studio baseline leaves the 100 FPS release target unverified. For device comparisons, record resolution, graphics quality, frame-rate limit and device alongside the printed report.
 
 ## Verification
 

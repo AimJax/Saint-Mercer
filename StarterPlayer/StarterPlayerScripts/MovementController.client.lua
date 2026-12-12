@@ -80,7 +80,8 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 	local now = os.clock()
 	local state = CharacterState.Resolve(humanoid, locked, now)
 	CharacterState.Publish(humanoid, state)
-	local canJump = requestedJump and CharacterState.CanJump(state, humanoid) and Input.CanLook() and now - lastJumpAt >= JUMP_COOLDOWN and Stamina.TryJump()
+	local crouched = humanoid:GetAttribute("SMCrouched") == true
+	local canJump = not crouched and requestedJump and CharacterState.CanJump(state, humanoid) and Input.CanLook() and now - lastJumpAt >= JUMP_COOLDOWN and Stamina.TryJump()
 	humanoid.Jump = canJump
 	if canJump then lastJumpAt = os.clock() end
 	if CharacterState.BlocksMovement(state) then
@@ -105,7 +106,7 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 	local direction = humanoid.MoveDirection
 	local moving = direction.Magnitude > 0.05
 	local walking, sprinting = Input.GetGait()
-	local target = moving and (sprinting and Stamina.CanSprint() and SPRINT_SPEED or walking and WALK_SPEED or JOG_SPEED) or 0
+	local target = moving and (crouched and 4 or sprinting and Stamina.CanSprint() and SPRINT_SPEED or walking and WALK_SPEED or JOG_SPEED) or 0
 	humanoid:SetAttribute("SMTargetSpeed", target)
 	local rate = target > speed and ACCELERATION or DECELERATION
 	speed = approach(speed, target, rate * math.min(dt, 0.1))

@@ -213,9 +213,8 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 		end
 	end
 	if gaitAmplitude > 0 then
-		local stride = math.sin(gaitPhase)
 		local step = math.sin(gaitPhase * 2)
-		view *= CFrame.Angles(math.rad(step * gaitAmplitude * 0.75), math.rad(stride * gaitAmplitude * 0.22), math.rad(stride * gaitAmplitude * 0.55))
+		view *= CFrame.Angles(math.rad(step * gaitAmplitude * 0.12), 0, 0)
 	end
 	camera.CFrame = view
 	camera.Focus = CFrame.new(focus)

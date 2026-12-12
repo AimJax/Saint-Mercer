@@ -79,11 +79,12 @@ end
 local function candidate()
 	local item=find(drag.Id)
 	local w,h=dimensions(item,drag.Rotated)
-	local size=Vector2.new(cellW,cellH)*scale.Scale
+	local size=Vector2.new(grid.AbsoluteSize.X/data.Width,grid.AbsoluteSize.Y/data.Height)
 	local origin=grid.AbsolutePosition
 	local pointer=drag.Position-origin
 	local px,py=math.floor(pointer.X/size.X)+1,math.floor(pointer.Y/size.Y)+1
-	local x,y=px,py
+	local x=math.clamp(math.floor(pointer.X/size.X-w/2+0.5)+1,1,data.Width-w+1)
+	local y=math.clamp(math.floor(pointer.Y/size.Y-h/2+0.5)+1,1,data.Height-h+1)
 	if px<1 or py<1 or px>data.Width or py>data.Height then return "Outside",x,y,w,h end
 	for _,other in ipairs(data.Items) do
 		if other.Id~=item.Id then

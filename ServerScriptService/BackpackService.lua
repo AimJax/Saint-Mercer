@@ -51,4 +51,23 @@ function Service.Attach(character,id)
 	end
 	model.Parent=character
 end
+function Service.MakeDrop(root,torsoSize)
+	local w,h,z=torsoSize.X,torsoSize.Y,torsoSize.Z
+	root.Size=Vector3.new(w*.83,h*1.05,.65)
+	root.Color=Color3.fromRGB(67,77,55)
+	root.Material=Enum.Material.Fabric
+	local function piece(name,size,offset,color)
+		local p=Instance.new("Part")
+		p.Name=name;p.Size=size;p.Color=color;p.Material=Enum.Material.Fabric
+		p.Anchored=true;p.CanCollide=false;p.CanTouch=false;p.CanQuery=false
+		p.CFrame=root.CFrame*CFrame.new(offset)
+		p.Parent=root
+	end
+	local dark=Color3.fromRGB(39,45,36)
+	piece("Pocket",Vector3.new(w*.66,h*.48,.22),Vector3.new(0,-h*.18,.40),dark)
+	for _,side in ipairs({-1,1}) do
+		piece("Strap",Vector3.new(.16,h*.95,.12),Vector3.new(side*w*.30,0,-.38),dark)
+	end
+	piece("Handle",Vector3.new(w*.30,.12,.16),Vector3.new(0,h*.55,0),dark)
+end
 return Service

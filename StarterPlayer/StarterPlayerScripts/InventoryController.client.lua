@@ -5,6 +5,7 @@ local CAS=game:GetService("ContextActionService")
 local StarterGui=game:GetService("StarterGui")
 local GuiService=game:GetService("GuiService")
 local Input=require(script.Parent:WaitForChild("InputController"))
+local CharacterState=require(script.Parent:WaitForChild("CharacterState"))
 local player=Players.LocalPlayer
 local pg=player:WaitForChild("PlayerGui")
 local remote=RS:WaitForChild("SMInventory",10)
@@ -20,8 +21,10 @@ local function button(parent,text,pos,size)
 	return new("TextButton",parent,{Text=text,Position=pos,Size=size,BackgroundColor3=Color3.fromRGB(48,55,62),BorderSizePixel=0,TextColor3=Color3.fromRGB(230,234,238),TextSize=14,Font=Enum.Font.GothamMedium})
 end
 local gui=new("ScreenGui",pg,{Name="SMInventoryUI",ResetOnSpawn=false,IgnoreGuiInset=true,ScreenInsets=Enum.ScreenInsets.None,ClipToDeviceSafeArea=false,DisplayOrder=15,Enabled=false})
-local shade=new("Frame",gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(8,11,14),BackgroundTransparency=0.25,BorderSizePixel=0,Active=true})
-local panel=new("Frame",shade,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(516,501),BackgroundColor3=Color3.fromRGB(24,29,34),BorderSizePixel=0})
+local shade=new("Frame",gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(8,11,14),BackgroundTransparency=0.82,BorderSizePixel=0,Active=true})
+local panel=new("Frame",shade,{AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-24,.5,0),Size=UDim2.fromOffset(516,501),BackgroundColor3=Color3.fromRGB(24,29,34),BackgroundTransparency=.12,BorderSizePixel=0})
+new("UICorner",panel,{CornerRadius=UDim.new(0,12)})
+new("UIStroke",panel,{Color=Color3.fromRGB(100,109,118),Transparency=.75,Thickness=1})
 local scale=new("UIScale",panel,{Scale=1})
 local title=new("TextLabel",panel,{Position=UDim2.fromOffset(18,12),Size=UDim2.fromOffset(420,32),BackgroundTransparency=1,Text="INVENTORY",Font=Enum.Font.GothamBold,TextSize=20,TextColor3=Color3.fromRGB(232,235,238),TextXAlignment=Enum.TextXAlignment.Left})
 local close=button(panel,"X",UDim2.fromOffset(460,12),UDim2.fromOffset(38,32))
@@ -30,6 +33,7 @@ local grid=new("Frame",panel,{Position=UDim2.fromOffset(18,78),Size=UDim2.fromOf
 local info=new("TextLabel",panel,{Position=UDim2.fromOffset(18,441),Size=UDim2.fromOffset(480,20),BackgroundTransparency=1,Text="",TextSize=12,TextColor3=Color3.fromRGB(192,202,212),TextXAlignment=Enum.TextXAlignment.Left})
 local rotate=button(panel,"Rotate [R]",UDim2.fromOffset(18,465),UDim2.fromOffset(120,26))
 local actions=button(panel,"Actions",UDim2.fromOffset(146,465),UDim2.fromOffset(110,26))
+for _,object in ipairs({close,rotate,actions}) do new("UICorner",object,{CornerRadius=UDim.new(0,5)}) end
 actions.Visible=Input.IsTouch()
 local shortcut=new("ScreenGui",pg,{Name="SMInventoryShortcut",ResetOnSpawn=false,DisplayOrder=4})
 local toggle=button(shortcut,"INV",UDim2.new(1,-98,0,60),UDim2.fromOffset(82,36))
@@ -42,11 +46,16 @@ end
 local cellW,cellH=60,60
 local function canOpen()
 	local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	return h and h.Health>0 and not h:GetAttribute("SMRagdolled") and not Input.IsWardrobeOpen() and not h.SeatPart
+	return h and not Input.IsWardrobeOpen() and CharacterState.Resolve(h,false,os.clock())=="Grounded"
 end
 local function layout()
 	local camera=workspace.CurrentCamera
-	if camera then scale.Scale=math.min(1,(camera.ViewportSize.X-24)/516,(camera.ViewportSize.Y-24)/501) end
+	if camera then
+		local viewport=camera.ViewportSize
+		local margin=math.clamp(viewport.X*.018,10,24)
+		panel.Position=UDim2.new(1,-margin,.5,0)
+		scale.Scale=math.min(1,math.max(.25,(viewport.X*.55-margin*2)/516),math.max(.25,(viewport.Y-32)/501))
+	end
 	actions.Visible=Input.IsTouch()
 	toggle.Visible=not gui.Enabled and not Input.IsWardrobeOpen()
 	toggle.Text=Input.IsTouch() and "INV" or "INV [TAB]"
@@ -231,7 +240,8 @@ render=function()
 		tile.TextWrapped=true
 		tile.TextSize=12
 		tile.BackgroundColor3=Color3.fromRGB(59,73,81)
-		new("UIStroke",tile,{Color=Color3.fromRGB(95,111,121),Thickness=1})
+		new("UICorner",tile,{CornerRadius=UDim.new(0,3)})
+		new("UIStroke",tile,{Color=Color3.fromRGB(95,111,121),Thickness=1,Transparency=.35,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
 		tile.InputBegan:Connect(function(input)
 			if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then beginDrag(item,input)
 			elseif input.UserInputType==Enum.UserInputType.MouseButton2 then openMenu(item,point(input)) end
@@ -278,10 +288,23 @@ local function rotateItem()
 end
 rotate.Activated:Connect(rotateItem)
 actions.Activated:Connect(function() local item=find(selected);if item then openMenu(item,actions.AbsolutePosition) end end)
+local previewCamera
 local function setOpen(open)
 	if open and not canOpen() then warn("[Inventory] Open blocked: character unavailable, seated, ragdolled or wardrobe open"); return end
 	clearDrag()
 	clearMenus()
+	if not open and previewCamera then
+		if previewCamera.Camera==workspace.CurrentCamera then
+			local camera=previewCamera.Camera
+			camera.CFrame=previewCamera.CFrame
+			camera.Focus=previewCamera.Focus
+			camera.FieldOfView=previewCamera.FOV
+		end
+		previewCamera=nil
+	elseif open and not gui.Enabled and workspace.CurrentCamera then
+		local camera=workspace.CurrentCamera
+		previewCamera={Camera=camera,CFrame=camera.CFrame,Focus=camera.Focus,FOV=camera.FieldOfView}
+	end
 	gui.Enabled=open
 	Input.ResetSprint()
 	layout()
@@ -301,8 +324,26 @@ UIS.InputBegan:Connect(function(input,processed)
 	end
 	if gui.Enabled and not UIS:GetFocusedTextBox() and input.KeyCode==Enum.KeyCode.R then rotateItem() end
 end)
-RunService.RenderStepped:Connect(function()
-	if gui.Enabled and not canOpen() then setOpen(false);return end
+RunService:BindToRenderStep("SaintMercerInventory",Enum.RenderPriority.Camera.Value+2,function()
+	if not gui.Enabled then return end
+	if not canOpen() or not previewCamera or workspace.CurrentCamera~=previewCamera.Camera then setOpen(false);return end
+	local camera=workspace.CurrentCamera
+	local character=player.Character
+	local root=character and character:FindFirstChild("HumanoidRootPart")
+	if not root then setOpen(false);return end
+	local viewport=camera.ViewportSize
+	local center=root.Position+Vector3.new(0,.2,0)
+	local available=math.max(.15,(viewport.X-panel.AbsoluteSize.X-24)/math.max(viewport.X,1))
+	local screenX=available*.5
+	local distance=math.max(10,10*viewport.Y/math.max(viewport.X*available,1))
+	local forward=root.CFrame.LookVector
+	local front=CFrame.lookAt(center+forward*distance,center)
+	local shift=(.5-screenX)*2*distance*math.tan(math.rad(45/2))*viewport.X/math.max(viewport.Y,1)
+	local view=front+front.RightVector*shift
+	camera.CameraType=Enum.CameraType.Scriptable
+	camera.FieldOfView=45
+	camera.CFrame=view
+	camera.Focus=CFrame.new(center)
 	if drag and drag.Input.UserInputType==Enum.UserInputType.MouseButton1 then
 		drag.Position=mousePoint()
 		if drag.Active or (drag.Position-drag.Start).Magnitude>2 then updateDrag() end

@@ -260,7 +260,7 @@ local function updateDrag()
 	tile.AnchorPoint=Vector2.new(0.5,0.5)
 	tile.Position=UDim2.fromScale(localPointer.X/grid.AbsoluteSize.X,localPointer.Y/grid.AbsoluteSize.Y)
 	tile.BackgroundColor3=Theme.Tile
-	local key=action..":"..x..":"..y..":"..w..":"..h..":"..tostring(clothingTarget(item,drag.Position))
+	local key=action..":"..x..":"..y..":"..w..":"..h..":"..tostring(clothingTarget(item,drag.Position) or "")
 	if drag.Key==key then return end
 	drag.Key=key
 	resetShading()

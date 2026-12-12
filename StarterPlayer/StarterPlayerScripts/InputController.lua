@@ -35,8 +35,13 @@ function Input.IsWardrobeOpen()
 	return gui and gui:IsA("ScreenGui") and gui.Enabled == true
 end
 
+function Input.IsInventoryOpen()
+	local gui = playerGui:FindFirstChild("SMInventoryUI")
+	return gui and gui:IsA("ScreenGui") and gui.Enabled == true
+end
+
 function Input.CanLook()
-	return focused and not menuOpen and not UIS:GetFocusedTextBox() and not Input.IsWardrobeOpen()
+	return focused and not menuOpen and not UIS:GetFocusedTextBox() and not Input.IsWardrobeOpen() and not Input.IsInventoryOpen()
 end
 
 function Input.RequestJump()
@@ -120,7 +125,7 @@ function Input.SetMobileSprint(held)
 end
 
 function Input.RequestWardrobe()
-	if focused and not menuOpen and not UIS:GetFocusedTextBox() then
+	if focused and not menuOpen and not UIS:GetFocusedTextBox() and not Input.IsInventoryOpen() then
 		clearTouches()
 		Input.ResetSprint()
 		wardrobe:Fire()

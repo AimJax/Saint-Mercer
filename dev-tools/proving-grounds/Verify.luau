@@ -60,7 +60,11 @@ end
 for label, action in {["Pose on/off"]="Pose", ["Audio on/off"]="Audio", ["NPC collisions"]="Collisions", ["Start 30s run"]="Benchmark"} do
 	assert(controls["Sign "..label].Operate:GetAttribute("Action") == action)
 end
-assert(#controls:GetChildren() == 13)
+assert(controls["Sign Start 10m run"].Operate:GetAttribute("Setting") == 600)
+for _, material in {Enum.Material.Concrete, Enum.Material.Grass, Enum.Material.WoodPlanks, Enum.Material.Pebble} do
+	assert(controls["Crowd lane "..material.Name].Material == material)
+end
+assert(#controls:GetChildren() == 18)
 for _, item in root:GetDescendants() do
 	if item:IsA("ProximityPrompt") then
 		assert(item.ClickablePrompt and not item.Enabled and item.Style == Enum.ProximityPromptStyle.Default)

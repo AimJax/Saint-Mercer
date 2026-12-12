@@ -51,7 +51,6 @@ return function(lab)
 	local physics = game:GetService("PhysicsService")
 	local stats = game:GetService("Stats")
 	local animation = require(replicated.AnimationConfig)
-	local footstep = require(replicated.FootstepConfig)
 	local foundation = game.StarterPlayer:WaitForChild("StarterCharacter")
 	local center = lab:GetAttribute("Center")
 	local group = "SMQACrowd"
@@ -60,7 +59,7 @@ return function(lab)
 
 	local state = Instance.new("Folder")
 	state.Name = "SMQACrowdBenchmark"
-	for key, value in {Count=0, Requested=0, Mode="Idle", Pose=false, Audio=false, Collisions=false, RunStart=0, Revision=0} do
+	for key, value in {Count=0, Requested=0, Mode="Idle", Pose=false, Audio=false, Collisions=false, RunStart=0, Duration=30, Revision=0} do
 		state:SetAttribute(key, value)
 	end
 	state.Parent = replicated
@@ -81,7 +80,7 @@ return function(lab)
 		actor.root.AssemblyLinearVelocity = Vector3.zero
 		actor.root.AssemblyAngularVelocity = Vector3.zero
 		actor.hum:Move(Vector3.zero)
-		actor.nextStep, actor.nextJump = 0.03 * (actor.index % 11), 3 + actor.index % 7
+		actor.nextJump = 3 + actor.index % 7
 		if actor.jump then actor.jump:Stop(0) end
 		if actor.track then actor.track.TimePosition = 0 end
 	end
@@ -106,17 +105,6 @@ return function(lab)
 		local clip = speed == 0 and "Idle" or speed == 22 and "Sprint" or "Walk"
 		locomotion(actor, clip, speed == 0 and 1 or speed / animation[clip].ReferenceSpeed)
 		actor.hum:Move(Vector3.zero)
-		if sounds and moving and not actor.sound then
-			local sound = Instance.new("Sound")
-			sound.Name = "QA Footstep"
-			sound.SoundId, sound.Volume = footstep.SoundId, footstep.Volume
-			sound.RollOffMaxDistance = 55
-			sound.Parent = actor.root
-			actor.sound = sound
-		elseif (not sounds or not moving) and actor.sound then
-			actor.sound:Destroy()
-			actor.sound = nil
-		end
 	end
 
 	local function add(index)
@@ -182,17 +170,6 @@ return function(lab)
 			end
 			actor.jump:Play(0.1)
 		end
-		if actor.sound then
-			if clock >= actor.nextStep and actor.hum.FloorMaterial ~= Enum.Material.Air then
-				actor.nextStep = clock + 2.8/speed + 0.15
-				actor.stopSound = clock + footstep.SampleDuration
-				actor.sound.TimePosition = 0
-				actor.sound:Play()
-			elseif actor.stopSound and clock >= actor.stopSound then
-				actor.sound:Stop()
-				actor.stopSound = nil
-			end
-		end
 	end
 
 	run.Heartbeat:Connect(function(dt)
@@ -221,9 +198,10 @@ return function(lab)
 		if action == "Benchmark" then
 			local now = workspace:GetServerTimeNow()
 			local start = state:GetAttribute("RunStart")
-			if #actors ~= wanted or (start > 0 and now-start < 35) then return end
+			if #actors ~= wanted or (start > 0 and now-start < 5 + state:GetAttribute("Duration")) then return end
 			clock = 0
 			for _, actor in actors do poseAtStart(actor) end
+			state:SetAttribute("Duration", setting == 600 and 600 or 30)
 			state:SetAttribute("RunStart", now)
 			return
 		end
@@ -238,7 +216,6 @@ return function(lab)
 		elseif action == "Audio" then
 			sounds = not sounds
 			state:SetAttribute("Audio", sounds)
-			for _, actor in actors do configure(actor) end
 		elseif action == "Pose" then
 			state:SetAttribute("Pose", not state:GetAttribute("Pose"))
 		elseif action == "Collisions" then
@@ -345,6 +322,62 @@ return function(gui, label, characterText)
 	local stats = game:GetService("Stats")
 	local tags = game:GetService("CollectionService")
 	local state = game.ReplicatedStorage:WaitForChild("SMQACrowdBenchmark")
+	-- Replicated locomotion markers simulate arrivals at this observer.
+	local scripts = game.Players.LocalPlayer:WaitForChild("PlayerScripts")
+	local footsteps = require(scripts:WaitForChild("FootstepController"))
+	local clips = require(game.ReplicatedStorage.AnimationConfig)
+	local movingIds = {["rbxassetid://"..clips.Walk.Id]=true, ["rbxassetid://"..clips.Sprint.Id]=true}
+	local actors, outcomes = {}, nil
+	local function disconnectAll(list)
+		for _, connection in list do connection:Disconnect() end
+	end
+	local function unbindAudio(model)
+		local actor = actors[model]
+		if not actor then return end
+		actors[model] = nil
+		disconnectAll(actor.connections)
+		for _, list in actor.tracks do disconnectAll(list) end
+		actor.cleanup:Disconnect()
+	end
+	local function bindAudio(model)
+		if actors[model] or not state:GetAttribute("Audio") then return end
+		local humanoid = model:FindFirstChildOfClass("Humanoid")
+		local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+		if not animator or not model:FindFirstChild("HumanoidRootPart") then return end
+		footsteps.Prepare(model)
+		local actor = {tracks={}, connections={}, cleanup=footsteps.MuteDefault(model)}
+		actors[model] = actor
+		local function bindTrack(track)
+			if actor.tracks[track] or not track.Animation or not movingIds[track.Animation.AnimationId] then return end
+			local list = {}
+			actor.tracks[track] = list
+			for _, foot in {"LeftFoot","RightFoot"} do
+				table.insert(list, track:GetMarkerReachedSignal(foot.."step"):Connect(function()
+					local result = footsteps.Play(model, foot, false, true) or "ineligible"
+					if outcomes then
+						outcomes.requests += 1
+						outcomes[result] += 1
+					end
+				end))
+			end
+			table.insert(list, track.Stopped:Connect(function()
+				disconnectAll(list)
+				actor.tracks[track] = nil
+			end))
+		end
+		table.insert(actor.connections, animator.AnimationPlayed:Connect(bindTrack))
+		for _, track in animator:GetPlayingAnimationTracks() do bindTrack(track) end
+	end
+	tags:GetInstanceAddedSignal("SMQACrowdActor"):Connect(bindAudio)
+	tags:GetInstanceRemovedSignal("SMQACrowdActor"):Connect(unbindAudio)
+	local function audioChanged()
+		for model in actors do unbindAudio(model) end
+		if state:GetAttribute("Audio") then
+			for _, model in tags:GetTagged("SMQACrowdActor") do bindAudio(model) end
+		end
+	end
+	state:GetAttributeChangedSignal("Audio"):Connect(audioChanged)
+	audioChanged()
 	local joints = {}
 	local function bind(model)
 		local function joint(name)
@@ -424,9 +457,10 @@ return function(gui, label, characterText)
 		return string.format("%d/%d %s  pose:%s audio:%s collisions:%s  bodies:%d",state:GetAttribute("Count"),state:GetAttribute("Requested"),state:GetAttribute("Mode"),
 			tostring(state:GetAttribute("Pose")),tostring(state:GetAttribute("Audio")),tostring(state:GetAttribute("Collisions")),state:GetAttribute("PhysicsBodies") or 0)
 	end
+	local duration, initialMemory = 30, nil
 	local function timeline(t)
 		if t < 5 then return string.format("Warm-up %.1f/5 s",t) end
-		return string.format("Benchmark %.1f/30 s",math.clamp(t-5,0,30))
+		return string.format("Benchmark %.1f/%d s",math.clamp(t-5,0,duration),duration)
 	end
 	local function viewpoint()
 		local camera = workspace.CurrentCamera
@@ -450,13 +484,24 @@ return function(gui, label, characterText)
 		local now = workspace:GetServerTimeNow()
 		if start then
 			elapsed = now-start
-			if previousTime and previousTime >= start+5 and now <= start+35 and dt > 0 then
-				if #sample < 32768 then table.insert(sample,dt) else overflow=true end
+			if elapsed >= 5 and not outcomes then
+				initialMemory = memory()
+				outcomes = {requests=0, played=0, distance=0, priority=0, unavailable=0, ineligible=0}
+				footsteps.BeginMeasurement()
+			end
+			if previousTime and previousTime >= start+5 and now <= start+5+duration and dt > 0 then
+				if #sample < 32768 * (duration/30) then table.insert(sample,dt) else overflow=true end
 			end
 			previousTime = now
-			if elapsed >= 35 then
-				result = string.format("SMQA | 5s+30s | %s | frames %d | %s | %s",
-					settings(),#sample,overflow and "sample buffer full; invalid" or summarize(sample),systemText()) .. " | " .. viewpoint()
+			if elapsed >= 5+duration then
+				local audio = footsteps.EndMeasurement()
+				local counts = outcomes
+				outcomes = nil
+				result = string.format("SMQA | 5s+%ds | %s | frames %d | %s | %s",
+					duration,settings(),#sample,overflow and "sample buffer full; invalid" or summarize(sample),systemText()) .. " | " .. viewpoint()
+				result ..= string.format(" | simulated client footsteps: requests %d played %d distance %d priority %d unavailable %d ineligible %d | loaded %d pool %d peak %d extra allocations %d | remote voices %d peak %d | client MB before/after %s/%s",
+					counts.requests,counts.played,counts.distance,counts.priority,counts.unavailable,counts.ineligible,
+					audio.loaded,audio.pool,audio.peakPool,audio.allocations,audio.voices,audio.peakVoices,initialMemory,memory())
 				print(result)
 				gui:SetAttribute("LastBenchmark", result)
 				table.clear(sample)
@@ -490,6 +535,8 @@ return function(gui, label, characterText)
 	local function changed()
 		local stamp=state:GetAttribute("RunStart")
 		start=nil
+		if outcomes then footsteps.EndMeasurement(); outcomes=nil end
+		duration=state:GetAttribute("Duration") or 30
 		table.clear(sample)
 		result=""
 		previousTime=nil
@@ -585,6 +632,14 @@ end)
 	control("Audio on/off","Audio",nil,19,12)
 	control("NPC collisions","Collisions",nil,38,12)
 	control("Start 30s run","Benchmark",nil,0,82)
+	control("Start 10m run","Benchmark",600,20,82)
+	for index, material in {M.Concrete,M.Grass,M.WoodPlanks,M.Pebble} do
+		local lane = make("Part","Crowd lane "..material.Name,replacement)
+		lane.Anchored = true
+		lane.Size = Vector3.new(16,0.2,62)
+		lane.Position = lab:GetAttribute("Center") + V((index-2.5)*16,0.16,42)
+		lane.Material = material
+	end
 	replacement.Parent=lab
 	if controls then controls:Destroy() end
 	pad.Enabled = true

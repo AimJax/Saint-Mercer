@@ -52,6 +52,8 @@ StarterPlayer
     AnimationController        (LocalScript)
     BodyLeanController         (LocalScript)
     HeadTrackingController     (LocalScript)
+    InputController            (ModuleScript)
+    MobileControls             (LocalScript)
     FootstepController         (ModuleScript)
 ```
 
@@ -94,7 +96,7 @@ StarterPlayer
 - Classic clothing cannot independently stack multiple shirt or pants textures; fallback items will substitute for removed clothing.
 - In-experience avatar switching is not supported by the current account-description workflow.
 - Other avatar types, respawn behavior, multiplayer replication and asset permissions require further testing.
-- The wardrobe front-facing camera and handoff to the custom gameplay camera have been reported working. Dedicated collision, menu, respawn and movement-lock edge-case tests remain pending. Touch/gamepad opening controls are deferred; U is currently the only toggle.
+- The wardrobe front-facing camera and handoff to the custom gameplay camera have been reported working. Dedicated collision, menu, respawn and movement-lock edge-case tests remain pending. Touch wardrobe opening and closing are implemented in the cross-platform input prototype; gamepad support remains deferred.
 - Server-side catalog/slot validation and request throttling are implemented but untested. All non-base catalog items are available for prototype testing; paid ownership checks and persistent storage are not implemented. Wardrobe state is session-only.
 
 ## Next milestone: Character locomotion
@@ -104,7 +106,7 @@ StarterPlayer
 3. Tune playback reference speeds and transitions, then implement procedural body leaning and movement feedback.
 4. Deferred wardrobe work: verify respawn retention, replication, camera restoration, additional viewport sizes and create original starter/modesty assets.
 
-Movement is currently a client-side feel prototype, not a secure authoritative movement system. Default animations remain available as an asset-load fallback. Custom locomotion playback and start/stop transitions have been playtested by the developer. Jog temporarily reuses Sprint at reduced playback speed; reference speeds are provisional. Swimming, seating and ragdoll-specific animations are not implemented. Server-side movement validation, mobile sprint/walk inputs and vehicle integration are pending.
+Movement is currently a client-side feel prototype, not a secure authoritative movement system. Default animations remain available as an asset-load fallback. Custom locomotion playback and start/stop transitions have been playtested by the developer. Jog temporarily reuses Sprint at reduced playback speed; reference speeds are provisional. Swimming, seating and ragdoll-specific animations are not implemented. Server-side movement validation, mobile sprint/walk inputs are implemented but unverified; vehicle integration is pending.
 
 ## Footstep prototype
 
@@ -132,3 +134,10 @@ GitHub is the source-code repository; Roblox Studio is the runtime editor. There
 - Developer verified improved start/stop transitions and synchronized temporary footstep playback. MovementController exposes intended gait speed; AnimationController selects gait from intent, scales playback by velocity, interrupts landing recovery when moving, and uses a faster stopping threshold.
 - Footstep audio currently uses a single built-in temporary sample and reusable preloaded emitters on HumanoidRootPart. Surface-specific audio and multiplayer footsteps are deferred until environmental development.
 - [BodyLeanController](StarterPlayer/StarterPlayerScripts/BodyLeanController.client.lua): additive local R15 Waist overlay supporting Motor6D and AnimationConstraint, using acceleration and turn rate with smoothing. Limits are 8 degrees pitch and 12 degrees roll. Suppressed during wardrobe, airborne and seated states. Developer verified the dynamic effect after an AnimationConstraint diagnostic; multiplayer replication is not implemented.
+
+## Cross-platform input prototype
+
+- Developer verified head tracking and dynamic FOV locally. The restricted Proving Grounds QA experience (universe 10785508270, place 133351465612805) has hosted desktop and Android players together at the hub. QA map source is maintained separately on dev/proving-grounds.
+- [InputController](StarterPlayer/StarterPlayerScripts/InputController.lua): shared client gait and wardrobe actions, preferred-input detection, right-side touch orbit and two-finger pinch, focus/menu handling. Retains U, Left Alt and held Left Shift on desktop.
+- [MobileControls](StarterPlayer/StarterPlayerScripts/MobileControls.client.lua): touch-only Walk, Sprint and Clothes buttons with gait indication, native joystick and jump retained. Sprint is a toggle on touch; keyboard sprint remains held. The wardrobe has a touch Close button and larger item targets. CameraController uses the shared touch gestures while retaining desktop mouse controls, collision, zoom and dynamic FOV.
+- Install both new scripts and replace MovementController, CameraController and WardrobeController together in the cloud QA place before publishing. The local QA binary and dev/proving-grounds branch have not been updated by this change; do not overwrite the newer cloud scripts with an older binary. Mirror the same complete files into the production development place when ready. Physical Android input, hybrid devices, small viewport layout, simultaneous joystick/camera input and desktop regression tests remain pending. Gamepad, procedural replication and remote footsteps remain deferred.

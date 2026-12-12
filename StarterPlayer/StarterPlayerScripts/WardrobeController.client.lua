@@ -1,6 +1,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local UserInputService = game:GetService("UserInputService")
+local Input = require(script.Parent:WaitForChild("InputController"))
 local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
@@ -69,6 +69,13 @@ hint.Text = "U  /  Close"
 hint.TextSize = 13
 hint.Font = Enum.Font.GothamMedium
 hint.Parent = overlay
+
+local closeButton = button(overlay, "Close")
+closeButton.AnchorPoint = Vector2.new(1, 0)
+closeButton.Position = UDim2.new(1, -20, 0, 72)
+closeButton.Size = UDim2.fromOffset(88, 48)
+rounded(closeButton, UDim.new(0, 10))
+closeButton.Visible = false
 
 local list = Instance.new("Frame")
 list.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -147,7 +154,7 @@ local function selectSlot(slot)
 	for index, id in ipairs(ids) do
 		local item = database.GetItem(id)
 		local object = button(scroll, item.Name)
-		object.Size = UDim2.new(1, -4, 0, 36)
+		object.Size = UDim2.new(1, -4, 0, 44)
 		object.LayoutOrder = index
 		object.TextWrapped = true
 		rounded(object, UDim.new(0, 5))
@@ -160,7 +167,7 @@ local function selectSlot(slot)
 			remote:FireServer("Toggle", slot.Id, id)
 		end)
 	end
-	list.Size = UDim2.fromOffset(184, math.clamp(#ids * 42 + 10, 58, 180))
+	list.Size = UDim2.fromOffset(184, math.clamp(#ids * 50 + 10, 58, 180))
 	scroll.CanvasPosition = Vector2.zero
 	list.Visible = true
 	refresh()
@@ -238,7 +245,9 @@ RunService:BindToRenderStep("SaintMercerWardrobe", Enum.RenderPriority.Camera.Va
 	camera.CFrame = CFrame.lookAt(center + root.CFrame.LookVector * distance, center)
 	camera.Focus = CFrame.new(center)
 
-	local diameter = math.clamp(math.floor(viewport.Y * 0.13), 48, 76)
+	closeButton.Visible = Input.IsTouch()
+	hint.Visible = not Input.IsTouch()
+	local diameter = math.clamp(math.floor((viewport.Y - 112) / 4 - 9), 44, 76)
 	local spacing = diameter + 9
 	local radius = math.clamp(viewport.X * 0.18, 85, 220)
 	local centerX = viewport.X * 0.5
@@ -280,11 +289,10 @@ RunService:BindToRenderStep("SaintMercerWardrobe", Enum.RenderPriority.Camera.Va
 	end
 end)
 
-UserInputService.InputBegan:Connect(function(input, processed)
-	if not processed and input.KeyCode == Enum.KeyCode.U then
-		if gui.Enabled then close() else open() end
-	end
+Input.WardrobeRequested:Connect(function()
+	if gui.Enabled then close() else open() end
 end)
+closeButton.Activated:Connect(close)
 
 local function bindCharacter(character)
 	close()

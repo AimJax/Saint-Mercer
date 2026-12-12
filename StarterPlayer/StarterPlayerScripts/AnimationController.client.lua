@@ -209,12 +209,12 @@ RunService.Heartbeat:Connect(function(dt)
 		local locomotion = currentName == "Walk" or currentName == "Sprint"
 		local desiredRun = target >= config.RunThreshold
 		if not moving and locomotion then desiredRun = currentName == "Sprint" end
-		if wardrobeOpen or (not moving and smoothedSpeed < config.IdleThreshold) then
+		if wardrobeOpen or (not moving and (horizontal < 2 or humanoid.WalkSpeed < 2)) or (moving and horizontal < 0.35 and humanoid.WalkSpeed > 3) then
 			play("Idle")
 		elseif desiredRun then
-			play("Sprint", math.clamp(smoothedSpeed / config.Sprint.ReferenceSpeed, 0.35, 1.5))
+			play("Sprint", math.clamp((moving and smoothedSpeed or horizontal) / config.Sprint.ReferenceSpeed, 0.05, 1.5))
 		else
-			play("Walk", math.clamp(smoothedSpeed / config.Walk.ReferenceSpeed, 0.35, 1.8))
+			play("Walk", math.clamp((moving and smoothedSpeed or horizontal) / config.Walk.ReferenceSpeed, 0.05, 1.8))
 		end
 	end
 end)

@@ -24,6 +24,10 @@ local windowFocused = true
 local menuOpen = false
 local cameraRef
 local characterRef
+local landingSequence
+local landingStart = 0
+local landingStrength = 0
+local landingDuration = 0.3
 
 local function wardrobeOpen()
 	local gui = playerGui:FindFirstChild("Wardrobe")
@@ -68,6 +72,8 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 
 	if wardrobeOpen() or not camera or not root or not humanoid or humanoid.Health <= 0 then
 		active = false
+		landingSequence = nil
+		landingStrength = 0
 		fov = BASE_FOV
 		releaseMouse()
 		return
@@ -77,6 +83,8 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	if cameraRef ~= camera or characterRef ~= character then
 		cameraRef = camera
 		characterRef = character
+		landingSequence = humanoid:GetAttribute("SMLandingSequence") or 0
+		landingStrength = 0
 		local look = root.CFrame.LookVector
 		yaw = math.atan2(-look.X, -look.Z)
 		pitch = math.rad(12)
@@ -84,6 +92,8 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 		actualDistance = distance
 		fov = BASE_FOV
 	elseif not active then
+		landingSequence = humanoid:GetAttribute("SMLandingSequence") or 0
+		landingStrength = 0
 		focus = target
 		fov = BASE_FOV
 	end
@@ -92,6 +102,21 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	camera.CameraType = Enum.CameraType.Scriptable
 
 	local capture = Input.CanLook()
+	local sequence = humanoid:GetAttribute("SMLandingSequence") or 0
+	local now = os.clock()
+	if not capture or humanoid.SeatPart then
+		landingSequence = sequence
+		landingStrength = 0
+	elseif sequence ~= landingSequence then
+		landingSequence = sequence
+		local speed = humanoid:GetAttribute("SMLandingImpactSpeed") or 0
+		local drop = humanoid:GetAttribute("SMLandingDrop") or 0
+		local severity = math.clamp((speed - 18) / 82, 0, 1)
+		local dropFactor = math.clamp(drop / 15, 0, 1)
+		landingStrength = severity * (0.35 + 2.65 * dropFactor)
+		landingDuration = 0.22 + 0.26 * dropFactor
+		landingStart = now
+	end
 	local touchDelta, touchZoom = Input.ConsumeLook()
 	if capture and Input.IsTouch() then
 		releaseMouse()
@@ -144,7 +169,18 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	end
 
 	local position = focus + offset.Unit * actualDistance
-	camera.CFrame = CFrame.lookAt(position, focus)
+	local view = CFrame.lookAt(position, focus)
+	if landingStrength > 0 then
+		local t = (now - landingStart) / landingDuration
+		if t >= 1 then
+			landingStrength = 0
+		else
+			local dip = math.sin(math.pi * t) * (1 - t) ^ 2
+			local rebound = math.sin(2 * math.pi * t) * (1 - t) ^ 2
+			view *= CFrame.Angles(math.rad(-landingStrength * 2.4 * dip), 0, math.rad(landingStrength * 0.35 * rebound))
+		end
+	end
+	camera.CFrame = view
 	camera.Focus = CFrame.new(focus)
 end)
 

@@ -28,6 +28,8 @@ local landingSequence
 local landingStart = 0
 local landingStrength = 0
 local landingDuration = 0.3
+local gaitPhase = 0
+local gaitAmplitude = 0
 
 local function wardrobeOpen()
 	local gui = playerGui:FindFirstChild("Wardrobe")
@@ -74,6 +76,8 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 		active = false
 		landingSequence = nil
 		landingStrength = 0
+		gaitAmplitude = 0
+		gaitPhase = 0
 		fov = BASE_FOV
 		releaseMouse()
 		return
@@ -83,6 +87,8 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	if cameraRef ~= camera or characterRef ~= character then
 		cameraRef = camera
 		characterRef = character
+		gaitAmplitude = 0
+		gaitPhase = 0
 		landingSequence = humanoid:GetAttribute("SMLandingSequence") or 0
 		landingStrength = 0
 		local look = root.CFrame.LookVector
@@ -135,18 +141,44 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 
 	local targetFov = BASE_FOV
 	local state = humanoid:GetState()
+	local gaitSpeed = 0
 	if capture and not humanoid.SeatPart and humanoid.FloorMaterial ~= Enum.Material.Air and state == Enum.HumanoidStateType.Running then
 		local velocity = root.AssemblyLinearVelocity
 		local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 		local intended = humanoid:GetAttribute("SMTargetSpeed") or 0
 		if intended > 0 then
 			speed = math.min(speed, intended)
+			if speed > 0.5 and (humanoid:GetAttribute("SMHardLandingUntil") or 0) <= now then gaitSpeed = speed end
 			if speed <= 14 then
 				targetFov = BASE_FOV + (JOG_FOV - BASE_FOV) * math.clamp((speed - 7) / 7, 0, 1)
 			else
 				targetFov = JOG_FOV + (SPRINT_FOV - JOG_FOV) * math.clamp((speed - 14) / 8, 0, 1)
 			end
 		end
+	end
+	local gaitTarget = 0
+	local cadence = 1.8
+	if gaitSpeed > 0 then
+		if gaitSpeed <= 7 then
+			gaitTarget = 0.6 * gaitSpeed / 7
+			cadence = 1.8
+		elseif gaitSpeed <= 14 then
+			local alpha = (gaitSpeed - 7) / 7
+			gaitTarget = 0.6 + 0.65 * alpha
+			cadence = 1.8 + 0.8 * alpha
+		else
+			local alpha = math.clamp((gaitSpeed - 14) / 8, 0, 1)
+			gaitTarget = 1.25 + 0.75 * alpha
+			cadence = 2.6 + 0.65 * alpha
+		end
+	end
+	gaitAmplitude += (gaitTarget - gaitAmplitude) * (1 - math.exp(-10 * dt))
+	if not capture then gaitAmplitude = 0 end
+	if gaitAmplitude > 0.001 then
+		gaitPhase = (gaitPhase + math.pi * cadence * math.min(dt, 0.1)) % (2 * math.pi)
+	else
+		gaitAmplitude = 0
+		gaitPhase = 0
 	end
 	local fovResponse = targetFov > fov and 5 or 8
 	fov += (targetFov - fov) * (1 - math.exp(-fovResponse * dt))
@@ -179,6 +211,11 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 			local rebound = math.sin(2 * math.pi * t) * (1 - t) ^ 2
 			view *= CFrame.Angles(math.rad(-landingStrength * 2.4 * dip), 0, math.rad(landingStrength * 0.55 * rebound))
 		end
+	end
+	if gaitAmplitude > 0 then
+		local stride = math.sin(gaitPhase)
+		local step = math.sin(gaitPhase * 2)
+		view *= CFrame.Angles(math.rad(step * gaitAmplitude * 0.75), math.rad(stride * gaitAmplitude * 0.22), math.rad(stride * gaitAmplitude * 0.55))
 	end
 	camera.CFrame = view
 	camera.Focus = CFrame.new(focus)

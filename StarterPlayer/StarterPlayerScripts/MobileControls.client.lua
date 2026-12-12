@@ -43,6 +43,34 @@ local function refresh()
 	sprint.BackgroundColor3 = sprinting and active or neutral
 end
 
+local playerGui = player:WaitForChild("PlayerGui")
+local lastThumbstick
+local function positionThumbstick()
+	local touchGui = playerGui:FindFirstChild("TouchGui")
+	local frame = touchGui and touchGui:FindFirstChild("TouchControlFrame")
+	local stick = frame and (frame:FindFirstChild("ClassicThumbstickFrame") or frame:FindFirstChild("ThumbstickFrame"))
+	if not stick or not stick:IsA("GuiObject") then
+		return
+	end
+	if lastThumbstick ~= stick then
+		lastThumbstick = stick
+		print("[MobileControls] Fixed joystick:", stick:GetFullName())
+	end
+	local scale = stick:FindFirstChild("SMJoystickScale")
+	if not scale then
+		scale = Instance.new("UIScale")
+		scale.Name = "SMJoystickScale"
+		scale.Parent = stick
+	end
+	scale.Scale = 1.45
+	stick.AnchorPoint = Vector2.new(0.5, 0.5)
+	local height = frame.AbsoluteSize.Y
+	local radius = stick.AbsoluteSize.X / 2
+	local x = math.max(76, radius + 24)
+	local bottom = math.max(height * 0.28, radius + 24)
+	stick.Position = UDim2.new(0, x, 1, -bottom)
+end
+
 Input.Changed:Connect(refresh)
 refresh()
 
@@ -51,6 +79,7 @@ RunService.RenderStepped:Connect(function()
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local open = Input.IsWardrobeOpen()
 	gui.Enabled = Input.IsTouch() and humanoid ~= nil and humanoid.Health > 0 and not open
+	if Input.IsTouch() then positionThumbstick() end
 	if not gui.Enabled then return end
 	local height = gui.AbsoluteSize.Y
 	local size = math.clamp(math.floor(height * 0.13), 48, 72)

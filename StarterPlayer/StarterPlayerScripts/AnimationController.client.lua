@@ -23,6 +23,7 @@ local landingUntil = 0
 local jumpUntil = 0
 local smoothedSpeed = 0
 local ready = false
+local lastStepAt = -math.huge
 
 local function cleanup(restoreDefault)
 	ready = false
@@ -43,6 +44,7 @@ local function cleanup(restoreDefault)
 	defaultAnimate = nil
 	current = nil
 	currentName = nil
+	lastStepAt = -math.huge
 end
 
 local function play(name, rate)
@@ -131,6 +133,9 @@ local function bind(model)
 			table.insert(markerConnections, track:GetMarkerReachedSignal(foot .. "step"):Connect(function()
 				local gui = player.PlayerGui:FindFirstChild("Wardrobe")
 				if ready and current == track and not (gui and gui.Enabled) then
+					local now = os.clock()
+					if now - lastStepAt < 0.12 then return end
+					lastStepAt = now
 					footsteps.Play(model, foot, false)
 				end
 			end))
@@ -199,9 +204,14 @@ RunService.Heartbeat:Connect(function(dt)
 		landingUntil = 0
 		local gui = player.PlayerGui:FindFirstChild("Wardrobe")
 		local wardrobeOpen = gui and gui:IsA("ScreenGui") and gui.Enabled
-		if wardrobeOpen or smoothedSpeed < config.IdleThreshold then
+		local target = humanoid:GetAttribute("SMTargetSpeed") or 0
+		local moving = target > 0 and humanoid.MoveDirection.Magnitude > 0.05
+		local locomotion = currentName == "Walk" or currentName == "Sprint"
+		local desiredRun = target >= config.RunThreshold
+		if not moving and locomotion then desiredRun = currentName == "Sprint" end
+		if wardrobeOpen or (not moving and smoothedSpeed < config.IdleThreshold) then
 			play("Idle")
-		elseif smoothedSpeed >= config.RunThreshold or (currentName == "Sprint" and smoothedSpeed > config.RunThreshold - 1) then
+		elseif desiredRun then
 			play("Sprint", math.clamp(smoothedSpeed / config.Sprint.ReferenceSpeed, 0.35, 1.5))
 		else
 			play("Walk", math.clamp(smoothedSpeed / config.Walk.ReferenceSpeed, 0.35, 1.8))

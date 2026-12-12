@@ -10,13 +10,16 @@ local function reset(record)
 	record.departure = nil
 	record.peak = 0
 	record.airSamples = 0
+	record.airRagdoll = false
 end
 
 local function land(record, y)
 	local drop = math.max(0, (record.departure or y) - y)
 	local peak = record.peak
 	local h = record.humanoid
+	local airRagdoll = record.airRagdoll
 	reset(record)
+	if airRagdoll then Ragdoll.FinishAir(h, drop >= 60 and 6 or drop >= 40 and 4 or 2) end
 	if drop < MIN_DROP or peak < MIN_SPEED then return end
 	local amount = math.clamp(math.floor((peak * peak - MIN_SPEED * MIN_SPEED) / (2 * 196.2) * 2 + 0.5), 0, 100)
 	if amount <= 0 then return end
@@ -25,7 +28,7 @@ local function land(record, y)
 		h:SetAttribute("SMServerFallDamage", dealt)
 		h:SetAttribute("SMServerFallDrop", math.round(drop))
 		h:SetAttribute("SMServerFallSpeed", math.round(peak))
-		if h.Health > 0 and drop >= 25 and peak >= 85 then
+		if not airRagdoll and h.Health > 0 and drop >= 25 and peak >= 85 then
 			Ragdoll.Activate(h, drop >= 60 and 6 or drop >= 40 and 4 or 2)
 		end
 	end
@@ -65,7 +68,8 @@ RunService.Heartbeat:Connect(function(dt)
 		local state = h:GetState()
 		local displacement = y - record.lastY
 		record.lastY = y
-		if h:GetAttribute("SMRagdolled") == true or h.SeatPart or state == Enum.HumanoidStateType.Swimming or state == Enum.HumanoidStateType.Climbing or root.Anchored or math.abs(displacement) > math.max(25, math.abs(velocity.Y) * dt + 12) then
+		if (h:GetAttribute("SMRagdolled") == true and not record.airRagdoll) or h.SeatPart or state == Enum.HumanoidStateType.Swimming or state == Enum.HumanoidStateType.Climbing or root.Anchored or math.abs(displacement) > math.max(25, math.abs(velocity.Y) * dt + 12) then
+			if record.airRagdoll then Ragdoll.FinishAir(h, 2) end
 			reset(record)
 			record.groundY = y
 			continue
@@ -80,6 +84,12 @@ RunService.Heartbeat:Connect(function(dt)
 			if not record.departure then record.departure = record.groundY end
 			record.airSamples += 1
 			record.peak = math.max(record.peak, math.clamp(-velocity.Y, 0, 250))
+			if not record.airRagdoll and y <= record.departure - 8 and velocity.Y <= -50 then
+				local below = workspace:Raycast(root.Position, Vector3.new(0, -26, 0), record.params)
+				if not below then
+					record.airRagdoll = Ragdoll.BeginAir(h)
+				end
+			end
 		end
 	end
 end)

@@ -63,7 +63,7 @@ GuiService.MenuClosed:Connect(function()
 end)
 
 UserInputService.InputChanged:Connect(function(input, processed)
-	if processed or Input.IsTouch() or not active or wardrobeOpen() or menuOpen or not windowFocused or UserInputService:GetFocusedTextBox() then return end
+	if processed or Input.IsTouch() or not active or wardrobeOpen() or Input.IsInventoryOpen() or menuOpen or not windowFocused or UserInputService:GetFocusedTextBox() then return end
 	if input.UserInputType == Enum.UserInputType.MouseWheel then
 		distance = math.clamp(distance - input.Position.Z * 1.5, MIN_DISTANCE, MAX_DISTANCE)
 	end
@@ -76,7 +76,7 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 
 	local ragdolled = humanoid and humanoid:GetAttribute("SMRagdolled") == true
-	if wardrobeOpen() or not camera or not root or not humanoid or (humanoid.Health <= 0 and not ragdolled) then
+	if wardrobeOpen() or Input.IsInventoryOpen() or not camera or not root or not humanoid or (humanoid.Health <= 0 and not ragdolled) then
 		active = false
 		landingSequence = nil
 		landingStrength = 0

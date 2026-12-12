@@ -427,7 +427,9 @@ RunService:BindToRenderStep("SaintMercerInventory",Enum.RenderPriority.Camera.Va
 	local center=root.Position+Vector3.new(0,.2,0)
 	local width=gui:GetAttribute("PreviewWidth") or viewport.X*.5
 	local height=gui:GetAttribute("PreviewHeight") or viewport.Y
-	local target=shade.AbsolutePosition+Vector2.new((gui:GetAttribute("PreviewX") or 0)+width/2,(gui:GetAttribute("PreviewY") or 0)+height/2)
+	-- Slight optical centering correction relative to the wardrobe columns.
+	local horizontalBias=width*.02
+	local target=shade.AbsolutePosition+Vector2.new((gui:GetAttribute("PreviewX") or 0)+width/2+horizontalBias,(gui:GetAttribute("PreviewY") or 0)+height/2)
 	local fullSize=shade.AbsoluteSize
 	local portrait=gui:GetAttribute("PreviewPortrait")
 	-- Match the desktop character-to-screen height ratio on every landscape device.

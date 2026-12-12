@@ -25,9 +25,9 @@ local gui=new("ScreenGui",pg,{Name="SMInventoryUI",ResetOnSpawn=false,IgnoreGuiI
 local shade=new("Frame",gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(8,11,14),BackgroundTransparency=0.82,BorderSizePixel=0,Active=true})
 local panel=new("Frame",shade,{AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-24,.5,0),Size=UDim2.fromOffset(516,501),BackgroundColor3=Theme.Panel,BackgroundTransparency=.12,BorderSizePixel=0})
 new("UICorner",panel,{CornerRadius=UDim.new(0,12)})
-new("UIStroke",panel,{Color=Color3.fromRGB(100,109,118),Transparency=.75,Thickness=1})
+new("UIStroke",panel,{Color=Theme.Line,Transparency=.75,Thickness=1})
 local scale=new("UIScale",panel,{Scale=1})
-local title=new("TextLabel",panel,{Position=UDim2.fromOffset(18,12),Size=UDim2.fromOffset(420,32),BackgroundTransparency=1,Text="INVENTORY",Font=Enum.Font.GothamBold,TextSize=20,TextColor3=Color3.fromRGB(232,235,238),TextXAlignment=Enum.TextXAlignment.Left})
+local title=new("TextLabel",panel,{Position=UDim2.fromOffset(18,12),Size=UDim2.fromOffset(420,32),BackgroundTransparency=1,Text="INVENTORY",Font=Enum.Font.GothamBold,TextSize=20,TextColor3=Theme.Text,TextXAlignment=Enum.TextXAlignment.Left})
 local close=button(panel,"X",UDim2.fromOffset(460,12),UDim2.fromOffset(38,32))
 local status=new("TextLabel",panel,{Position=UDim2.fromOffset(18,46),Size=UDim2.fromOffset(480,24),BackgroundTransparency=1,Text="",TextColor3=Color3.fromRGB(168,181,192),TextSize=13,TextXAlignment=Enum.TextXAlignment.Left})
 local grid=new("Frame",panel,{Position=UDim2.fromOffset(18,78),Size=UDim2.fromOffset(480,360),BackgroundColor3=Color3.fromRGB(13,17,20),BorderSizePixel=0,Active=true,ClipsDescendants=true})
@@ -44,9 +44,14 @@ Theme.Icon(actions,"Utility")
 Theme.Icon(toggle,"Inventory")
 local data,selected,drag,busy=nil,nil,nil,false
 local context,dialog
+local clothingOverlay
+local function showClothing(visible)
+	clothingOverlay=pg:FindFirstChild("SMClothingOverlay")
+	if clothingOverlay then clothingOverlay.DisplayOrder=visible and 16 or 14 end
+end
 local function clearMenus()
 	if context then context:Destroy();context=nil end
-	if dialog then dialog:Destroy();dialog=nil end
+	if dialog then dialog:Destroy();dialog=nil;showClothing(true) end
 end
 local cellW,cellH=60,60
 local function canOpen()
@@ -198,10 +203,11 @@ local function menuButton(parent,label,y,enabled)
 end
 local function splitPrompt(item)
 	clearMenus()
+	showClothing(false)
 	dialog=new("Frame",gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(0,0,0),BackgroundTransparency=.45,Active=true,ZIndex=50})
-	local card=new("Frame",dialog,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(280,174),BackgroundColor3=Color3.fromRGB(28,32,36),BorderSizePixel=0,ZIndex=51})
+	local card=new("Frame",dialog,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(280,174),BackgroundColor3=Theme.Panel,BorderSizePixel=0,ZIndex=51})
 	local heading=new("TextLabel",card,{Position=UDim2.fromOffset(12,8),Size=UDim2.fromOffset(256,32),BackgroundTransparency=1,Text="Split "..definitions[item.DefinitionId].Name,TextColor3=Color3.new(1,1,1),TextSize=16,ZIndex=52})
-	local amount=new("TextBox",card,{Position=UDim2.fromOffset(16,48),Size=UDim2.fromOffset(248,38),BackgroundColor3=Color3.fromRGB(16,19,22),TextColor3=Color3.new(1,1,1),Text=tostring(math.floor(item.Quantity/2)),TextSize=20,ClearTextOnFocus=false,ZIndex=52})
+	local amount=new("TextBox",card,{Position=UDim2.fromOffset(16,48),Size=UDim2.fromOffset(248,38),BackgroundColor3=Theme.Cell,TextColor3=Color3.new(1,1,1),Text=tostring(math.floor(item.Quantity/2)),TextSize=20,ClearTextOnFocus=false,ZIndex=52})
 	local hint=new("TextLabel",card,{Position=UDim2.fromOffset(12,89),Size=UDim2.fromOffset(256,22),BackgroundTransparency=1,Text="Enter 1–"..(item.Quantity-1),TextColor3=Color3.fromRGB(170,170,170),TextSize=13,ZIndex=52})
 	local yes=button(card,"Yes",UDim2.fromOffset(16,126),UDim2.fromOffset(120,32))
 	local cancel=button(card,"Cancel",UDim2.fromOffset(144,126),UDim2.fromOffset(120,32))
@@ -220,7 +226,7 @@ local function openMenu(item,pos)
 	clearMenus()
 	choose(item)
 	local viewport=workspace.CurrentCamera.ViewportSize
-	context=new("Frame",gui,{Position=UDim2.fromOffset(math.clamp(pos.X,0,math.max(0,viewport.X-148)),math.clamp(pos.Y,0,math.max(0,viewport.Y-76))),Size=UDim2.fromOffset(148,76),BackgroundColor3=Color3.fromRGB(22,25,28),BorderSizePixel=0,ZIndex=41,Active=true})
+	context=new("Frame",gui,{Position=UDim2.fromOffset(math.clamp(pos.X,0,math.max(0,viewport.X-148)),math.clamp(pos.Y,0,math.max(0,viewport.Y-76))),Size=UDim2.fromOffset(148,76),BackgroundColor3=Theme.Panel,BorderSizePixel=0,ZIndex=41,Active=true})
 	local split=menuButton(context,"Split",4,item.Quantity>1)
 	local drop=menuButton(context,"Drop",40,true)
 	if item.Quantity>1 then split.Activated:Connect(function() splitPrompt(item) end) end

@@ -208,7 +208,8 @@ function FootstepController.Play(character, footName, impact, received)
 	if received then remoteVoices[sound] = {impact = impact} end
 	sound.Parent = root
 	local intensity = impact and 1.15 or (speed >= 18 and 1.05 or speed >= 10 and 0.85 or 0.65)
-	sound.Volume = math.clamp(config.Volume * intensity * random:NextNumber(0.92, 1.08), 0, 1)
+	local gain = (config.SampleGain and config.SampleGain[sound.SoundId]) or 1
+	sound.Volume = math.clamp(config.Volume * gain * intensity * random:NextNumber(0.92, 1.08), 0, 1)
 	sound.PlaybackSpeed = random:NextNumber(0.95, 1.05)
 	sound.TimePosition = 0
 	sound:Play()

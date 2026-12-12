@@ -3,6 +3,7 @@ local PhysicsService = game:GetService("PhysicsService")
 local RunService = game:GetService("RunService")
 local Ragdoll = {}
 local records = {}
+local random = Random.new()
 local group = "SMRagdoll"
 pcall(function() PhysicsService:RegisterCollisionGroup(group) end)
 PhysicsService:CollisionGroupSetCollidable(group, group, false)
@@ -95,6 +96,23 @@ function Ragdoll.Activate(h, duration)
 	for part in pairs(r.parts) do ownership(part, true) end
 end
 
+function Ragdoll.BeginAir(h)
+	local r = records[h]
+	if not r or r.active or h.Health <= 0 then return false end
+	Ragdoll.Activate(h, 0)
+	if not r.active then return false end
+	r.airborne = true
+	r.nextFlail = 0
+	return true
+end
+
+function Ragdoll.FinishAir(h, duration)
+	local r = records[h]
+	if not r or not r.airborne then return end
+	r.airborne = false
+	r.untilTime = os.clock() + duration
+end
+
 local function recover(h, r, floor)
 	local root = r.root
 	local forward = root.CFrame.LookVector
@@ -148,7 +166,20 @@ RunService.Heartbeat:Connect(function(dt)
 	elapsed = 0
 	for h, r in pairs(records) do
 		if not h.Parent or not r.root.Parent then records[h] = nil; continue end
-		if not r.active or h.Health <= 0 or os.clock() < r.untilTime then continue end
+		if not r.active or h.Health <= 0 then continue end
+		if r.airborne then
+			if os.clock() >= r.nextFlail and r.root.AssemblyLinearVelocity.Y < -20 then
+				r.nextFlail = os.clock() + random:NextNumber(0.18, 0.32)
+				for part in pairs(r.parts) do
+					if part.Parent and (part.Name:find("LowerArm") or part.Name:find("LowerLeg")) then
+						local axis = Vector3.new(random:NextNumber(-1, 1), random:NextNumber(-0.5, 0.5), random:NextNumber(-1, 1))
+						part:ApplyAngularImpulse(axis * part.AssemblyMass * 2.5)
+					end
+				end
+			end
+			continue
+		end
+		if os.clock() < r.untilTime then continue end
 		local root = r.root
 		if root.AssemblyLinearVelocity.Magnitude > 8 or root.AssemblyAngularVelocity.Magnitude > 5 then continue end
 		local params = RaycastParams.new()

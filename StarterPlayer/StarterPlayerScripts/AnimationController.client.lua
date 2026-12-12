@@ -93,7 +93,7 @@ local function bind(model)
 	end
 
 	local loaded = {}
-	for _, name in ipairs({"Idle", "Walk", "Sprint", "Jump", "Fall", "Land", "Climb"}) do
+	for _, name in ipairs({"Idle", "Walk", "Sprint", "Jump", "Fall", "Land", "Climb", "CrouchIdle", "CrouchWalk"}) do
 		local entry = config[name]
 		local animation = Instance.new("Animation")
 		animation.AnimationId = "rbxassetid://" .. entry.Id
@@ -141,7 +141,7 @@ local function bind(model)
 	tracks = loaded
 	footsteps.Prepare(model)
 	muteConnection = footsteps.MuteDefault(model)
-	for _, name in ipairs({"Walk", "Sprint"}) do
+	for _, name in ipairs({"Walk", "Sprint", "CrouchWalk"}) do
 		local track = tracks[name]
 		for _, foot in ipairs({"LeftFoot", "RightFoot"}) do
 			table.insert(markerConnections, track:GetMarkerReachedSignal(foot .. "step"):Connect(function()
@@ -222,7 +222,7 @@ local function bind(model)
 		cleanup(false)
 	end)
 	ready = true
-	print("[Animation] Controller ready: 7 clips loaded")
+	print("[Animation] Controller ready: 9 clips loaded")
 end
 
 RunService.PreSimulation:Connect(function()
@@ -275,7 +275,13 @@ RunService.Heartbeat:Connect(function(dt)
 		local locomotion = currentName == "Walk" or currentName == "Sprint"
 		local desiredRun = target >= config.RunThreshold
 		if not moving and locomotion then desiredRun = currentName == "Sprint" end
-		if wardrobeOpen or (not moving and (horizontal < 2 or humanoid.WalkSpeed < 2)) or (moving and horizontal < 0.35 and humanoid.WalkSpeed > 3) then
+		if humanoid:GetAttribute("SMCrouched") == true and not wardrobeOpen then
+			if not moving or horizontal < 0.35 then
+				play("CrouchIdle")
+			else
+				play("CrouchWalk", math.clamp(smoothedSpeed / config.CrouchWalk.ReferenceSpeed, 0.05, 1.5))
+			end
+		elseif wardrobeOpen or (not moving and (horizontal < 2 or humanoid.WalkSpeed < 2)) or (moving and horizontal < 0.35 and humanoid.WalkSpeed > 3) then
 			play("Idle")
 		elseif desiredRun then
 			play("Sprint", math.clamp((moving and smoothedSpeed or horizontal) / config.Sprint.ReferenceSpeed, 0.05, 1.5))

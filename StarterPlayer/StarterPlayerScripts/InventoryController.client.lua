@@ -22,6 +22,8 @@ local function button(parent,text,pos,size)
 end
 local gui=new("ScreenGui",pg,{Name="SMInventoryUI",ResetOnSpawn=false,IgnoreGuiInset=true,ScreenInsets=Enum.ScreenInsets.None,ClipToDeviceSafeArea=false,DisplayOrder=15,Enabled=false})
 local shade=new("Frame",gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(8,11,14),BackgroundTransparency=0.82,BorderSizePixel=0,Active=true})
+local safeGui=new("ScreenGui",pg,{Name="SMInventorySafeArea",ResetOnSpawn=false,ScreenInsets=Enum.ScreenInsets.DeviceSafeInsets,ClipToDeviceSafeArea=true})
+local safeFrame=new("Frame",safeGui,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Active=false})
 local panel=new("Frame",shade,{AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-24,.5,0),Size=UDim2.fromOffset(492,430),BackgroundColor3=Theme.Panel,BackgroundTransparency=.12,BorderSizePixel=0})
 new("UICorner",panel,{CornerRadius=UDim.new(0,3)})
 new("UIStroke",panel,{Color=Theme.Line,Transparency=.55,Thickness=1})
@@ -62,10 +64,53 @@ local function layout()
 	local camera=workspace.CurrentCamera
 	if camera then
 		local viewport=camera.ViewportSize
-		local margin=math.clamp(viewport.X*.018,10,24)
-		panel.Position=UDim2.new(1,-margin,.5,0)
-		gui:SetAttribute("PreviewWidth",viewport.X-panel.AbsoluteSize.X-margin)
-		scale.Scale=math.min(1,math.max(.25,(viewport.X*.55-margin*2)/492),math.max(.25,(viewport.Y-32)/430))
+		local touch=Input.IsTouch()
+		local safeSize=touch and safeFrame.AbsoluteSize or shade.AbsoluteSize
+		local safeOrigin=touch and (safeFrame.AbsolutePosition-shade.AbsolutePosition) or Vector2.zero
+		if safeSize.X<1 or safeSize.Y<1 then safeSize=viewport;safeOrigin=Vector2.zero end
+		local margin=touch and 6 or math.clamp(viewport.X*.018,10,24)
+		local portrait=touch and safeSize.Y>safeSize.X
+		local maxW=portrait and safeSize.X-2*margin or safeSize.X*(touch and .60 or .55)-2*margin
+		local maxH=portrait and safeSize.Y*.57 or safeSize.Y-2*margin
+		local reserved=touch and 88 or 70
+		local factor=math.max(.1,math.min(touch and 1.35 or 1,maxW/492,(maxH-reserved)/360))
+		if not touch then factor=math.max(.1,math.min(1,maxW/492,maxH/430)) end
+		scale.Scale=factor
+		local header=touch and (44/factor+6) or 36
+		local footer=touch and (44/factor+6) or 34
+		local control=touch and 44/factor or 32
+		local panelHeight=header+360+footer
+		panel.Size=UDim2.fromOffset(492,panelHeight)
+		grid.Position=UDim2.fromOffset(6,header)
+		close.Size=UDim2.fromOffset(control,touch and control or 26)
+		close.Position=UDim2.fromOffset(486-control,3)
+		status.Position=UDim2.fromOffset(6,3)
+		status.Size=UDim2.fromOffset(474-control,header-6)
+		status.TextTruncate=Enum.TextTruncate.AtEnd
+		rotate.Size=close.Size
+		actions.Size=close.Size
+		rotate.Position=UDim2.fromOffset(486-control,header+362)
+		actions.Position=UDim2.fromOffset(480-2*control,header+362)
+		info.Position=UDim2.fromOffset(6,header+362)
+		info.Size=UDim2.fromOffset(math.max(40,468-2*control),footer-4)
+		local left,top,width,height
+		if portrait then
+			panel.AnchorPoint=Vector2.new(.5,1)
+			panel.Position=UDim2.fromOffset(safeOrigin.X+safeSize.X/2,safeOrigin.Y+safeSize.Y-margin)
+			left=safeOrigin.X+margin;top=safeOrigin.Y+48
+			width=safeSize.X-2*margin;height=math.max(1,safeSize.Y-panelHeight*factor-48-2*margin)
+		else
+			panel.AnchorPoint=Vector2.new(1,.5)
+			panel.Position=UDim2.fromOffset(safeOrigin.X+safeSize.X-margin,safeOrigin.Y+safeSize.Y/2)
+			left=safeOrigin.X+margin;top=safeOrigin.Y+(touch and 48 or 0)
+			width=math.max(1,safeSize.X-492*factor-3*margin)
+			height=math.max(1,safeSize.Y-(touch and 48 or 0)-margin)
+		end
+		gui:SetAttribute("PreviewX",left)
+		gui:SetAttribute("PreviewY",top)
+		gui:SetAttribute("PreviewWidth",width)
+		gui:SetAttribute("PreviewHeight",height)
+		gui:SetAttribute("PreviewPortrait",portrait)
 	end
 	actions.Visible=Input.IsTouch()
 	toggle.Visible=Input.IsTouch() and not gui.Enabled
@@ -345,22 +390,26 @@ RunService:BindToRenderStep("SaintMercerInventory",Enum.RenderPriority.Camera.Va
 	if not root then setOpen(false);return end
 	local viewport=camera.ViewportSize
 	local center=root.Position+Vector3.new(0,.2,0)
-	local available=math.max(.15,(viewport.X-panel.AbsoluteSize.X-24)/math.max(viewport.X,1))
-	gui:SetAttribute("PreviewWidth",viewport.X-panel.AbsoluteSize.X-24)
-	local screenX=available*.5
-	local distance=math.max(10,10*viewport.Y/math.max(viewport.X*available,1))
-	local forward=root.CFrame.LookVector
-	local front=CFrame.lookAt(center+forward*distance,center)
-	-- Keep the camera physically in front of the character. Yaw the optical axis
-	-- instead of translating the camera sideways, so the preview stays head-on.
-	local tangent=(.5-screenX)*2*math.tan(math.rad(45/2))*viewport.X/math.max(viewport.Y,1)
-	local view=front*CFrame.Angles(0,-math.atan(tangent),0)
+	local width=gui:GetAttribute("PreviewWidth") or viewport.X*.5
+	local height=gui:GetAttribute("PreviewHeight") or viewport.Y
+	local screenX=((gui:GetAttribute("PreviewX") or 0)+width/2)/math.max(viewport.X,1)
+	local screenY=((gui:GetAttribute("PreviewY") or 0)+height/2)/math.max(viewport.Y,1)
+	local portrait=gui:GetAttribute("PreviewPortrait")
+	local distance=math.max(10,10*viewport.Y/math.max(width,1),portrait and 9*viewport.Y/math.max(height,1) or 0)
+	local front=CFrame.lookAt(center+root.CFrame.LookVector*distance,center)
+	local halfFov=math.tan(math.rad(45/2))
+	local tangent=(.5-screenX)*2*halfFov*viewport.X/math.max(viewport.Y,1)
+	local vertical=(screenY-.5)*2*halfFov
+	local view=front*CFrame.Angles(0,-math.atan(tangent),0)*CFrame.Angles(math.atan(vertical),0,0)
 	camera.CameraType=Enum.CameraType.Scriptable
 	camera.FieldOfView=45
 	camera.CFrame=view
 	camera.Focus=CFrame.new(center)
 end)
 Input.Changed:Connect(layout)
+safeFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+safeFrame:GetPropertyChangedSignal("AbsolutePosition"):Connect(layout)
+shade:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 local cameraConnection
 local function bindCamera()
 	if cameraConnection then cameraConnection:Disconnect() end

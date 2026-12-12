@@ -1,0 +1,104 @@
+local HttpService = game:GetService("HttpService")
+local RS = game:GetService("ReplicatedStorage")
+local Items = require(script.Parent:WaitForChild("ItemService"))
+local Definitions = require(RS:WaitForChild("ItemDefinitions"))
+local Types = require(RS:WaitForChild("ContainerDefinitions"))
+local Service = {}
+local containers, locations = {}, {}
+local function integer(n)
+	return type(n)=="number" and n>=1 and n<=120 and n%1==0
+end
+local function dimensions(item, rotated)
+	local d=Definitions[item.DefinitionId]
+	return rotated and d.Height or d.Width, rotated and d.Width or d.Height
+end
+local function copyPositions(positions)
+	local result={}
+	for id,p in pairs(positions) do result[id]=table.clone(p) end
+	return result
+end
+local function fits(c,item,x,y,rotated,ignore,positions)
+	if not item or type(rotated)~="boolean" or not integer(x) or not integer(y) then return false end
+	if not c.AllowBags and Definitions[item.DefinitionId].Category=="Container" then return false end
+	local w,h=dimensions(item,rotated)
+	if x+w-1>c.Width or y+h-1>c.Height then return false end
+	for id,p in pairs(positions or c.positions) do
+		if id~=ignore then
+			local other=Items.Get(id)
+			if not other then return false end
+			local ow,oh=dimensions(other,p.Rotated)
+			if x<p.X+ow and x+w>p.X and y<p.Y+oh and y+h>p.Y then return false end
+		end
+	end
+	return true
+end
+function Service.Create(kind,owner)
+	local d=Types[kind]
+	if not d then return nil,"UnknownContainerType" end
+	local id=HttpService:GenerateGUID(false)
+	containers[id]={Id=id,Kind=kind,Owner=owner,Width=d.Width,Height=d.Height,AllowBags=d.AllowBags,positions={}}
+	return id
+end
+function Service.GetLocation(id) return locations[id] end
+function Service.GetPositions(id)
+	local c=containers[id]
+	return c and copyPositions(c.positions)
+end
+function Service.Fits(id,item,x,y,rotated,ignore,positions)
+	local c=containers[id]
+	return c~=nil and fits(c,item,x,y,rotated,ignore,positions)
+end
+function Service.FindFree(id,item,positions)
+	local c=containers[id]
+	if not c then return nil end
+	for y=1,c.Height do for x=1,c.Width do
+		if fits(c,item,x,y,false,nil,positions) then return {X=x,Y=y,Rotated=false} end
+	end end
+end
+-- Replace a container's layout as a single non-yielding transaction.
+-- Incoming items must not already belong to a different container.
+function Service.Replace(id,positions)
+	local c=containers[id]
+	if not c or type(positions)~="table" then return false,"InvalidContainer" end
+	for itemId,p in pairs(positions) do
+		if type(p)~="table" or (locations[itemId] and locations[itemId]~=id) or not fits(c,Items.Get(itemId),p.X,p.Y,p.Rotated,itemId,positions) then
+			return false,"InvalidPlacement"
+		end
+	end
+	for itemId in pairs(c.positions) do locations[itemId]=nil end
+	c.positions=copyPositions(positions)
+	for itemId in pairs(c.positions) do locations[itemId]=id end
+	return true
+end
+function Service.Transfer(source,dest,itemId,x,y,rotated)
+	local a,b=containers[source],containers[dest]
+	if not a or not b or locations[itemId]~=source or not a.positions[itemId] then return false,"NotOwned" end
+	local item=Items.Get(itemId)
+	if not fits(b,item,x,y,rotated,source==dest and itemId or nil) then return false,"NoSpace" end
+	a.positions[itemId]=nil
+	b.positions[itemId]={X=x,Y=y,Rotated=rotated}
+	locations[itemId]=dest
+	return true
+end
+function Service.Snapshot(id)
+	local c=containers[id]
+	if not c then return nil end
+	local list,weight={},0
+	for itemId,p in pairs(c.positions) do
+		local item=Items.Get(itemId)
+		if item then
+			local row=table.clone(item)
+			row.X,row.Y,row.Rotated=p.X,p.Y,p.Rotated
+			table.insert(list,row)
+			weight+=Items.GetWeight(itemId)
+		end
+	end
+	return {Id=id,Kind=c.Kind,Width=c.Width,Height=c.Height,Items=list,Weight=weight}
+end
+function Service.Destroy(id)
+	local c=containers[id]
+	if not c or next(c.positions) then return false end
+	containers[id]=nil
+	return true
+end
+return table.freeze(Service)

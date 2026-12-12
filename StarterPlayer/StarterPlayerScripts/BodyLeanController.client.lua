@@ -101,6 +101,8 @@ RunService.PreSimulation:Connect(function(dt)
 	local alpha = 1 - math.exp(-RESPONSE * dt)
 	pitch += (targetPitch - pitch) * alpha
 	roll += (targetRoll - roll) * alpha
+	character:SetAttribute("SMPoseLeanPitch", pitch)
+	character:SetAttribute("SMPoseLeanRoll", roll)
 	lastOffset = CFrame.Angles(pitch, 0, roll)
 	joint.Transform = joint.Transform * lastOffset
 end)

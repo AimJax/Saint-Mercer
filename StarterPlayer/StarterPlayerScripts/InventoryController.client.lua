@@ -56,6 +56,23 @@ local function clearMenus()
 	if dialog then dialog:Destroy();dialog=nil;showClothing(true) end
 end
 local cellW,cellH=60,60
+-- Use scale fractions rather than fractional UDim offsets (which are integer
+-- pixel offsets). Two rendered pixels keep lines visible on downscaled phones.
+local function resizeGridLines()
+	local lines=grid:FindFirstChild("GridLines")
+	if not lines then return end
+	local size=grid.AbsoluteSize
+	if size.X<=0 or size.Y<=0 then return end
+	local thickness=UIS.TouchEnabled and 2 or 1.5
+	for _,line in ipairs(lines:GetChildren()) do
+		if line.Name=="Vertical" then
+			line.Size=UDim2.fromScale(thickness/size.X,1)
+		elseif line.Name=="Horizontal" then
+			line.Size=UDim2.fromScale(1,thickness/size.Y)
+		end
+	end
+end
+grid:GetPropertyChangedSignal("AbsoluteSize"):Connect(resizeGridLines)
 local function canOpen()
 	local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	return h and CharacterState.Resolve(h,false,os.clock())=="Grounded"
@@ -77,14 +94,6 @@ local function layout()
 		local factor=math.max(.1,math.min(touch and 1.35 or 1,maxW/492,(maxH-reserved)/360))
 		if not touch then factor=math.max(.1,math.min(1,maxW/492,maxH/430)) end
 		scale.Scale=factor
-		local lines=grid:FindFirstChild("GridLines")
-		if lines then
-			for _,line in ipairs(lines:GetChildren()) do
-				if line:IsA("Frame") then
-					line.Size=line.Size.X.Scale==1 and UDim2.new(1,0,0,1/factor) or UDim2.new(0,1/factor,1,0)
-				end
-			end
-		end
 		local header=touch and (44/factor+6) or 36
 		local footer=touch and (44/factor+6) or 34
 		local control=touch and 44/factor or 32
@@ -302,13 +311,14 @@ render=function()
 	-- Draw each shared boundary exactly once. Use a separate layer so UIScale
 	-- cannot cause adjacent cell outlines to overlap or disappear.
 	local lines=new("Frame",grid,{Name="GridLines",Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ZIndex=2})
-	local lineColor=Color3.fromRGB(15,20,16)
+	local lineColor=Color3.fromRGB(12,16,13)
 	for x=1,data.Width-1 do
-		new("Frame",lines,{AnchorPoint=Vector2.new(.5,0),Position=UDim2.fromScale(x/data.Width,0),Size=UDim2.new(0,1/math.max(scale.Scale,.1),1,0),BackgroundColor3=lineColor,BorderSizePixel=0,ZIndex=2})
+		new("Frame",lines,{Name="Vertical",AnchorPoint=Vector2.new(.5,0),Position=UDim2.fromScale(x/data.Width,0),Size=UDim2.fromScale(.004,1),BackgroundColor3=lineColor,BorderSizePixel=0,ZIndex=2})
 	end
 	for y=1,data.Height-1 do
-		new("Frame",lines,{AnchorPoint=Vector2.new(0,.5),Position=UDim2.fromScale(0,y/data.Height),Size=UDim2.new(1,0,0,1/math.max(scale.Scale,.1)),BackgroundColor3=lineColor,BorderSizePixel=0,ZIndex=2})
+		new("Frame",lines,{Name="Horizontal",AnchorPoint=Vector2.new(0,.5),Position=UDim2.fromScale(0,y/data.Height),Size=UDim2.fromScale(1,.004),BackgroundColor3=lineColor,BorderSizePixel=0,ZIndex=2})
 	end
+	resizeGridLines()
 	for _,item in ipairs(data.Items) do
 		local d=definitions[item.DefinitionId]
 		local w,h=item.Rotated and d.Height or d.Width,item.Rotated and d.Width or d.Height

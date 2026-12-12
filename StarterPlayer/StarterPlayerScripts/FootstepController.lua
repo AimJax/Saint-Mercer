@@ -10,31 +10,43 @@ local FootstepController = {}
 local sessions = {}
 local remoteVoices = {}
 local MAX_REMOTE_VOICES = 12
-local TEST_SAMPLE = library.Concrete.Walk[1]
+local TEST_SAMPLES = library.Concrete.Walk
+local random = Random.new()
 
 function FootstepController.Prepare(character)
 	if sessions[character] then return end
-	local session = {sounds = {}, lastImpact = -math.huge}
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	local session = {sounds = {}, lastImpact = -math.huge, lastIndex = nil}
 	sessions[character] = session
+	local batch = {}
 	for _, name in ipairs({"LeftFoot", "RightFoot", "HumanoidRootPart"}) do
-		local part = character:FindFirstChild("HumanoidRootPart")
-		if part then
+		local bank = {}
+		session.sounds[name] = bank
+		for index, id in ipairs(TEST_SAMPLES) do
 			local sound = Instance.new("Sound")
-			sound.Name = "SMFootstep_" .. name
-			sound.SoundId = TEST_SAMPLE
+			sound.Name = "SMFootstep_" .. name .. "_" .. index
+			sound.SoundId = id
 			sound.Volume = config.Volume
 			sound.RollOffMinDistance = 4
 			sound.RollOffMaxDistance = 45
 			sound.Looped = false
-			sound.Parent = part
-			session.sounds[name] = sound
+			sound.Parent = root
+			bank[index] = sound
+			table.insert(batch, sound)
 		end
 	end
-	local batch = {}
-	for _, sound in pairs(session.sounds) do table.insert(batch, sound) end
 	task.spawn(function()
 		local ok, err = pcall(function() ContentProvider:PreloadAsync(batch) end)
-		if not ok and sessions[character] == session then warn("[Footstep test] Preload failed:", err) end
+		if sessions[character] ~= session then return end
+		if not ok then warn("[Footstep test] Preload failed:", err) end
+		if character == player.Character then
+			local loaded = 0
+			for _, sound in ipairs(batch) do
+				if sound.IsLoaded then loaded += 1 end
+			end
+			print("[Footstep test] Ready:", loaded, "/", #batch, "emitters")
+		end
 	end)
 end
 
@@ -52,7 +64,16 @@ function FootstepController.Play(character, footName, impact, received)
 	if not received and character == player.Character and remote then
 		remote:FireServer(character, footName)
 	end
-	local sound = session.sounds[footName]
+	local bank = session.sounds[footName]
+	if not bank then return end
+	local available = {}
+	for index, candidate in ipairs(bank) do
+		if candidate.Parent and candidate.IsLoaded and index ~= session.lastIndex then
+			table.insert(available, index)
+		end
+	end
+	local index = #available > 0 and available[random:NextInteger(1, #available)] or session.lastIndex or 1
+	local sound = bank[index]
 	if not sound or not sound.Parent or not sound.IsLoaded then
 		if config.Debug then warn("[Footstep] Marker received but sample unavailable:", footName) end
 		return
@@ -81,12 +102,21 @@ function FootstepController.Play(character, footName, impact, received)
 		end
 		remoteVoices[sound] = {impact = impact, started = os.clock()}
 	end
+	for _, previous in ipairs(bank) do
+		if previous ~= sound then
+			previous:Stop()
+			remoteVoices[previous] = nil
+		end
+	end
+	session.lastIndex = index
 	sound:Stop()
 	sound.Volume = config.Volume
 	sound.PlaybackSpeed = 1
 	sound.TimePosition = 0
 	sound:Play()
-
+	if character == player.Character and not received then
+		print("[Footstep test]", footName, "sample", index, "duration", string.format("%.3f", sound.TimeLength))
+	end
 end
 
 function FootstepController.MuteDefault(character)
@@ -108,7 +138,9 @@ function FootstepController.MuteDefault(character)
 		local session = sessions[character]
 		sessions[character] = nil
 		if session then
-			for _, sound in pairs(session.sounds) do remoteVoices[sound] = nil; sound:Destroy() end
+			for _, bank in pairs(session.sounds) do
+				for _, sound in ipairs(bank) do remoteVoices[sound] = nil; sound:Destroy() end
+			end
 		end
 	end}
 end

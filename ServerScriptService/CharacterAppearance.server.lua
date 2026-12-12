@@ -5,7 +5,7 @@ local function applyAppearance(player, character)
 	local humanoid = character:WaitForChild("Humanoid", 10)
 	if not humanoid or player.Parent ~= Players or player.Character ~= character then return end
 	humanoid.UseJumpPower = false
-	humanoid.JumpHeight = 2.2
+	humanoid.JumpHeight = 4.4
 
 	local success, avatar = pcall(function()
 		return Players:GetHumanoidDescriptionFromUserIdAsync(player.UserId)

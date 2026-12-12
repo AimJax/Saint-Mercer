@@ -21,7 +21,22 @@ PPS.PromptShown:Connect(function(prompt,inputType)
 	billboard.Name="SMItemPrompt"
 	billboard.Adornee=prompt.Parent
 	billboard.Size=UDim2.fromOffset(touch and 160 or 148,touch and 44 or 24)
-	billboard.StudsOffsetWorldSpace=Vector3.new(0,1.45,0)
+	-- World-up clearance based on the actual rotated drop geometry.
+	local part=prompt.Parent
+	local top=0.5
+	if part:IsA("BasePart") then
+		local function topOf(p)
+			local cf,size=p.CFrame,p.Size
+			return p.Position.Y+0.5*(math.abs(cf.RightVector.Y)*size.X+math.abs(cf.UpVector.Y)*size.Y+math.abs(cf.LookVector.Y)*size.Z)
+		end
+		local highest=topOf(part)
+		for _,child in ipairs(part:GetDescendants()) do
+			if child:IsA("BasePart") then highest=math.max(highest,topOf(child)) end
+		end
+		top=highest-part.Position.Y
+	end
+	billboard.StudsOffsetWorldSpace=Vector3.new(0,top+0.25,0)
+	billboard.SizeOffset=Vector2.new(0,0.5)
 	billboard.AlwaysOnTop=true
 	billboard.Active=true
 	billboard.Parent=pg
@@ -40,6 +55,8 @@ PPS.PromptShown:Connect(function(prompt,inputType)
 	label.TextStrokeColor3=Theme.Panel
 	label.TextStrokeTransparency=.15
 	label.TextTruncate=Enum.TextTruncate.AtEnd
+	label.TextXAlignment=Enum.TextXAlignment.Center
+	label.TextYAlignment=Enum.TextYAlignment.Center
 	local key=inputType==Enum.ProximityPromptInputType.Gamepad and prompt.GamepadKeyCode.Name or prompt.KeyboardKeyCode.Name
 	label.Text=(touch and "+  " or "["..key.."]  ")..prompt.ObjectText
 	label.Parent=button

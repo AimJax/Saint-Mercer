@@ -2,10 +2,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ContentProvider = game:GetService("ContentProvider")
 local config = require(ReplicatedStorage:WaitForChild("FootstepConfig"))
 
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+local remote = ReplicatedStorage:WaitForChild("SMFootstepEvent", 10)
 local FootstepController = {}
 local sessions = {}
 
 function FootstepController.Prepare(character)
+	if sessions[character] then return end
 	local session = {sounds = {}, serials = {}, lastImpact = -math.huge}
 	sessions[character] = session
 	for _, name in ipairs({"LeftFoot", "RightFoot", "HumanoidRootPart"}) do
@@ -35,16 +39,19 @@ function FootstepController.Prepare(character)
 	end)
 end
 
-function FootstepController.Play(character, footName, impact)
+function FootstepController.Play(character, footName, impact, received)
 	local session = sessions[character]
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if not session or not humanoid or humanoid.Health <= 0 or humanoid.SeatPart then return end
-	if not impact then
+	if not impact and not received then
 		local state = humanoid:GetState()
 		if state == Enum.HumanoidStateType.Freefall or state == Enum.HumanoidStateType.Jumping then return end
-	else
+	elseif impact then
 		if os.clock() - session.lastImpact < 0.2 then return end
 		session.lastImpact = os.clock()
+	end
+	if not received and character == player.Character and remote then
+		remote:FireServer(character, footName)
 	end
 	local sound = session.sounds[footName]
 	if not sound or not sound.IsLoaded then
@@ -84,6 +91,50 @@ function FootstepController.MuteDefault(character)
 			for _, sound in pairs(session.sounds) do sound:Destroy() end
 		end
 	end}
+end
+
+local observers = {}
+local function detach(owner)
+	local entry = observers[owner]
+	if not entry then return end
+	if entry.mute then entry.mute:Disconnect() end
+	if entry.added then entry.added:Disconnect() end
+	if entry.removing then entry.removing:Disconnect() end
+	observers[owner] = nil
+end
+
+local function attach(owner)
+	if owner == player or observers[owner] then return end
+	local entry = {}
+	observers[owner] = entry
+	local function clear()
+		if entry.mute then entry.mute:Disconnect(); entry.mute = nil end
+		entry.character = nil
+	end
+	local function bind(character)
+		clear()
+		local root = character:WaitForChild("HumanoidRootPart", 10)
+		if not root or owner.Character ~= character or observers[owner] ~= entry then return end
+		entry.character = character
+		FootstepController.Prepare(character)
+		entry.mute = FootstepController.MuteDefault(character)
+	end
+	entry.added = owner.CharacterAdded:Connect(bind)
+	entry.removing = owner.CharacterRemoving:Connect(function(character)
+		if entry.character == character then clear() end
+	end)
+	if owner.Character then task.spawn(bind, owner.Character) end
+end
+
+if remote then
+	Players.PlayerAdded:Connect(attach)
+	Players.PlayerRemoving:Connect(detach)
+	for _, owner in ipairs(Players:GetPlayers()) do attach(owner) end
+	remote.OnClientEvent:Connect(function(owner, character, foot)
+		if owner == player or not owner or owner.Character ~= character then return end
+		if not sessions[character] then return end
+		FootstepController.Play(character, foot, foot == "HumanoidRootPart", true)
+	end)
 end
 
 return FootstepController

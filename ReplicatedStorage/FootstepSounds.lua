@@ -5,7 +5,7 @@ return {
 	},
 	Concrete = {
 		Run = {"rbxassetid://74595742396137", "rbxassetid://97664409679114", "rbxassetid://133867469638592", "rbxassetid://71649597666789", "rbxassetid://83129487754750", "rbxassetid://90922365093267"},
-		Walk = {"rbxassetid://71773800706088", "rbxassetid://96478748369066", "rbxassetid://130734071911342", "rbxassetid://137021209651583", "rbxassetid://82407480285921", "rbxassetid://71783852605932"},
+		Walk = {"rbxassetid://71773800706088", "rbxassetid://82407480285921", "rbxassetid://71783852605932"},
 	},
 	Dirt = {
 		Land = {"rbxassetid://121292694068239", "rbxassetid://77918912537487", "rbxassetid://93834498859613"},

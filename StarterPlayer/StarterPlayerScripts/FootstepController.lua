@@ -1,59 +1,89 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Debris = game:GetService("Debris")
+local ContentProvider = game:GetService("ContentProvider")
 local config = require(ReplicatedStorage:WaitForChild("FootstepConfig"))
 
 local FootstepController = {}
-local random = Random.new()
+local sessions = {}
+
+function FootstepController.Prepare(character)
+	local session = {sounds = {}, serials = {}, lastImpact = -math.huge}
+	sessions[character] = session
+	for _, name in ipairs({"LeftFoot", "RightFoot", "HumanoidRootPart"}) do
+		local part = character:FindFirstChild(name)
+		if part then
+			local sound = Instance.new("Sound")
+			sound.Name = "SMFootstep"
+			sound.SoundId = config.SoundId
+			sound.Volume = config.Volume
+			sound.RollOffMinDistance = 4
+			sound.RollOffMaxDistance = 45
+			sound.Looped = false
+			sound.Parent = part
+			session.sounds[name] = sound
+		end
+	end
+	local assets = {}
+	for _, sound in pairs(session.sounds) do table.insert(assets, sound) end
+	task.spawn(function()
+		local ok, err = pcall(function()
+			ContentProvider:PreloadAsync(assets)
+		end)
+		if not ok then warn("[Footstep] Preload failed:", err) end
+		for name, sound in pairs(session.sounds) do
+			if not sound.IsLoaded then warn("[Footstep] Sample not loaded:", name) end
+		end
+	end)
+end
 
 function FootstepController.Play(character, footName, impact)
+	local session = sessions[character]
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	local root = character:FindFirstChild("HumanoidRootPart")
-	local foot = character:FindFirstChild(footName) or root
-	if not humanoid or not root or not foot or humanoid.Health <= 0 then return end
-	if humanoid.FloorMaterial == Enum.Material.Air or humanoid.SeatPart then return end
-
-	local velocity = root.AssemblyLinearVelocity
-	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
-	if not impact and speed < 1 then return end
-
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = {character}
-	params.RespectCanCollide = true
-	local hit = workspace:Raycast(foot.Position + Vector3.new(0, 0.5, 0), Vector3.new(0, -3, 0), params)
-	local material = hit and hit.Material or humanoid.FloorMaterial
-	local surface = config.Materials[material] or "Concrete"
-	local ids = config[surface]
-	local sound = Instance.new("Sound")
-	sound.Name = "SMFootstep"
-	sound.SoundId = "rbxassetid://" .. ids[random:NextInteger(1, #ids)]
-	sound.Volume = impact and 0.65 or math.clamp(0.23 + speed / 55, 0.25, 0.65)
-	sound.PlaybackSpeed = random:NextNumber(0.92, 1.08) * (impact and 0.85 or 1)
-	sound.RollOffMinDistance = 4
-	sound.RollOffMaxDistance = 45
-	sound.Looped = false
-	sound.Parent = foot
-	sound.Ended:Once(function() sound:Destroy() end)
-	Debris:AddItem(sound, 5)
-	sound:Play()
-	if config.Debug then
-		print("[Footstep]", footName, surface, impact and "Impact" or "Step")
+	if not session or not humanoid or humanoid.Health <= 0 or humanoid.SeatPart then return end
+	if not impact then
+		local state = humanoid:GetState()
+		if state == Enum.HumanoidStateType.Freefall or state == Enum.HumanoidStateType.Jumping then return end
+	else
+		if os.clock() - session.lastImpact < 0.2 then return end
+		session.lastImpact = os.clock()
 	end
+	local sound = session.sounds[footName]
+	if not sound or not sound.IsLoaded then
+		if config.Debug then warn("[Footstep] Marker received but sample unavailable:", footName) end
+		return
+	end
+	session.serials[footName] = (session.serials[footName] or 0) + 1
+	local serial = session.serials[footName]
+	sound:Stop()
+	sound.TimePosition = 0
+	sound:Play()
+	task.delay(config.SampleDuration, function()
+		if sessions[character] == session and session.serials[footName] == serial then sound:Stop() end
+	end)
+	if config.Debug then print("[Footstep] Played", footName, impact and "Impact" or "Step") end
 end
 
 function FootstepController.MuteDefault(character)
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if not root then return end
+	local connections = {}
 	local function mute(object)
 		if object.Name ~= "Running" and object.Name ~= "Landing" then return end
 		if not object:IsA("Sound") and not object:IsA("AudioPlayer") then return end
 		object.Volume = 0
-		object:GetPropertyChangedSignal("Volume"):Connect(function()
+		table.insert(connections, object:GetPropertyChangedSignal("Volume"):Connect(function()
 			if object.Volume ~= 0 then object.Volume = 0 end
-		end)
+		end))
 	end
 	for _, object in ipairs(root:GetDescendants()) do mute(object) end
-	return root.DescendantAdded:Connect(mute)
+	table.insert(connections, root.DescendantAdded:Connect(mute))
+	return {Disconnect = function()
+		for _, connection in ipairs(connections) do connection:Disconnect() end
+		local session = sessions[character]
+		sessions[character] = nil
+		if session then
+			for _, sound in pairs(session.sounds) do sound:Destroy() end
+		end
+	end}
 end
 
 return FootstepController

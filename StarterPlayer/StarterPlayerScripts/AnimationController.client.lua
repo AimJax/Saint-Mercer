@@ -123,6 +123,7 @@ local function bind(model)
 	end
 
 	tracks = loaded
+	footsteps.Prepare(model)
 	muteConnection = footsteps.MuteDefault(model)
 	for _, name in ipairs({"Walk", "Sprint"}) do
 		local track = tracks[name]

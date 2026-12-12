@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Input = require(script.Parent:WaitForChild("InputController"))
+local Theme = require(script.Parent:WaitForChild("UITheme"))
 local CharacterState = require(script.Parent:WaitForChild("CharacterState"))
 local RunService = game:GetService("RunService")
 
@@ -9,7 +10,9 @@ local database = require(ReplicatedStorage:WaitForChild("ClothingDatabase"))
 local remote = ReplicatedStorage:WaitForChild("WardrobeRequest")
 
 local gui = Instance.new("ScreenGui")
-gui.Name = "Wardrobe"
+gui.Name = "SMClothingOverlay"
+gui.DisplayOrder = 16
+gui.ScreenInsets = Enum.ScreenInsets.None
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
 gui.Enabled = false
@@ -20,9 +23,9 @@ overlay.Size = UDim2.fromScale(1, 1)
 overlay.BackgroundTransparency = 1
 overlay.Parent = gui
 
-local grey = Color3.fromRGB(48, 52, 59)
-local green = Color3.fromRGB(54, 112, 83)
-local white = Color3.fromRGB(240, 242, 245)
+local grey = Theme.Button
+local green = Theme.Active
+local white = Theme.Text
 local slots = {
 	{Id = "Headwear", Name = "Headwear", Part = "Head", Side = -1, Row = 1},
 	{Id = "Facewear", Name = "Facewear", Part = "Head", Side = 1, Row = 1},
@@ -63,6 +66,7 @@ title.TextSize = 20
 title.Font = Enum.Font.GothamBold
 title.TextStrokeTransparency = 0.65
 title.Parent = overlay
+title.Visible = false
 
 local hint = title:Clone()
 hint.Position = UDim2.new(0.5, 0, 1, -38)
@@ -70,6 +74,7 @@ hint.Text = "U  /  Close"
 hint.TextSize = 13
 hint.Font = Enum.Font.GothamMedium
 hint.Parent = overlay
+hint.Visible = false
 
 local closeButton = button(overlay, "Close")
 closeButton.AnchorPoint = Vector2.new(1, 0)
@@ -128,7 +133,8 @@ local function refresh()
 		local available = database.GetSlot(slot.Id) ~= nil
 		local equipped = item and not item.BaseOnly
 		slot.Button.BackgroundColor3 = equipped and green or grey
-		slot.Button.TextTransparency = available and 0 or 0.5
+		local icon = slot.Button:FindFirstChild("SMIcon")
+		if icon then for _, line in ipairs(icon:GetChildren()) do if line:IsA("Frame") then line.BackgroundTransparency = available and 0 or .65 end end end
 		slot.Button.Active = available and ready == true
 		slot.Stroke.Color = selected == slot and white or Color3.fromRGB(110, 116, 125)
 		slot.Stroke.Transparency = selected == slot and 0 or 0.45
@@ -183,6 +189,7 @@ end
 for _, slot in ipairs(slots) do
 	local object = button(overlay, slot.Name)
 	object.AnchorPoint = Vector2.new(0.5, 0.5)
+	Theme.Icon(object, slot.Id)
 	object.TextWrapped = true
 	rounded(object, UDim.new(1, 0))
 	local stroke = Instance.new("UIStroke")
@@ -199,135 +206,41 @@ for _, slot in ipairs(slots) do
 	end
 end
 
-local function close()
-	RunService:UnbindFromRenderStep(renderName)
-	openCharacter, openRoot, lastViewport = nil, nil, nil
-	gui.Enabled = false
+local playerGui = player:WaitForChild("PlayerGui")
+local inventory = playerGui:WaitForChild("SMInventoryUI")
+local function sync()
+	gui.Enabled = inventory.Enabled
 	selected = nil
 	list.Visible = false
-	if savedCamera then
-		local camera = savedCamera.Camera
-		if camera == workspace.CurrentCamera then
-			camera.FieldOfView = savedCamera.FieldOfView
-			camera.CameraSubject = savedCamera.Subject
-			camera.CFrame = savedCamera.CFrame
-			camera.Focus = savedCamera.Focus
-			camera.CameraType = savedCamera.Type
-		end
-		savedCamera = nil
-	end
 	refresh()
 end
-
-local function canCustomize(character)
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	return CharacterState.Resolve(humanoid, false, os.clock()) == "Grounded"
-end
-
-local function open()
-	local character = player.Character
-	local camera = workspace.CurrentCamera
-	if not character or not character:GetAttribute("WardrobeReady") or not camera or not canCustomize(character) then return end
-	local root = character:FindFirstChild("HumanoidRootPart")
-	if not root then return end
-	openCharacter, openRoot = character, root
-	lastViewport = nil
-	savedCamera = {
-		Camera = camera,
-		Type = camera.CameraType,
-		Subject = camera.CameraSubject,
-		CFrame = camera.CFrame,
-		Focus = camera.Focus,
-		FieldOfView = camera.FieldOfView,
-	}
-	camera.CameraType = Enum.CameraType.Scriptable
-	camera.FieldOfView = 45
-	gui.Enabled = true
-	refresh()
-	RunService:BindToRenderStep(renderName, Enum.RenderPriority.Camera.Value + 1, renderWardrobe)
-end
-
-renderWardrobe = function()
-	local character = openCharacter
-	local camera = workspace.CurrentCamera
-	local root = openRoot
-	if not gui.Enabled or character ~= player.Character or not root or not root:IsDescendantOf(character) or not savedCamera or camera ~= savedCamera.Camera or not canCustomize(character) then
-		close()
-		return
+inventory:GetPropertyChangedSignal("Enabled"):Connect(sync)
+RunService:BindToRenderStep("SaintMercerClothingOverlay", Enum.RenderPriority.Camera.Value+3, function()
+	if not gui.Enabled then return end
+	local camera=workspace.CurrentCamera
+	local character=player.Character
+	if not camera or not character then return end
+	local viewport=camera.ViewportSize
+	local width=math.max(1,inventory:GetAttribute("PreviewWidth") or viewport.X*.55)
+	local center=width*.5
+	local diameter=math.clamp(math.min(width*.14,viewport.Y*.105),28,62)
+	local radius=math.max(diameter*.65,width*.39)
+	local top=viewport.Y*.23
+	local gap=math.min(viewport.Y*.15,diameter+20)
+	for _,slot in ipairs(slots) do
+		slot.Button.Size=UDim2.fromOffset(diameter,diameter)
+		slot.Button.Position=UDim2.fromOffset(math.clamp(center+slot.Side*radius,diameter/2+4,math.max(diameter/2+4,width-diameter/2-4)),top+(slot.Row-1)*gap)
 	end
-
-	local viewport = camera.ViewportSize
-	local center = root.Position + Vector3.new(0, 0.2, 0)
-	local distance = math.max(10, 10 * viewport.Y / math.max(viewport.X, 1))
-	camera.CFrame = CFrame.lookAt(center + root.CFrame.LookVector * distance, center)
-	camera.Focus = CFrame.new(center)
-
-	closeButton.Visible = Input.IsTouch()
-	hint.Visible = not Input.IsTouch()
-	if viewport ~= lastViewport then
-		lastViewport = viewport
-		diameter = math.clamp(math.floor((viewport.Y - 112) / 4 - 9), 44, 76)
-		spacing = diameter + 9
-		radius = math.clamp(viewport.X * 0.18, 85, 220)
-		centerX = viewport.X * 0.5
-		for _, slot in ipairs(slots) do
-			slot.Button.Size = UDim2.fromOffset(diameter, diameter)
-			slot.Button.TextSize = diameter < 60 and 10 or 12
-		end
-	end
-	table.clear(positions)
-
-	for _, slot in ipairs(slots) do
-		local part = character:FindFirstChild(slot.Part)
-		local y = viewport.Y * (0.25 + (slot.Row - 1) * 0.16)
-		if part and part:IsA("BasePart") then
-			local projected = camera:WorldToViewportPoint(part.Position)
-			y = projected.Y
-		end
-		local side = slot.Side
-		local previous = positions[side]
-		if previous then y = math.max(y, previous + spacing) end
-		local remaining = side == 1 and 4 - slot.Row or 3 - slot.Row
-		local maxY = viewport.Y - 48 - diameter / 2 - remaining * spacing
-		y = math.max(diameter / 2 + 45, math.min(y, maxY))
-		positions[side] = y
-
-		local x = centerX + side * radius
-		local position = UDim2.fromOffset(x, y)
-		if slot.Button.Position ~= position then slot.Button.Position = position end
-	end
-
 	if selected and list.Visible then
-		local size = list.AbsoluteSize
-		local position = selected.Button.AbsolutePosition + selected.Button.AbsoluteSize / 2
-		local x = position.X + selected.Side * (diameter / 2 + size.X / 2 + 12)
-		if x - size.X / 2 < 8 or x + size.X / 2 > viewport.X - 8 then
-			x = centerX
-			position = Vector2.new(x, viewport.Y - size.Y / 2 - 42)
-		end
-		list.Position = UDim2.fromOffset(
-			math.clamp(x, size.X / 2 + 8, math.max(size.X / 2 + 8, viewport.X - size.X / 2 - 8)),
-			math.clamp(position.Y, size.Y / 2 + 8, math.max(size.Y / 2 + 8, viewport.Y - size.Y / 2 - 8))
-		)
+		local w=math.min(184,width-12)
+		list.Size=UDim2.fromOffset(math.max(60,w),list.Size.Y.Offset)
+		list.Position=UDim2.fromOffset(center,math.clamp(viewport.Y*.81,list.AbsoluteSize.Y/2+8,math.max(list.AbsoluteSize.Y/2+8,viewport.Y-list.AbsoluteSize.Y/2-8)))
 	end
-end
-
-Input.WardrobeRequested:Connect(function()
-	if gui.Enabled then close() else open() end
 end)
-closeButton.Activated:Connect(close)
-
-local function bindCharacter(character)
-	close()
+player.CharacterAdded:Connect(function(character)
 	if readyConnection then readyConnection:Disconnect() end
-	readyConnection = character:GetAttributeChangedSignal("WardrobeReady"):Connect(refresh)
+	readyConnection=character:GetAttributeChangedSignal("WardrobeReady"):Connect(refresh)
 	refresh()
-end
-
-player.CharacterRemoving:Connect(function()
-	close()
-	if readyConnection then readyConnection:Disconnect(); readyConnection = nil end
 end)
-player.CharacterAdded:Connect(bindCharacter)
-if player.Character then bindCharacter(player.Character) end
-refresh()
+if player.Character then readyConnection=player.Character:GetAttributeChangedSignal("WardrobeReady"):Connect(refresh) end
+sync()

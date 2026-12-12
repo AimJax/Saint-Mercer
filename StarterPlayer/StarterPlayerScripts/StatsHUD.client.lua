@@ -22,7 +22,7 @@ local fill = Instance.new("Frame")
 fill.AnchorPoint = Vector2.new(0, 1)
 fill.Position = UDim2.fromScale(0, 1)
 fill.Size = UDim2.fromScale(1, 1)
-fill.BackgroundColor3 = Color3.fromRGB(86, 190, 110)
+fill.BackgroundColor3 = Theme.Stamina
 fill.BackgroundTransparency = 1
 fill.BorderSizePixel = 0
 fill.Parent = track
@@ -31,7 +31,7 @@ local healthTrack = track:Clone()
 healthTrack.Name = "Health"
 healthTrack.Parent = gui
 local healthFill = healthTrack:FindFirstChildOfClass("Frame")
-healthFill.BackgroundColor3 = Color3.fromRGB(203, 85, 85)
+healthFill.BackgroundColor3 = Theme.Health
 local healthSizeTween, healthFadeTween, healthTrackTween
 local healthShown = false
 local lastHealthRatio
@@ -70,7 +70,7 @@ local function refresh()
 	if sizeTween then sizeTween:Cancel() end
 	sizeTween = TweenService:Create(fill, TweenInfo.new(0.12, Enum.EasingStyle.Linear), {Size = UDim2.fromScale(1, math.clamp(value / 100, 0, 1))})
 	sizeTween:Play()
-	fill.BackgroundColor3 = exhausted and Color3.fromRGB(43, 112, 63) or value <= 25 and Color3.fromRGB(70, 155, 89) or Color3.fromRGB(86, 190, 110)
+	fill.BackgroundColor3 = exhausted and Theme.Danger or value <= 25 and Theme.Active or Theme.Stamina
 	if visible ~= shown then
 		shown = visible
 		if fadeTween then fadeTween:Cancel() end

@@ -30,6 +30,8 @@ local landingStrength = 0
 local landingDuration = 0.3
 local gaitPhase = 0
 local gaitAmplitude = 0
+local ragdollOffset = Vector3.zero
+local wasRagdolled = false
 
 local function wardrobeOpen()
 	local gui = playerGui:FindFirstChild("Wardrobe")
@@ -72,7 +74,8 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 
-	if wardrobeOpen() or not camera or not root or not humanoid or humanoid.Health <= 0 then
+	local ragdolled = humanoid and humanoid:GetAttribute("SMRagdolled") == true
+	if wardrobeOpen() or not camera or not root or not humanoid or (humanoid.Health <= 0 and not ragdolled) then
 		active = false
 		landingSequence = nil
 		landingStrength = 0
@@ -84,10 +87,16 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	end
 
 	local crouched = humanoid:GetAttribute("SMCrouched") == true
-	local target = root.Position + Vector3.new(0, crouched and 0.65 or 1.3, 0)
+	local anchor = root
+	if ragdolled then
+		anchor = character:FindFirstChild("LowerTorso") or root
+	end
+	local target = (ragdolled and anchor:GetRenderCFrame().Position or anchor.Position) + Vector3.new(0, ragdolled and 0.35 or crouched and 0.65 or 1.3, 0)
 	if cameraRef ~= camera or characterRef ~= character then
 		cameraRef = camera
 		characterRef = character
+		wasRagdolled = false
+		ragdollOffset = Vector3.zero
 		gaitAmplitude = 0
 		gaitPhase = 0
 		landingSequence = humanoid:GetAttribute("SMLandingSequence") or 0
@@ -108,10 +117,10 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	active = true
 	camera.CameraType = Enum.CameraType.Scriptable
 
-	local capture = Input.CanLook()
+	local capture = Input.CanLook() and humanoid.Health > 0
 	local sequence = humanoid:GetAttribute("SMLandingSequence") or 0
 	local now = os.clock()
-	if not capture or humanoid.SeatPart then
+	if not capture or humanoid.SeatPart or ragdolled then
 		landingSequence = sequence
 		landingStrength = 0
 	elseif sequence ~= landingSequence then
@@ -143,7 +152,7 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	local targetFov = BASE_FOV
 	local state = humanoid:GetState()
 	local gaitSpeed = 0
-	if capture and not humanoid.SeatPart and humanoid.FloorMaterial ~= Enum.Material.Air and state == Enum.HumanoidStateType.Running then
+	if capture and not ragdolled and not humanoid.SeatPart and humanoid.FloorMaterial ~= Enum.Material.Air and state == Enum.HumanoidStateType.Running then
 		local velocity = root.AssemblyLinearVelocity
 		local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 		local intended = humanoid:GetAttribute("SMTargetSpeed") or 0
@@ -185,7 +194,21 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	fov += (targetFov - fov) * (1 - math.exp(-fovResponse * dt))
 	camera.FieldOfView = fov
 
-	focus = focus:Lerp(target, 1 - math.exp(-22 * dt))
+	if ragdolled then
+		-- Follow the rendered body rather than a delayed world-space focus.
+		-- Smooth only the transition offset, not the falling body's translation.
+		if not wasRagdolled then
+			ragdollOffset = focus - target
+			if ragdollOffset.Magnitude > 2 then ragdollOffset = ragdollOffset.Unit * 2 end
+		end
+		ragdollOffset *= math.exp(-24 * dt)
+		focus = target + ragdollOffset
+	elseif wasRagdolled then
+		focus = target
+	else
+		focus = focus:Lerp(target, 1 - math.exp(-22 * dt))
+	end
+	wasRagdolled = ragdolled
 	local rotation = CFrame.fromOrientation(-pitch, yaw, 0)
 	local offset = rotation:VectorToWorldSpace(Vector3.new(0, 0, distance))
 

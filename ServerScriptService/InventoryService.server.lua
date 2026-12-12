@@ -28,6 +28,14 @@ local function snapshot(inv, reason)
 	result.Equipped=equipped
 	local bag=bagContainer(inv)
 	if bag then result.Backpack=Containers.Snapshot(bag) end
+	local carried=result.Weight
+	for _,item in ipairs(result.Items) do
+		local storage=Bags.Get(item.Id)
+		if storage then carried+=Containers.Snapshot(storage).Weight end
+	end
+	for _,item in pairs(equipped) do carried+=Items.GetWeight(item.Id) end
+	if result.Backpack then carried+=result.Backpack.Weight end
+	result.CarriedWeight=carried
 	result.Revision=inv.revision
 	result.Error=reason
 	return result
@@ -128,6 +136,7 @@ remote.OnServerInvoke = function(player, action, request)
 		if not called or not applied or inventories[player]~=inv then return snapshot(inv,"Clothing change failed") end
 		assert(Containers.Replace(inv.container,positions),"Equipment layout invariant failed")
 		inv.equipped[slot]=newItem and newItem.Id or nil
+		Bags.Attach(player.Character,inv.equipped.Backpack)
 		inv.revision+=1
 		return snapshot(inv)
 	end

@@ -1,3 +1,4 @@
+local ClothingDatabase = require(script.Parent:WaitForChild("ClothingDatabase"))
 local definitions = {
 	water_bottle = {Name = "Water Bottle", Category = "Consumable", Width = 1, Height = 2, Weight = 0.5, MaxStack = 1, MaxCondition = 100},
 	bandage = {Name = "Bandage", Category = "Medical", Width = 1, Height = 1, Weight = 0.05, MaxStack = 5, MaxCondition = 100},
@@ -10,6 +11,14 @@ local definitions = {
 	test_magazine = {Name = "Test Magazine", Category = "Magazine", Width = 1, Height = 2, Weight = 0.12, MaxStack = 1, MaxCondition = 100},
 	test_ammunition = {Name = "Test Ammunition", Category = "Ammunition", Width = 1, Height = 1, Weight = 0.012, MaxStack = 120, MaxCondition = 100},
 }
+-- Wearable definitions use the same IDs as the appearance database.
+for id, clothing in pairs(ClothingDatabase.Items) do
+	if not clothing.BaseOnly then
+		definitions[id] = {Name = clothing.Name, Category = "Clothing", ClothingSlot = clothing.Slot,
+			Width = 2, Height = 2, Weight = clothing.Slot == "Bottom" and 0.45 or 0.25,
+			MaxStack = 1, MaxCondition = 100}
+	end
+end
 for id, definition in pairs(definitions) do
 	assert(type(id) == "string" and type(definition.Name) == "string" and type(definition.Category) == "string")
 	assert(definition.Width >= 1 and definition.Width % 1 == 0 and definition.Height >= 1 and definition.Height % 1 == 0)

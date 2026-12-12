@@ -35,6 +35,7 @@ local slots = {
 	{Id = "Outerwear", Name = "Outerwear", Part = "UpperTorso", Side = 1, Row = 2},
 	{Id = "Bottom", Name = "Lower Body", Part = "LowerTorso", Side = -1, Row = 3},
 	{Id = "Hands", Name = "Hands", Part = "LeftHand", Side = 1, Row = 3},
+	{Id = "Backpack", Name = "Backpack", Part = "UpperTorso", Side = -1, Row = 4},
 	{Id = "Footwear", Name = "Footwear", Part = "LeftFoot", Side = 1, Row = 4},
 }
 
@@ -64,8 +65,8 @@ local function refresh()
 	local ready = character and character:GetAttribute("WardrobeReady") == true
 	for _, slot in ipairs(slots) do
 		local item = database.GetItem(player:GetAttribute("Clothing_" .. slot.Id) or "")
-		local available = database.GetSlot(slot.Id) ~= nil
-		local equipped = item and not item.BaseOnly
+		local available = slot.Id == "Backpack" or database.GetSlot(slot.Id) ~= nil
+		local equipped = (item and not item.BaseOnly) or (slot.Id == "Backpack" and (player:GetAttribute("Clothing_Backpack") or "") ~= "")
 		slot.Button.BackgroundColor3 = equipped and green or grey
 		local icon = slot.Button:FindFirstChild("SMIcon")
 		if icon then for _, line in ipairs(icon:GetChildren()) do if line:IsA("Frame") then line.BackgroundTransparency = available and 0 or .65 end end end
@@ -79,7 +80,7 @@ for _, slot in ipairs(slots) do
 	local object = button(overlay, slot.Name)
 	object.Name = "ClothingSlot_" .. slot.Id
 	object.AnchorPoint = Vector2.new(0.5, 0.5)
-	Theme.Icon(object, slot.Id)
+	Theme.Icon(object, slot.Id == "Backpack" and "Inventory" or slot.Id)
 	object.TextWrapped = true
 	rounded(object, UDim.new(0, 3))
 	local stroke = Instance.new("UIStroke")
@@ -91,7 +92,7 @@ for _, slot in ipairs(slots) do
 	object.Activated:Connect(function()
 		slotAction:Fire(slot.Id)
 	end)
-	if database.GetSlot(slot.Id) then
+	if slot.Id == "Backpack" or database.GetSlot(slot.Id) then
 		player:GetAttributeChangedSignal("Clothing_" .. slot.Id):Connect(refresh)
 	end
 end

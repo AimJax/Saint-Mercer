@@ -197,8 +197,8 @@ RunService.Heartbeat:Connect(function(dt)
 			local velocity = r.root.AssemblyLinearVelocity
 			if velocity.Y < -20 then
 				local age = os.clock() - r.airStart
-				local phase = age * 7 + r.flailPhase
-				local envelope = math.clamp(age / 0.18, 0, 1) * math.clamp((-velocity.Y - 20) / 45, 0, 1)
+				local phase = age * 10 + r.flailPhase
+				local envelope = math.clamp(age / 0.09, 0, 1) * math.clamp((-velocity.Y - 20) / 30, 0, 1)
 				for part in pairs(r.parts) do
 					local name = part.Name
 					local arm = name:find("UpperArm") ~= nil
@@ -206,17 +206,17 @@ RunService.Heartbeat:Connect(function(dt)
 					if part.Parent and (arm or leg) then
 						local side = name:find("Left") and -1 or 1
 						local wave = math.sin(phase + (side == 1 and math.pi or 0) + (leg and 0.8 or 0))
-						local localAxis = Vector3.new(wave * (arm and 1 or 0.65), side * 0.15, side * (0.35 + 0.2 * math.cos(phase)))
+						local localAxis = Vector3.new(wave * (arm and 1 or 0.85), side * 0.25, side * (0.55 + 0.35 * math.cos(phase)))
 						local axis = r.root.CFrame:VectorToWorldSpace(localAxis)
 						local angular = part.AssemblyAngularVelocity
-						if angular.Magnitude < 9 then
-							part:ApplyAngularImpulse(axis * part.AssemblyMass * envelope * 0.7)
+						if angular.Magnitude < 13 then
+							part:ApplyAngularImpulse(axis * part.AssemblyMass * envelope * (arm and 2.1 or 1.7))
 						end
 					end
 				end
-				if age < 0.3 and r.root.AssemblyAngularVelocity.Magnitude < 5 then
+				if age < 0.3 and r.root.AssemblyAngularVelocity.Magnitude < 6 then
 					local axis = r.root.CFrame:VectorToWorldSpace(Vector3.new(0.4, 0, r.flailDirection * 0.35))
-					r.root:ApplyAngularImpulse(axis * r.root.AssemblyMass * 0.35)
+					r.root:ApplyAngularImpulse(axis * r.root.AssemblyMass * 0.55)
 				end
 			end
 			continue

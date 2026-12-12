@@ -31,7 +31,7 @@ local rotate=button(panel,"Rotate [R]",UDim2.fromOffset(18,429),UDim2.fromOffset
 local split=button(panel,"Split 1",UDim2.fromOffset(146,429),UDim2.fromOffset(110,26))
 local merge=button(panel,"Merge",UDim2.fromOffset(264,429),UDim2.fromOffset(110,26))
 local shortcut=new("ScreenGui",pg,{Name="SMInventoryShortcut",ResetOnSpawn=false,DisplayOrder=4})
-local toggle=button(shortcut,"INV",UDim2.new(1,-68,0,60),UDim2.fromOffset(52,36))
+local toggle=button(shortcut,"INV",UDim2.new(1,-98,0,60),UDim2.fromOffset(82,36))
 local data,selected,drag,busy,mergeMode=nil,nil,nil,false,false
 local cellW,cellH=63,54
 local function canOpen()
@@ -42,7 +42,7 @@ local function layout()
 	local camera=workspace.CurrentCamera
 	if camera then scale.Scale=math.min(1,(camera.ViewportSize.X-24)/540,(camera.ViewportSize.Y-24)/465) end
 	toggle.Visible=not gui.Enabled and not Input.IsWardrobeOpen()
-	toggle.Text=Input.IsTouch() and "INV" or "INV [I]"
+	toggle.Text=Input.IsTouch() and "INV" or "INV [TAB]"
 end
 local function find(id)
 	for _,item in ipairs(data and data.Items or {}) do if item.Id==id then return item end end
@@ -149,7 +149,7 @@ CAS:BindActionAtPriority("SMInventoryToggle",function(_,state)
 	if UIS:GetFocusedTextBox() then return Enum.ContextActionResult.Pass end
 	if state==Enum.UserInputState.Begin then setOpen(not gui.Enabled) end
 	return Enum.ContextActionResult.Sink
-end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.I)
+end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.Tab)
 UIS.InputBegan:Connect(function(input,processed)
 	if not processed and gui.Enabled and input.KeyCode==Enum.KeyCode.R then rotateItem() end
 end)
@@ -165,6 +165,16 @@ local function bindCamera()
 end
 workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindCamera)
 bindCamera()
-pcall(function() StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack,false) end)
+task.spawn(function()
+	for attempt=1,20 do
+		local ok=pcall(function()
+			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack,false)
+			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList,false)
+		end)
+		if ok then return end
+		task.wait(0.25)
+	end
+	warn("[Inventory] Could not disable default Roblox player list")
+end)
 player.CharacterAdded:Connect(function() setOpen(false) end)
-print("[Inventory] Controller ready; I or INV button")
+print("[Inventory] Controller ready; Tab or INV button")

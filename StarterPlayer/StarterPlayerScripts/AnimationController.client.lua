@@ -4,6 +4,9 @@ local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
 local config = require(ReplicatedStorage:WaitForChild("AnimationConfig"))
+local footsteps = require(script.Parent:WaitForChild("FootstepController"))
+local muteConnection
+local markerConnections = {}
 local character
 local humanoid
 local root
@@ -23,6 +26,9 @@ local ready = false
 
 local function cleanup(restoreDefault)
 	ready = false
+	if muteConnection then muteConnection:Disconnect(); muteConnection = nil end
+	for _, connection in ipairs(markerConnections) do connection:Disconnect() end
+	table.clear(markerConnections)
 	if stateConnection then stateConnection:Disconnect(); stateConnection = nil end
 	if deathConnection then deathConnection:Disconnect(); deathConnection = nil end
 	if animateConnection then animateConnection:Disconnect(); animateConnection = nil end
@@ -117,6 +123,18 @@ local function bind(model)
 	end
 
 	tracks = loaded
+	muteConnection = footsteps.MuteDefault(model)
+	for _, name in ipairs({"Walk", "Sprint"}) do
+		local track = tracks[name]
+		for _, foot in ipairs({"LeftFoot", "RightFoot"}) do
+			table.insert(markerConnections, track:GetMarkerReachedSignal(foot .. "step"):Connect(function()
+				local gui = player.PlayerGui:FindFirstChild("Wardrobe")
+				if ready and current == track and not (gui and gui.Enabled) then
+					footsteps.Play(model, foot, false)
+				end
+			end))
+		end
+	end
 	local function disableAnimate(instance)
 		if instance.Name ~= "Animate" or not instance:IsA("LocalScript") then return end
 		defaultAnimate = instance
@@ -141,6 +159,7 @@ local function bind(model)
 			jumpUntil = os.clock() + math.clamp(tracks.Jump.Length, 0.12, 0.35)
 			play("Jump")
 		elseif state == Enum.HumanoidStateType.Landed then
+			footsteps.Play(model, "HumanoidRootPart", true)
 			jumpUntil = 0
 			landingUntil = os.clock() + math.min(tracks.Land.Length, 0.4)
 			if h.MoveDirection.Magnitude < 0.05 then

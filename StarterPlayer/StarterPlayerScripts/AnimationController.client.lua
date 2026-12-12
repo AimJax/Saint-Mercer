@@ -25,10 +25,12 @@ local smoothedSpeed = 0
 local ready = false
 local lastStepAt = -math.huge
 local fallSpeed = 0
+local HARD_LANDING_SPEED = 65
 
 local function cleanup(restoreDefault)
 	ready = false
 	fallSpeed = 0
+	if humanoid then humanoid:SetAttribute("SMHardLandingUntil", 0) end
 	if muteConnection then muteConnection:Disconnect(); muteConnection = nil end
 	for _, connection in ipairs(markerConnections) do connection:Disconnect() end
 	table.clear(markerConnections)
@@ -180,8 +182,12 @@ local function bind(model)
 				footsteps.Play(model, "HumanoidRootPart", true, false, impactSpeed)
 			end
 			jumpUntil = 0
-			landingUntil = os.clock() + math.min(tracks.Land.Length, 0.4)
-			if h.MoveDirection.Magnitude < 0.05 then
+			local hard = impactSpeed >= HARD_LANDING_SPEED
+			landingUntil = os.clock() + math.min(tracks.Land.Length, hard and 0.55 or 0.4)
+			if hard then
+				h:SetAttribute("SMHardLandingUntil", landingUntil)
+				play("Land")
+			elseif h.MoveDirection.Magnitude < 0.05 then
 				play("Land")
 			else
 				landingUntil = 0
@@ -217,11 +223,11 @@ RunService.Heartbeat:Connect(function(dt)
 		if current then current:Stop(config.FadeTime); current = nil; currentName = nil end
 	elseif state == Enum.HumanoidStateType.Climbing then
 		play("Climb", math.clamp(math.abs(velocity.Y) / config.Climb.ReferenceSpeed, 0, 2))
-	elseif state == Enum.HumanoidStateType.Jumping or (state == Enum.HumanoidStateType.Freefall and now < jumpUntil) then
+	elseif state == Enum.HumanoidStateType.Jumping or (state == Enum.HumanoidStateType.Freefall and now < jumpUntil and velocity.Y > 0) then
 		play("Jump")
 	elseif state == Enum.HumanoidStateType.Freefall then
 		play("Fall")
-	elseif now < landingUntil and smoothedSpeed < 1.5 and humanoid.MoveDirection.Magnitude < 0.05 then
+	elseif now < landingUntil and ((humanoid:GetAttribute("SMHardLandingUntil") or 0) > now or (smoothedSpeed < 1.5 and humanoid.MoveDirection.Magnitude < 0.05)) then
 		play("Land")
 	else
 		landingUntil = 0

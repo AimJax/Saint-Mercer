@@ -18,6 +18,7 @@ PPS.PromptShown:Connect(function(prompt,inputType)
 	if not prompt:GetAttribute("SMItemPrompt") or prompt.Style~=Enum.ProximityPromptStyle.Custom then return end
 	remove(prompt)
 	local touch=inputType==Enum.ProximityPromptInputType.Touch
+	local inspect=prompt:GetAttribute("SMInspect")==true
 	local billboard=Instance.new("BillboardGui")
 	billboard.Name="SMItemPrompt"
 	billboard.Adornee=prompt.Parent
@@ -54,7 +55,7 @@ PPS.PromptShown:Connect(function(prompt,inputType)
 	end
 	billboard.StudsOffsetWorldSpace=Vector3.zero
 	billboard.StudsOffset=Vector3.zero
-	billboard.SizeOffset=Vector2.new(0,touch and 1.0 or 1.65)
+	billboard.SizeOffset=Vector2.new(0,(touch and 1.0 or 1.65)+(inspect and 1.05 or 0))
 	billboard.AlwaysOnTop=true
 	billboard.Active=true
 	billboard.Parent=pg
@@ -76,7 +77,7 @@ PPS.PromptShown:Connect(function(prompt,inputType)
 	label.TextXAlignment=Enum.TextXAlignment.Center
 	label.TextYAlignment=Enum.TextYAlignment.Center
 	local key=inputType==Enum.ProximityPromptInputType.Gamepad and prompt.GamepadKeyCode.Name or prompt.KeyboardKeyCode.Name
-	label.Text=(touch and "+  " or "["..key.."]  ")..prompt.ObjectText
+	label.Text=(touch and (inspect and "Open  " or "+  ") or "["..key.."]  ")..(inspect and "Inspect" or prompt.ObjectText)
 	label.Parent=button
 	local entry={gui=billboard,anchor=anchor,connections={},pressed=false}
 	active[prompt]=entry

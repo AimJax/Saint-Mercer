@@ -121,6 +121,8 @@ RunService.PreSimulation:Connect(function(dt)
 	local alpha = 1 - math.exp(-(allowed and RESPONSE or RETURN_RESPONSE) * dt)
 	yaw += (targetYaw - yaw) * alpha
 	pitch += (targetPitch - pitch) * alpha
+	character:SetAttribute("SMPoseHeadYaw", yaw)
+	character:SetAttribute("SMPoseHeadPitch", pitch)
 	lastOffset = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0)
 	joint.Transform = joint.Transform * lastOffset
 end)

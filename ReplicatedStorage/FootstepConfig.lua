@@ -3,5 +3,5 @@ return {
 	SampleDuration = 0.16,
 	Volume = 0.45,
 	Debug = false,
-	SurfaceDebug = true,
+	SurfaceDebug = false,
 }

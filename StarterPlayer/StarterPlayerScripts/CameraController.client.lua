@@ -5,7 +5,9 @@ local GuiService = game:GetService("GuiService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
+local Input = require(script.Parent:WaitForChild("InputController"))
 local SENSITIVITY = 0.003
+local TOUCH_SENSITIVITY = 0.004
 local MIN_DISTANCE = 6
 local MAX_DISTANCE = 16
 local BASE_FOV = 70
@@ -52,7 +54,7 @@ GuiService.MenuClosed:Connect(function()
 end)
 
 UserInputService.InputChanged:Connect(function(input, processed)
-	if processed or not active or wardrobeOpen() or menuOpen or not windowFocused or UserInputService:GetFocusedTextBox() then return end
+	if processed or Input.IsTouch() or not active or wardrobeOpen() or menuOpen or not windowFocused or UserInputService:GetFocusedTextBox() then return end
 	if input.UserInputType == Enum.UserInputType.MouseWheel then
 		distance = math.clamp(distance - input.Position.Z * 1.5, MIN_DISTANCE, MAX_DISTANCE)
 	end
@@ -89,8 +91,14 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	active = true
 	camera.CameraType = Enum.CameraType.Scriptable
 
-	local capture = windowFocused and not menuOpen and not UserInputService:GetFocusedTextBox()
-	if capture then
+	local capture = Input.CanLook()
+	local touchDelta, touchZoom = Input.ConsumeLook()
+	if capture and Input.IsTouch() then
+		releaseMouse()
+		yaw -= touchDelta.X * TOUCH_SENSITIVITY
+		pitch = math.clamp(pitch + touchDelta.Y * TOUCH_SENSITIVITY, math.rad(-35), math.rad(65))
+		distance = math.clamp(distance + touchZoom, MIN_DISTANCE, MAX_DISTANCE)
+	elseif capture then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 		UserInputService.MouseIconEnabled = false
 		local delta = UserInputService:GetMouseDelta()

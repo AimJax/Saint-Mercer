@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 local player = Players.LocalPlayer
 local config = require(ReplicatedStorage:WaitForChild("AnimationConfig"))
 local footsteps = require(script.Parent:WaitForChild("FootstepController"))
+local CharacterState = require(script.Parent:WaitForChild("CharacterState"))
 local muteConnection
 local markerConnections = {}
 local character
@@ -242,7 +243,8 @@ RunService.Heartbeat:Connect(function(dt)
 	local horizontal = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 	smoothedSpeed += (horizontal - smoothedSpeed) * (1 - math.exp(-15 * dt))
 
-	if state == Enum.HumanoidStateType.Seated or state == Enum.HumanoidStateType.Swimming or state == Enum.HumanoidStateType.PlatformStanding or state == Enum.HumanoidStateType.Ragdoll or state == Enum.HumanoidStateType.FallingDown then
+	local resolved = CharacterState.Resolve(humanoid, false, now)
+	if CharacterState.SuspendsAnimation(resolved) then
 		if current then current:Stop(config.FadeTime); current = nil; currentName = nil end
 	elseif state == Enum.HumanoidStateType.Climbing then
 		play("Climb", math.clamp(math.abs(velocity.Y) / config.Climb.ReferenceSpeed, 0, 2))
@@ -262,7 +264,7 @@ RunService.Heartbeat:Connect(function(dt)
 		elseif currentName == "Fall" then
 			play("Fall")
 		end
-	elseif now < landingUntil and ((humanoid:GetAttribute("SMHardLandingUntil") or 0) > now or (smoothedSpeed < 1.5 and humanoid.MoveDirection.Magnitude < 0.05)) then
+	elseif now < landingUntil and (resolved == "Recovering" or (smoothedSpeed < 1.5 and humanoid.MoveDirection.Magnitude < 0.05)) then
 		play("Land")
 	else
 		landingUntil = 0

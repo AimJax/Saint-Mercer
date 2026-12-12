@@ -267,7 +267,7 @@ local function beginDrag(item,input)
 	local tile=tiles[item.Id]
 	drag={Id=item.Id,Input=input,Start=p,Position=p,Rotated=item.Rotated,Tile=tile,Active=false,OriginalPosition=tile.Position,OriginalSize=tile.Size,OriginalColor=tile.BackgroundColor3,OriginalZ=tile.ZIndex}
 end
-local function clearDrag()
+local function clearDrag(pending)
 	resetShading()
 	if drag and drag.Ghost then drag.Ghost:Destroy() end
 	scroll.ScrollingEnabled=multiple()~=nil
@@ -278,7 +278,7 @@ local function clearDrag()
 		tile.Size=drag.OriginalSize
 		tile.BackgroundColor3=drag.OriginalColor
 		tile.ZIndex=drag.OriginalZ
-		tile.Visible=true
+		tile.Visible=not pending
 		tile.AutoButtonColor=true
 	end
 	drag=nil
@@ -392,7 +392,12 @@ local function drawSection(targetGrid,section)
 		new("UICorner",tile,{CornerRadius=UDim.new(0,3)})
 		new("UIStroke",tile,{Color=Theme.Line,Thickness=1,Transparency=.35,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
 		tile.InputBegan:Connect(function(input)
-			if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then beginDrag(item,input)
+			if input.UserInputType==Enum.UserInputType.MouseButton1 and (UIS:IsKeyDown(Enum.KeyCode.LeftShift) or UIS:IsKeyDown(Enum.KeyCode.RightShift)) then
+				if busy or drag or dialog then return end
+				clearMenus();choose(item)
+				tile.Visible=false
+				request("QuickTransfer",{Id=item.Id})
+			elseif input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then beginDrag(item,input)
 			elseif input.UserInputType==Enum.UserInputType.MouseButton2 then openMenu(item,point(input)) end
 		end)
 	end
@@ -475,20 +480,20 @@ UIS.InputEnded:Connect(function(input)
 	local item=find(d.Id)
 	local slot=item and clothingTarget(item,d.Position)
 	if slot then
-		clearDrag()
+		clearDrag(true)
 		request("Equip",{Id=d.Id,Slot=slot})
 		return
 	end
 	if action=="Drop" then
-		clearDrag();request("Drop",{Id=d.Id});return
+		clearDrag(true);request("Drop",{Id=d.Id});return
 	end
 	if action=="Store" then
-		clearDrag();request("StoreInBag",{Id=d.Id,Target=target});return
+		clearDrag(true);request("StoreInBag",{Id=d.Id,Target=target});return
 	end
 	if action=="Merge" or action=="Move" then
 		local item,source=find(d.Id)
 		if action=="Move" and source.Id==dest and item.X==x and item.Y==y and item.Rotated==d.Rotated then clearDrag();choose(item);return end
-		clearDrag()
+		clearDrag(true)
 		if action=="Merge" then request("Merge",{Id=d.Id,Target=target})
 		else request("Move",{Id=d.Id,X=x,Y=y,Rotated=d.Rotated,Container=dest}) end
 	else

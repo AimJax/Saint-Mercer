@@ -150,9 +150,7 @@ end)
 
 UIS.InputBegan:Connect(function(input, processed)
 	if processed then return end
-	if input.KeyCode == Enum.KeyCode.U then
-		Input.RequestWardrobe()
-	elseif Input.CanLook() then
+	if Input.CanLook() then
 		if input.KeyCode == Enum.KeyCode.LeftAlt then
 			Input.ToggleWalk()
 		elseif input.KeyCode == Enum.KeyCode.C then

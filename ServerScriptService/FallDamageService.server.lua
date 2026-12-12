@@ -2,6 +2,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local DamageService = require(script.Parent:WaitForChild("DamageService"))
 
+local Ragdoll = require(script.Parent:WaitForChild("RagdollService"))
 local records = {}
 local MIN_DROP = 12
 local MIN_SPEED = 65
@@ -24,6 +25,9 @@ local function land(record, y)
 		h:SetAttribute("SMServerFallDamage", dealt)
 		h:SetAttribute("SMServerFallDrop", math.round(drop))
 		h:SetAttribute("SMServerFallSpeed", math.round(peak))
+		if h.Health > 0 and drop >= 25 and peak >= 85 then
+			Ragdoll.Activate(h, drop >= 60 and 6 or drop >= 40 and 4 or 2)
+		end
 	end
 end
 
@@ -61,7 +65,7 @@ RunService.Heartbeat:Connect(function(dt)
 		local state = h:GetState()
 		local displacement = y - record.lastY
 		record.lastY = y
-		if h.SeatPart or state == Enum.HumanoidStateType.Swimming or state == Enum.HumanoidStateType.Climbing or root.Anchored or math.abs(displacement) > math.max(25, math.abs(velocity.Y) * dt + 12) then
+		if h:GetAttribute("SMRagdolled") == true or h.SeatPart or state == Enum.HumanoidStateType.Swimming or state == Enum.HumanoidStateType.Climbing or root.Anchored or math.abs(displacement) > math.max(25, math.abs(velocity.Y) * dt + 12) then
 			reset(record)
 			record.groundY = y
 			continue

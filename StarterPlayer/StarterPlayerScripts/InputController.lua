@@ -13,7 +13,7 @@ Input.WardrobeRequested = wardrobe.Event
 
 local walking = false
 local sprintHeld = false
-local sprintToggle = false
+local mobileSprintHeld = false
 local touchMode = UIS.TouchEnabled and UIS.PreferredInput == Enum.PreferredInput.Touch
 local menuOpen = false
 local focused = true
@@ -79,7 +79,7 @@ end)
 task.defer(bindJumpButton)
 
 function Input.GetGait()
-	return walking, sprintHeld or sprintToggle
+	return walking, sprintHeld or mobileSprintHeld
 end
 
 local function clearTouches()
@@ -92,21 +92,21 @@ end
 
 function Input.ResetSprint()
 	sprintHeld = false
-	sprintToggle = false
+	mobileSprintHeld = false
 	changed:Fire()
 end
 
 function Input.ToggleWalk()
 	if not Input.CanLook() then return end
 	walking = not walking
-	sprintToggle = false
+	mobileSprintHeld = false
 	changed:Fire()
 end
 
-function Input.ToggleSprint()
-	if not Input.CanLook() then return end
-	sprintToggle = not sprintToggle
-	if sprintToggle then walking = false end
+function Input.SetMobileSprint(held)
+	held = held == true and touchMode and Input.CanLook()
+	if mobileSprintHeld == held then return end
+	mobileSprintHeld = held
 	changed:Fire()
 end
 

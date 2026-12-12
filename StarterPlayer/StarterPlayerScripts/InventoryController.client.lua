@@ -279,7 +279,7 @@ local function clearDrag(pending)
 		tile.BackgroundColor3=drag.OriginalColor
 		tile.ZIndex=drag.OriginalZ
 		tile.Visible=not pending
-		tile.AutoButtonColor=true
+		tile.AutoButtonColor=false
 	end
 	drag=nil
 end
@@ -388,7 +388,7 @@ local function drawSection(targetGrid,section)
 		local w,h=dimensions(item,item.Rotated)
 		local tile=button(targetGrid,d.Name..(item.Quantity>1 and "\n×"..item.Quantity or ""),UDim2.fromOffset((item.X-1)*cellW+1,(item.Y-1)*cellH+1),UDim2.fromOffset(w*cellW-3,h*cellH-3))
 		tiles[item.Id]=tile
-		tile.ZIndex=3;tile.TextWrapped=true;tile.TextSize=12;tile.BackgroundColor3=Theme.Tile
+		tile.ZIndex=3;tile.TextWrapped=true;tile.TextSize=12;tile.BackgroundColor3=Theme.Tile;tile.AutoButtonColor=false
 		new("UICorner",tile,{CornerRadius=UDim.new(0,3)})
 		new("UIStroke",tile,{Color=Theme.Line,Thickness=1,Transparency=.35,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
 		tile.InputBegan:Connect(function(input)

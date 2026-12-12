@@ -416,7 +416,8 @@ local function openMenu(item,pos)
 	local isBag=definitions[item.DefinitionId].ContainerType~=nil
 	local step=mobile() and 48 or 36
 	local menuWidth=mobile() and 184 or 148
-	local menuHeight=4+step*(isBag and 4 or 3)
+	local holdable=definitions[item.DefinitionId].HoldType~=nil
+	local menuHeight=4+step*((isBag or holdable) and 4 or 3)
 	pos=pos-shade.AbsolutePosition
 	if mobile() then pos=pos-Vector2.new(menuWidth/2,menuHeight/2) end
 	context=new("Frame",gui,{Position=UDim2.fromOffset(math.clamp(pos.X,0,math.max(0,viewport.X-menuWidth)),math.clamp(pos.Y,0,math.max(0,viewport.Y-menuHeight))),Size=UDim2.fromOffset(menuWidth,menuHeight),BackgroundColor3=Theme.Panel,BorderSizePixel=0,ZIndex=41,Active=true})
@@ -425,6 +426,10 @@ local function openMenu(item,pos)
 	local drop=menuButton(context,"Drop",4+step,true)
 	local transfer=menuButton(context,"Transfer",4+step*2,multiple()~=nil)
 	if multiple() then transfer.Activated:Connect(function() clearMenus();request("QuickTransfer",{Id=item.Id}) end) end
+	if holdable then
+		local draw=menuButton(context,data.HeldItem==item.Id and "Holster" or "Hold",4+step*3,true)
+		draw.Activated:Connect(function() clearMenus();request("Draw",{Id=item.Id}) end)
+	end
 	if isBag then
 		local inspect=menuButton(context,"Open",4+step*3,true)
 		inspect.Activated:Connect(function() clearMenus();request("Inspect",{Id=item.Id}) end)

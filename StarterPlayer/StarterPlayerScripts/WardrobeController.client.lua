@@ -215,19 +215,26 @@ RunService:BindToRenderStep("SaintMercerClothingOverlay", Enum.RenderPriority.Ca
 	if not camera or not character then return end
 	local viewport=camera.ViewportSize
 	local width=math.max(1,inventory:GetAttribute("PreviewWidth") or viewport.X*.55)
-	local center=width*.5
-	local diameter=math.clamp(math.min(width*.18,viewport.Y*.12),36,62)
-	local radius=math.max(diameter*.65,width*.39)
-	local top=viewport.Y*.23
-	local gap=math.min(viewport.Y*.15,diameter+20)
+	local height=math.max(1,inventory:GetAttribute("PreviewHeight") or viewport.Y)
+	local left=inventory:GetAttribute("PreviewX") or 0
+	local top=inventory:GetAttribute("PreviewY") or 0
+	local touch=Input.IsTouch()
+	local diameter=math.max(12,math.min(touch and 56 or 62,width*.18,height*.20))
+	local gap=math.min(diameter+12,height/4)
+	local firstY=top+height/2-gap*1.5
+	local center=left+width/2
+	local radius=math.max(0,width/2-diameter/2-4)
 	for _,slot in ipairs(slots) do
 		slot.Button.Size=UDim2.fromOffset(diameter,diameter)
-		slot.Button.Position=UDim2.fromOffset(math.clamp(center+slot.Side*radius,diameter/2+4,math.max(diameter/2+4,width-diameter/2-4)),top+(slot.Row-1)*gap)
+		slot.Button.Position=UDim2.fromOffset(center+slot.Side*radius,firstY+(slot.Row-1)*gap)
 	end
 	if selected and list.Visible then
-		local w=math.min(184,width-12)
-		list.Size=UDim2.fromOffset(math.max(60,w),list.Size.Y.Offset)
-		list.Position=UDim2.fromOffset(center,math.clamp(viewport.Y*.81,list.AbsoluteSize.Y/2+8,math.max(list.AbsoluteSize.Y/2+8,viewport.Y-list.AbsoluteSize.Y/2-8)))
+		local w=math.min(184,math.max(1,width-12))
+		local count=0
+		for _ in pairs(itemButtons) do count+=1 end
+		local h=math.min(math.clamp(count*50+10,58,180),math.max(1,height-8))
+		list.Size=UDim2.fromOffset(w,h)
+		list.Position=UDim2.fromOffset(center,top+height-h/2-4)
 	end
 end)
 player.CharacterAdded:Connect(function(character)

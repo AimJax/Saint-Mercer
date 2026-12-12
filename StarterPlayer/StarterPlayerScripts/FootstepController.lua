@@ -252,7 +252,7 @@ function FootstepController.Play(character, footName, impact, received, impactSp
 		if measurement then measurement.peakVoices = math.max(measurement.peakVoices, voices) end
 	end
 	sound.Parent = root
-	local intensity = impact and (0.35 + 1.45 * math.clamp((impactSpeed - 12) / 98, 0, 1)) or (speed >= 18 and 1.05 or speed >= 10 and 0.85 or 0.65)
+	local intensity = impact and (0.35 + 1.45 * math.clamp((impactSpeed - 12) / 68, 0, 1)) or (speed >= 18 and 1.05 or speed >= 10 and 0.85 or 0.65)
 	local gain = (config.SampleGain and config.SampleGain[sound.SoundId]) or 1
 	sound.Volume = math.clamp(config.Volume * deviceGain * gain * intensity * random:NextNumber(0.92, 1.08), 0, 1)
 	sound.PlaybackSpeed = random:NextNumber(0.95, 1.05)

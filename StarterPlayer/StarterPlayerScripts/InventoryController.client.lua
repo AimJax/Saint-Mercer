@@ -405,6 +405,13 @@ render=function()
 end
 UIS.InputChanged:Connect(function(input)
 	if not drag then return end
+	if input.UserInputType==Enum.UserInputType.MouseWheel and gui.Enabled and drag.Active and data and data.Backpack then
+		local old=scroll.CanvasPosition
+		local maxY=math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y)
+		scroll.CanvasPosition=Vector2.new(old.X,math.clamp(old.Y-input.Position.Z*120*scale.Scale,0,maxY))
+		updateDrag()
+		return
+	end
 	if input==drag.Input or input.UserInputType==Enum.UserInputType.MouseMovement and drag.Input.UserInputType==Enum.UserInputType.MouseButton1 then
 		drag.Position=point(input)
 		if drag.Active or (drag.Position-drag.Start).Magnitude>2 then updateDrag() end

@@ -35,8 +35,7 @@ local function bindCharacter(model)
 	root = r
 	speed = 0
 	lastJumpAt = -math.huge
-	Stamina.Reset()
-	Stamina.Step(humanoid, "Grounded", 0, 0)
+	Stamina.Reset(humanoid)
 	Input.ConsumeJump()
 	lastDirection = Vector3.zero
 	humanoid.AutoRotate = false
@@ -85,7 +84,6 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 	humanoid.Jump = canJump
 	if canJump then lastJumpAt = os.clock() end
 	if CharacterState.BlocksMovement(state) then
-		Stamina.Step(humanoid, state, 0, dt)
 		humanoid:SetAttribute("SMTargetSpeed", 0)
 		speed = 0
 		lastDirection = Vector3.zero
@@ -96,7 +94,6 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 	end
 
 	if state == "Seated" then
-		Stamina.Step(humanoid, state, 0, dt)
 		humanoid:SetAttribute("SMTargetSpeed", 0)
 		speed = 0
 		lastDirection = Vector3.zero
@@ -109,10 +106,6 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 	local moving = direction.Magnitude > 0.05
 	local walking, sprinting = Input.GetGait()
 	local target = moving and (sprinting and Stamina.CanSprint() and SPRINT_SPEED or walking and WALK_SPEED or JOG_SPEED) or 0
-	Stamina.Step(humanoid, state, target, dt)
-	if target == SPRINT_SPEED and not Stamina.CanSprint() then
-		target = JOG_SPEED
-	end
 	humanoid:SetAttribute("SMTargetSpeed", target)
 	local rate = target > speed and ACCELERATION or DECELERATION
 	speed = approach(speed, target, rate * math.min(dt, 0.1))

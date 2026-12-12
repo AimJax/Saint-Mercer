@@ -24,24 +24,26 @@ end
 local gui=new("ScreenGui",pg,{Name="SMInventoryUI",ResetOnSpawn=false,IgnoreGuiInset=true,ScreenInsets=Enum.ScreenInsets.None,ClipToDeviceSafeArea=false,DisplayOrder=15,Enabled=false})
 local shade=new("Frame",gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(8,11,14),BackgroundTransparency=0.82,BorderSizePixel=0,Active=true})
 local panel=new("Frame",shade,{AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-24,.5,0),Size=UDim2.fromOffset(516,501),BackgroundColor3=Theme.Panel,BackgroundTransparency=.12,BorderSizePixel=0})
-new("UICorner",panel,{CornerRadius=UDim.new(0,12)})
-new("UIStroke",panel,{Color=Theme.Line,Transparency=.75,Thickness=1})
+new("UICorner",panel,{CornerRadius=UDim.new(0,3)})
+new("UIStroke",panel,{Color=Theme.Line,Transparency=.25,Thickness=1})
 local scale=new("UIScale",panel,{Scale=1})
-local title=new("TextLabel",panel,{Position=UDim2.fromOffset(18,12),Size=UDim2.fromOffset(420,32),BackgroundTransparency=1,Text="INVENTORY",Font=Enum.Font.GothamBold,TextSize=20,TextColor3=Theme.Text,TextXAlignment=Enum.TextXAlignment.Left})
+local title=new("TextLabel",panel,{Position=UDim2.fromOffset(18,12),Size=UDim2.fromOffset(420,32),BackgroundTransparency=1,Text="PERSONAL EQUIPMENT",Font=Enum.Font.GothamBold,TextSize=20,TextColor3=Theme.Text,TextXAlignment=Enum.TextXAlignment.Left})
 local close=button(panel,"X",UDim2.fromOffset(460,12),UDim2.fromOffset(38,32))
-local status=new("TextLabel",panel,{Position=UDim2.fromOffset(18,46),Size=UDim2.fromOffset(480,24),BackgroundTransparency=1,Text="",TextColor3=Color3.fromRGB(168,181,192),TextSize=13,TextXAlignment=Enum.TextXAlignment.Left})
-local grid=new("Frame",panel,{Position=UDim2.fromOffset(18,78),Size=UDim2.fromOffset(480,360),BackgroundColor3=Color3.fromRGB(13,17,20),BorderSizePixel=0,Active=true,ClipsDescendants=true})
-local info=new("TextLabel",panel,{Position=UDim2.fromOffset(18,441),Size=UDim2.fromOffset(480,20),BackgroundTransparency=1,Text="",TextSize=12,TextColor3=Color3.fromRGB(192,202,212),TextXAlignment=Enum.TextXAlignment.Left})
+local status=new("TextLabel",panel,{Position=UDim2.fromOffset(18,46),Size=UDim2.fromOffset(480,24),BackgroundTransparency=1,Text="",TextColor3=Theme.Muted,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left})
+local grid=new("Frame",panel,{Position=UDim2.fromOffset(18,78),Size=UDim2.fromOffset(480,360),BackgroundColor3=Theme.Panel,BorderSizePixel=0,Active=true,ClipsDescendants=true})
+local info=new("TextLabel",panel,{Position=UDim2.fromOffset(18,441),Size=UDim2.fromOffset(480,20),BackgroundTransparency=1,Text="",TextSize=12,TextColor3=Theme.Muted,TextXAlignment=Enum.TextXAlignment.Left})
 local rotate=button(panel,"Rotate [R]",UDim2.fromOffset(18,465),UDim2.fromOffset(120,26))
 local actions=button(panel,"Actions",UDim2.fromOffset(146,465),UDim2.fromOffset(110,26))
-for _,object in ipairs({close,rotate,actions}) do new("UICorner",object,{CornerRadius=UDim.new(0,5)}) end
+for _,object in ipairs({close,rotate,actions}) do new("UICorner",object,{CornerRadius=UDim.new(0,3)}) end
 actions.Visible=Input.IsTouch()
 local shortcut=new("ScreenGui",pg,{Name="SMInventoryShortcut",ResetOnSpawn=false,DisplayOrder=4})
-local toggle=button(shortcut,"INV",UDim2.new(1,-98,0,60),UDim2.fromOffset(82,36))
+local toggle=button(shortcut,"INV",UDim2.new(1,-62,0,60),UDim2.fromOffset(44,44))
 Theme.Icon(close,"Close")
 Theme.Icon(rotate,"Rotate")
 Theme.Icon(actions,"Utility")
 Theme.Icon(toggle,"Inventory")
+new("UIStroke",toggle,{Color=Theme.Line,Transparency=.35,Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+new("UICorner",toggle,{CornerRadius=UDim.new(0,4)})
 local data,selected,drag,busy=nil,nil,nil,false
 local context,dialog
 local clothingOverlay
@@ -95,8 +97,7 @@ local function resetShading()
 end
 local RunService=game:GetService("RunService")
 local function mousePoint()
-	local inset=GuiService:GetGuiInset()
-	return UIS:GetMouseLocation()-inset
+	return UIS:GetMouseLocation()
 end
 local function point(input)
 	if input.UserInputType==Enum.UserInputType.Touch then return Vector2.new(input.Position.X,input.Position.Y) end
@@ -180,7 +181,7 @@ local function updateDrag()
 		for cy=y,y+h-1 do for cx=x,x+w-1 do
 			local cell=cells[(cy-1)*data.Width+cx]
 			if cell then
-				cell.BackgroundColor3=action=="Invalid" and Color3.fromRGB(10,12,14) or Color3.fromRGB(15,19,22)
+				cell.BackgroundColor3=action=="Invalid" and Theme.Danger or Theme.Active
 				table.insert(shaded,cell)
 			end
 		end end
@@ -239,7 +240,7 @@ render=function()
 	table.clear(cells)
 	for _,child in ipairs(grid:GetChildren()) do child:Destroy() end
 	if not data then return end
-	status.Text=string.format("TEST STORAGE   |   %.2f kg   |   %d x %d",data.Weight,data.Width,data.Height)
+	status.Text=string.format("STORAGE   |   %.2f kg   |   %d x %d",data.Weight,data.Width,data.Height)
 	for y=1,data.Height do for x=1,data.Width do
 		cells[(y-1)*data.Width+x]=new("Frame",grid,{Position=UDim2.fromOffset((x-1)*cellW,(y-1)*cellH),Size=UDim2.fromOffset(cellW-1,cellH-1),BackgroundColor3=Theme.Cell,BorderSizePixel=0})
 	end end
@@ -301,7 +302,7 @@ rotate.Activated:Connect(rotateItem)
 actions.Activated:Connect(function() local item=find(selected);if item then openMenu(item,actions.AbsolutePosition) end end)
 local previewCamera
 local function setOpen(open)
-	if open and not canOpen() then warn("[Inventory] Open blocked: character unavailable, seated, ragdolled or wardrobe open"); return end
+	if open and not canOpen() then warn("[Inventory] Open blocked: character unavailable, seated or ragdolled"); return end
 	clearDrag()
 	clearMenus()
 	if not open and previewCamera then

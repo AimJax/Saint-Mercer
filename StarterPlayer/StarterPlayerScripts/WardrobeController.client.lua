@@ -112,6 +112,12 @@ local itemButtons = {}
 local lastRequest = -math.huge
 local savedCamera
 local readyConnection
+local renderName = "SaintMercerWardrobe"
+local renderWardrobe
+local lastViewport
+local diameter, spacing, radius, centerX
+local positions = {}
+local openCharacter, openRoot
 
 local function refresh()
 	local character = player.Character
@@ -193,6 +199,8 @@ for _, slot in ipairs(slots) do
 end
 
 local function close()
+	RunService:UnbindFromRenderStep(renderName)
+	openCharacter, openRoot, lastViewport = nil, nil, nil
 	gui.Enabled = false
 	selected = nil
 	list.Visible = false
@@ -214,7 +222,10 @@ local function open()
 	local character = player.Character
 	local camera = workspace.CurrentCamera
 	if not character or not character:GetAttribute("WardrobeReady") or not camera then return end
-	if not character:FindFirstChild("HumanoidRootPart") then return end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	openCharacter, openRoot = character, root
+	lastViewport = nil
 	savedCamera = {
 		Camera = camera,
 		Type = camera.CameraType,
@@ -227,14 +238,14 @@ local function open()
 	camera.FieldOfView = 45
 	gui.Enabled = true
 	refresh()
+	RunService:BindToRenderStep(renderName, Enum.RenderPriority.Camera.Value + 1, renderWardrobe)
 end
 
-RunService:BindToRenderStep("SaintMercerWardrobe", Enum.RenderPriority.Camera.Value + 1, function()
-	if not gui.Enabled then return end
-	local character = player.Character
+renderWardrobe = function()
+	local character = openCharacter
 	local camera = workspace.CurrentCamera
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if not root or not savedCamera or camera ~= savedCamera.Camera then
+	local root = openRoot
+	if not gui.Enabled or character ~= player.Character or not root or not root:IsDescendantOf(character) or not savedCamera or camera ~= savedCamera.Camera then
 		close()
 		return
 	end
@@ -247,11 +258,18 @@ RunService:BindToRenderStep("SaintMercerWardrobe", Enum.RenderPriority.Camera.Va
 
 	closeButton.Visible = Input.IsTouch()
 	hint.Visible = not Input.IsTouch()
-	local diameter = math.clamp(math.floor((viewport.Y - 112) / 4 - 9), 44, 76)
-	local spacing = diameter + 9
-	local radius = math.clamp(viewport.X * 0.18, 85, 220)
-	local centerX = viewport.X * 0.5
-	local positions = {}
+	if viewport ~= lastViewport then
+		lastViewport = viewport
+		diameter = math.clamp(math.floor((viewport.Y - 112) / 4 - 9), 44, 76)
+		spacing = diameter + 9
+		radius = math.clamp(viewport.X * 0.18, 85, 220)
+		centerX = viewport.X * 0.5
+		for _, slot in ipairs(slots) do
+			slot.Button.Size = UDim2.fromOffset(diameter, diameter)
+			slot.Button.TextSize = diameter < 60 and 10 or 12
+		end
+	end
+	table.clear(positions)
 
 	for _, slot in ipairs(slots) do
 		local part = character:FindFirstChild(slot.Part)
@@ -269,9 +287,8 @@ RunService:BindToRenderStep("SaintMercerWardrobe", Enum.RenderPriority.Camera.Va
 		positions[side] = y
 
 		local x = centerX + side * radius
-		slot.Button.Size = UDim2.fromOffset(diameter, diameter)
-		slot.Button.Position = UDim2.fromOffset(x, y)
-		slot.Button.TextSize = diameter < 60 and 10 or 12
+		local position = UDim2.fromOffset(x, y)
+		if slot.Button.Position ~= position then slot.Button.Position = position end
 	end
 
 	if selected and list.Visible then
@@ -287,7 +304,7 @@ RunService:BindToRenderStep("SaintMercerWardrobe", Enum.RenderPriority.Camera.Va
 			math.clamp(position.Y, size.Y / 2 + 8, math.max(size.Y / 2 + 8, viewport.Y - size.Y / 2 - 8))
 		)
 	end
-end)
+end
 
 Input.WardrobeRequested:Connect(function()
 	if gui.Enabled then close() else open() end
@@ -301,7 +318,10 @@ local function bindCharacter(character)
 	refresh()
 end
 
-player.CharacterRemoving:Connect(close)
+player.CharacterRemoving:Connect(function()
+	close()
+	if readyConnection then readyConnection:Disconnect(); readyConnection = nil end
+end)
 player.CharacterAdded:Connect(bindCharacter)
 if player.Character then bindCharacter(player.Character) end
 refresh()

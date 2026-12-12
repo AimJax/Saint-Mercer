@@ -13,8 +13,48 @@ drops.Name = "SMWorldItems"
 drops.Parent = workspace
 local Containers = require(script.Parent:WaitForChild("ContainerService"))
 local Bags=require(script.Parent:WaitForChild("BackpackService"))
+local Held=require(script.Parent:WaitForChild("HeldItemService"))
+local heldRemote=Instance.new("RemoteEvent")
+heldRemote.Name="SMHeldAction"
 local function bagContainer(inv)
 	return inv.equipped.Backpack and Bags.Get(inv.equipped.Backpack)
+end
+local function carriedHoldable(inv,id)
+	if type(id)~="string" then return nil end
+	local item=Items.Get(id)
+	local location=Containers.GetLocation(id)
+	if not item or not location or (location~=inv.container and location~=bagContainer(inv)) then return nil end
+	local d=Definitions[item.DefinitionId]
+	if d and d.HoldType then return d end
+end
+local function publishHeld(inv)
+	local d=carriedHoldable(inv,inv.ready)
+	inv.player:SetAttribute("SMReadyItem",d and d.Name or "")
+	inv.player:SetAttribute("SMHeldItem",inv.held and d and d.Name or "")
+	inv.player:SetAttribute("SMHeldKind",inv.held and d and d.HoldType or "")
+end
+local function holster(inv)
+	inv.held=nil
+	Held.Clear(inv.player.Character)
+	publishHeld(inv)
+end
+local function reconcileHeld(inv)
+	if inv.ready and not carriedHoldable(inv,inv.ready) then
+		inv.ready=nil
+		holster(inv)
+	elseif inv.held and (inv.held~=inv.ready or not Held.CanDraw(inv.player.Character) or not inv.player.Character:FindFirstChild("SMHeldItem")) then
+		holster(inv)
+	end
+end
+local function drawHeld(inv,id)
+	local d=carriedHoldable(inv,id)
+	if not d or not Held.CanDraw(inv.player.Character) then return false end
+	if inv.held==id then holster(inv);return true end
+	if not Held.Attach(inv.player.Character,d.HoldType) then return false end
+	inv.ready=id
+	inv.held=id
+	publishHeld(inv)
+	return true
 end
 local worldBags={}
 local opened=Instance.new("RemoteEvent")
@@ -57,10 +97,13 @@ end
 local QA = RunService:IsStudio() or game.PlaceId == 133351465612805
 local function integer(v) return type(v) == "number" and v >= 1 and v <= 120 and v % 1 == 0 end
 local function snapshot(inv, reason)
+	reconcileHeld(inv)
 	local result=Containers.Snapshot(inv.container)
 	local equipped={}
 	for slot,id in pairs(inv.equipped) do equipped[slot]=Items.Get(id) end
 	result.Equipped=equipped
+	result.ReadyItem=inv.ready
+	result.HeldItem=inv.held
 	local inspect=inspected(inv)
 	if inspect then
 		result.Inspected=Containers.Snapshot(inspect)
@@ -85,7 +128,11 @@ local function setup(player)
 	if inventories[player] then return end
 	local inv = {player=player,container=assert(Containers.Create("Personal",player.UserId)),equipped={},revision=0,last=0,busy=false}
 	inventories[player] = inv
+	publishHeld(inv)
 	local function attach(character)
+		inv.held=nil
+		Held.Clear(character)
+		publishHeld(inv)
 		character:WaitForChild("UpperTorso",10)
 		if inventories[player]~=inv or player.Character~=character then return end
 		local function refresh() if character:GetAttribute("WardrobeReady") then Bags.Attach(character,inv.equipped.Backpack) end end
@@ -132,7 +179,13 @@ remote.OnServerInvoke = function(player, action, request)
 	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if not h or h.Health<=0 or h:GetAttribute("SMRagdolled") then return snapshot(inv,"Unavailable") end
 	if type(request)~="table" or request.Revision~=inv.revision then return snapshot(inv,"Invalid or stale request") end
-	if action=="Inspect" then
+	if action=="Draw" then
+		if not drawHeld(inv,request.Id) then return snapshot(inv,"Cannot hold item") end
+		return snapshot(inv)
+	elseif action=="Holster" then
+		holster(inv)
+		return snapshot(inv)
+	elseif action=="Inspect" then
 		if not canInspect(inv,request.Id) then return snapshot(inv,"Bag unavailable") end
 		inv.inspect=request.Id
 		inv.revision+=1
@@ -363,4 +416,28 @@ remote.OnServerInvoke = function(player, action, request)
 	changed(inv,source,affectedDest)
 	return snapshot(inv)
 end
+heldRemote.OnServerEvent:Connect(function(player,action)
+	local inv=inventories[player]
+	if not inv or inv.busy or type(action)~="string" then return end
+	local now=os.clock()
+	if now-(inv.lastHeld or 0)<.18 then return end
+	inv.lastHeld=now
+	reconcileHeld(inv)
+	if action=="Toggle" then
+		if inv.held then holster(inv)
+		elseif inv.ready then drawHeld(inv,inv.ready) end
+	elseif action=="Use" and inv.held then
+		local d=carriedHoldable(inv,inv.held)
+		if d then Held.Use(player.Character,d.HoldType) end
+	end
+end)
+-- Cancel held state when incapacitated or ownership changes, even while the UI is closed.
+local elapsed=0
+RunService.Heartbeat:Connect(function(dt)
+	elapsed+=dt
+	if elapsed<.1 then return end
+	elapsed=0
+	for _,inv in pairs(inventories) do reconcileHeld(inv) end
+end)
+heldRemote.Parent=RS
 remote.Parent=RS

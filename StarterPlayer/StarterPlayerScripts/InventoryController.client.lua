@@ -185,6 +185,7 @@ end)
 local tiles={}
 local sweep
 local lastTransferAt=0
+local GuiService=game:GetService("GuiService")
 local cells={}
 local shaded={}
 local function resetShading()
@@ -220,24 +221,29 @@ end
 local function shiftHeld()
 	return UIS:IsKeyDown(Enum.KeyCode.LeftShift) or UIS:IsKeyDown(Enum.KeyCode.RightShift)
 end
+local function cursorPoint()
+	local inset=GuiService:GetGuiInset()
+	return UIS:GetMouseLocation()-inset
+end
 local function queueSweep(p)
 	local state=sweep
-	if not state or not gui.Enabled or not inside(scroll,p) then return end
+	if not state or state.Released or not gui.Enabled or not inside(scroll,p) then return end
 	for id,tile in pairs(tiles) do
 		local item,source=find(id)
-		if item and source.Id==state.Source and tile.Visible and not state.Seen[id] and inside(tile,p) then
-			state.Seen[id]=true
-			table.insert(state.Queue,id)
+		if item and tile.Visible and not state.Seen[id] and inside(tile,p) then
+			if not state.Source then state.Source=source.Id end
+			if source.Id==state.Source then
+				state.Seen[id]=true
+				table.insert(state.Queue,id)
+			end
 			break
 		end
 	end
 end
-local function startSweep(item,p)
-	if busy or drag or dialog then return end
-	local _,source=find(item.Id)
-	if not source then return end
+local function startSweep(p)
+	if drag or dialog or not gui.Enabled then return end
 	clearMenus()
-	sweep={Source=source.Id,Seen={},Queue={}}
+	sweep={Seen={},Queue={}}
 	queueSweep(p)
 end
 local function worldDropTarget(p)
@@ -429,7 +435,7 @@ local function drawSection(targetGrid,section)
 		new("UIStroke",tile,{Color=Theme.Line,Thickness=1,Transparency=.35,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
 		tile.InputBegan:Connect(function(input)
 			if input.UserInputType==Enum.UserInputType.MouseButton1 and (UIS:IsKeyDown(Enum.KeyCode.LeftShift) or UIS:IsKeyDown(Enum.KeyCode.RightShift)) then
-				startSweep(item,point(input))
+				-- Global input handler owns the gesture; never depend on tile lifetime.
 			elseif input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then beginDrag(item,input)
 			elseif input.UserInputType==Enum.UserInputType.MouseButton2 then openMenu(item,point(input)) end
 		end)
@@ -480,7 +486,7 @@ render=function()
 	if data.Error then info.Text=data.Error elseif selected then choose(find(selected)) else info.Text="Select or drag an item" end
 end
 UIS.InputChanged:Connect(function(input)
-	if sweep and input.UserInputType==Enum.UserInputType.MouseMovement and shiftHeld() and UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then queueSweep(point(input)) end
+	if sweep and not sweep.Released and input.UserInputType==Enum.UserInputType.MouseMovement then queueSweep(point(input)) end
 	if not drag then return end
 	if input.UserInputType==Enum.UserInputType.MouseWheel and gui.Enabled and drag.Active and multiple() then
 		local old=scroll.CanvasPosition
@@ -549,6 +555,9 @@ UIS.InputEnded:Connect(function(input)
 	end
 end)
 RunService.RenderStepped:Connect(function(dt)
+	if sweep and not sweep.Released then
+		if shiftHeld() and UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then queueSweep(cursorPoint()) else sweep.Released=true end
+	end
 	if not gui.Enabled or not drag or not drag.Active or not multiple() then return end
 	local p=drag.Position
 	local a,b=scroll.AbsolutePosition,scroll.AbsolutePosition+scroll.AbsoluteSize
@@ -579,8 +588,8 @@ task.spawn(function()
 						local tile=tiles[id]
 						if tile then tile.Visible=false end
 						choose(item)
-						lastTransferAt=os.clock()
 						request("QuickTransfer",{Id=id})
+						lastTransferAt=os.clock()
 					end
 				elseif state.Released then stopSweep() end
 			end
@@ -649,6 +658,10 @@ CAS:BindActionAtPriority("SMInventoryToggle",function(_,state)
 	return Enum.ContextActionResult.Sink
 end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.Tab)
 UIS.InputBegan:Connect(function(input,processed)
+	if gui.Enabled and input.UserInputType==Enum.UserInputType.MouseButton1 and shiftHeld() and not dialog and inside(scroll,point(input)) then
+		startSweep(point(input))
+		return
+	end
 	if context and (input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch) then
 		local p=point(input);local a=context.AbsolutePosition;local b=a+context.AbsoluteSize
 		if p.X<a.X or p.Y<a.Y or p.X>b.X or p.Y>b.Y then clearMenus() end

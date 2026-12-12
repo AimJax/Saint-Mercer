@@ -6,9 +6,12 @@ local Definitions = require(RS:WaitForChild("ItemDefinitions"))
 local remote = Instance.new("RemoteFunction")
 remote.Name = "SMInventory"
 local inventories = {}
+local drops = Instance.new("Folder")
+drops.Name = "SMWorldItems"
+drops.Parent = workspace
 local W, H = 8, 6
 local QA = RunService:IsStudio() or game.PlaceId == 133351465612805
-local function integer(v) return type(v) == "number" and v >= 1 and v <= 100 and v % 1 == 0 end
+local function integer(v) return type(v) == "number" and v >= 1 and v <= 120 and v % 1 == 0 end
 local function dimensions(item, rotated)
 	local d = Definitions[item.DefinitionId]
 	return rotated and d.Height or d.Width, rotated and d.Width or d.Height
@@ -48,7 +51,7 @@ local function setup(player)
 	local inv = {positions={},revision=0,last=0}
 	inventories[player] = inv
 	if QA then
-		for _, entry in ipairs({{"bandage",5},{"bandage",2},{"medkit",1},{"water_bottle",1},{"flashlight",1},{"test_pistol",1},{"test_magazine",1},{"test_ammunition",40},{"backpack",1}}) do
+		for _, entry in ipairs({{"bandage",5},{"bandage",2},{"medkit",1},{"water_bottle",1},{"flashlight",1},{"test_pistol",1},{"test_magazine",1},{"test_ammunition",40},{"test_ammunition",20},{"backpack",1}}) do
 			local item = Items.Create(entry[1],entry[2])
 			local p = free(inv,item)
 			if p then inv.positions[item.Id]=p else Items.Destroy(item.Id) end
@@ -85,6 +88,48 @@ remote.OnServerInvoke = function(player, action, request)
 		local child=Items.Split(id,request.Quantity)
 		if not child then return snapshot(inv,"Cannot split") end
 		inv.positions[child.Id]=p
+	elseif action=="Drop" then
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if not root then return snapshot(inv,"Unavailable") end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = {player.Character,drops}
+		params.RespectCanCollide = true
+		local ahead = root.Position + root.CFrame.LookVector * 3
+		local floor = workspace:Raycast(ahead + Vector3.new(0,2,0),Vector3.new(0,-10,0),params)
+		if not floor then return snapshot(inv,"No ground") end
+		local part = Instance.new("Part")
+		part.Name = Definitions[item.DefinitionId].Name
+		part.Size = Vector3.new(0.8,0.35,0.8)
+		part.Color = Color3.fromRGB(83,88,92)
+		part.Anchored = true
+		part.CanCollide = false
+		part.Position = floor.Position + Vector3.new(0,0.18,0)
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.ActionText = "Pick up"
+		prompt.ObjectText = part.Name .. " x" .. item.Quantity
+		prompt.MaxActivationDistance = 7
+		prompt.Parent = part
+		local claimed = false
+		inv.positions[id] = nil
+		part.Destroying:Connect(function() if not claimed then Items.Destroy(id) end end)
+		prompt.Triggered:Connect(function(taker)
+			local dest = inventories[taker]
+			local char = taker.Character
+			local th = char and char:FindFirstChildOfClass("Humanoid")
+			local tr = char and char:FindFirstChild("HumanoidRootPart")
+			if claimed or not dest or not th or th.Health <= 0 or th:GetAttribute("SMRagdolled") or not tr or (tr.Position-part.Position).Magnitude > 8 then return end
+			local current = Items.Get(id)
+			if not current then return end
+			local placement = free(dest,current)
+			if not placement then return end
+			claimed = true
+			dest.positions[id] = placement
+			dest.revision += 1
+			part:Destroy()
+		end)
+		part.Parent = drops
+		task.delay(300,function() if part.Parent then part:Destroy() end end)
 	elseif action=="Merge" then
 		if type(request.Target)~="string" or not inv.positions[request.Target] then return snapshot(inv,"Invalid target") end
 		local target,remaining=Items.Merge(request.Target,id)

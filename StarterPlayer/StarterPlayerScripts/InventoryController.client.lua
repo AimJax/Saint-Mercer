@@ -22,17 +22,16 @@ local function button(parent,text,pos,size)
 end
 local gui=new("ScreenGui",pg,{Name="SMInventoryUI",ResetOnSpawn=false,IgnoreGuiInset=true,ScreenInsets=Enum.ScreenInsets.None,ClipToDeviceSafeArea=false,DisplayOrder=15,Enabled=false})
 local shade=new("Frame",gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(8,11,14),BackgroundTransparency=0.82,BorderSizePixel=0,Active=true})
-local panel=new("Frame",shade,{AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-24,.5,0),Size=UDim2.fromOffset(516,501),BackgroundColor3=Theme.Panel,BackgroundTransparency=.12,BorderSizePixel=0})
+local panel=new("Frame",shade,{AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-24,.5,0),Size=UDim2.fromOffset(492,430),BackgroundColor3=Theme.Panel,BackgroundTransparency=.12,BorderSizePixel=0})
 new("UICorner",panel,{CornerRadius=UDim.new(0,3)})
-new("UIStroke",panel,{Color=Theme.Line,Transparency=.25,Thickness=1})
+new("UIStroke",panel,{Color=Theme.Line,Transparency=.55,Thickness=1})
 local scale=new("UIScale",panel,{Scale=1})
-local title=new("TextLabel",panel,{Position=UDim2.fromOffset(18,12),Size=UDim2.fromOffset(420,32),BackgroundTransparency=1,Text="PERSONAL EQUIPMENT",Font=Enum.Font.GothamBold,TextSize=20,TextColor3=Theme.Text,TextXAlignment=Enum.TextXAlignment.Left})
-local close=button(panel,"X",UDim2.fromOffset(460,12),UDim2.fromOffset(38,32))
-local status=new("TextLabel",panel,{Position=UDim2.fromOffset(18,46),Size=UDim2.fromOffset(480,24),BackgroundTransparency=1,Text="",TextColor3=Theme.Muted,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left})
-local grid=new("Frame",panel,{Position=UDim2.fromOffset(18,78),Size=UDim2.fromOffset(480,360),BackgroundColor3=Theme.Panel,BorderSizePixel=0,Active=true,ClipsDescendants=true})
-local info=new("TextLabel",panel,{Position=UDim2.fromOffset(18,441),Size=UDim2.fromOffset(480,20),BackgroundTransparency=1,Text="",TextSize=12,TextColor3=Theme.Muted,TextXAlignment=Enum.TextXAlignment.Left})
-local rotate=button(panel,"Rotate [R]",UDim2.fromOffset(18,465),UDim2.fromOffset(120,26))
-local actions=button(panel,"Actions",UDim2.fromOffset(146,465),UDim2.fromOffset(110,26))
+local close=button(panel,"X",UDim2.fromOffset(454,6),UDim2.fromOffset(32,26))
+local status=new("TextLabel",panel,{Position=UDim2.fromOffset(6,6),Size=UDim2.fromOffset(440,26),BackgroundTransparency=1,Text="",TextColor3=Theme.Muted,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left})
+local grid=new("Frame",panel,{Position=UDim2.fromOffset(6,36),Size=UDim2.fromOffset(480,360),BackgroundColor3=Theme.Panel,BorderSizePixel=0,Active=true,ClipsDescendants=true})
+local info=new("TextLabel",panel,{Position=UDim2.fromOffset(6,398),Size=UDim2.fromOffset(390,26),BackgroundTransparency=1,Text="",TextSize=12,TextTruncate=Enum.TextTruncate.AtEnd,TextColor3=Theme.Muted,TextXAlignment=Enum.TextXAlignment.Left})
+local rotate=button(panel,"Rotate [R]",UDim2.fromOffset(454,398),UDim2.fromOffset(32,26))
+local actions=button(panel,"Actions",UDim2.fromOffset(416,398),UDim2.fromOffset(32,26))
 for _,object in ipairs({close,rotate,actions}) do new("UICorner",object,{CornerRadius=UDim.new(0,3)}) end
 actions.Visible=Input.IsTouch()
 local shortcut=new("ScreenGui",pg,{Name="SMInventoryShortcut",ResetOnSpawn=false,DisplayOrder=4})
@@ -66,7 +65,7 @@ local function layout()
 		local margin=math.clamp(viewport.X*.018,10,24)
 		panel.Position=UDim2.new(1,-margin,.5,0)
 		gui:SetAttribute("PreviewWidth",viewport.X-panel.AbsoluteSize.X-margin)
-		scale.Scale=math.min(1,math.max(.25,(viewport.X*.55-margin*2)/516),math.max(.25,(viewport.Y-32)/501))
+		scale.Scale=math.min(1,math.max(.25,(viewport.X*.55-margin*2)/492),math.max(.25,(viewport.Y-32)/430))
 	end
 	actions.Visible=Input.IsTouch()
 	toggle.Visible=Input.IsTouch() and not gui.Enabled
@@ -241,7 +240,7 @@ render=function()
 	table.clear(cells)
 	for _,child in ipairs(grid:GetChildren()) do child:Destroy() end
 	if not data then return end
-	status.Text=string.format("STORAGE   |   %.2f kg   |   %d x %d",data.Weight,data.Width,data.Height)
+	status.Text=string.format("CAPACITY   |   %.2f kg   |   %d x %d",data.Weight,data.Width,data.Height)
 	for y=1,data.Height do for x=1,data.Width do
 		cells[(y-1)*data.Width+x]=new("Frame",grid,{Position=UDim2.fromOffset((x-1)*cellW,(y-1)*cellH),Size=UDim2.fromOffset(cellW-1,cellH-1),BackgroundColor3=Theme.Cell,BorderSizePixel=0})
 	end end
@@ -352,8 +351,10 @@ RunService:BindToRenderStep("SaintMercerInventory",Enum.RenderPriority.Camera.Va
 	local distance=math.max(10,10*viewport.Y/math.max(viewport.X*available,1))
 	local forward=root.CFrame.LookVector
 	local front=CFrame.lookAt(center+forward*distance,center)
-	local shift=(.5-screenX)*2*distance*math.tan(math.rad(45/2))*viewport.X/math.max(viewport.Y,1)
-	local view=front+front.RightVector*shift
+	-- Keep the camera physically in front of the character. Yaw the optical axis
+	-- instead of translating the camera sideways, so the preview stays head-on.
+	local tangent=(.5-screenX)*2*math.tan(math.rad(45/2))*viewport.X/math.max(viewport.Y,1)
+	local view=front*CFrame.Angles(0,-math.atan(tangent),0)
 	camera.CameraType=Enum.CameraType.Scriptable
 	camera.FieldOfView=45
 	camera.CFrame=view

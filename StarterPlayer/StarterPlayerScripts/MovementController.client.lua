@@ -10,6 +10,7 @@ local SPRINT_SPEED = 22
 local ACCELERATION = 56
 local DECELERATION = 70
 local TURN_RESPONSE = 14
+local JUMP_HEIGHT = 2.2
 
 local character
 local humanoid
@@ -32,6 +33,8 @@ local function bindCharacter(model)
 	lastDirection = Vector3.zero
 	humanoid.AutoRotate = false
 	humanoid.WalkSpeed = JOG_SPEED
+	humanoid.UseJumpPower = false
+	humanoid.JumpHeight = JUMP_HEIGHT
 	humanoid:SetAttribute("SMTargetSpeed", 0)
 	jumpWasEnabled = humanoid:GetStateEnabled(Enum.HumanoidStateType.Jumping)
 	if locked then humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, false) end
@@ -66,7 +69,8 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 		return
 	end
 
-	if locked then
+	local recovering = (humanoid:GetAttribute("SMHardLandingUntil") or 0) > os.clock() and not humanoid.SeatPart
+	if locked or recovering then
 		humanoid:SetAttribute("SMTargetSpeed", 0)
 		speed = 0
 		lastDirection = Vector3.zero

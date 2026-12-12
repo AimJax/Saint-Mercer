@@ -2,11 +2,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ContentProvider = game:GetService("ContentProvider")
 local SoundService = game:GetService("SoundService")
 local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
 
 local config = require(ReplicatedStorage:WaitForChild("FootstepConfig"))
 local library = require(ReplicatedStorage:WaitForChild("FootstepSounds"))
 local SurfaceDetector = require(script.Parent:WaitForChild("SurfaceDetector"))
 local player = Players.LocalPlayer
+local deviceGain = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled and 2.5 or 1
 local remote = ReplicatedStorage:WaitForChild("SMFootstepEvent", 10)
 local FootstepController = {}
 local sessions = {}
@@ -249,7 +251,7 @@ function FootstepController.Play(character, footName, impact, received)
 	sound.Parent = root
 	local intensity = impact and 1.15 or (speed >= 18 and 1.05 or speed >= 10 and 0.85 or 0.65)
 	local gain = (config.SampleGain and config.SampleGain[sound.SoundId]) or 1
-	sound.Volume = math.clamp(config.Volume * gain * intensity * random:NextNumber(0.92, 1.08), 0, 1)
+	sound.Volume = math.clamp(config.Volume * deviceGain * gain * intensity * random:NextNumber(0.92, 1.08), 0, 1)
 	sound.PlaybackSpeed = random:NextNumber(0.95, 1.05)
 	sound.TimePosition = 0
 	sound:Play()

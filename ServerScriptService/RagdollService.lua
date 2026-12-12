@@ -48,7 +48,10 @@ local function connectJoint(r, joint, folder)
 	if not p0:IsDescendantOf(r.character) or not p1:IsDescendantOf(r.character) or p0 == r.root or p1 == r.root then
 		a0:Destroy(); a1:Destroy(); return
 	end
+	local pivot = a1.WorldPosition
+	a0.Position = p0.CFrame:PointToObjectSpace(pivot)
 	local socket = Instance.new("BallSocketConstraint")
+	socket.Enabled = false
 	socket.Attachment0, socket.Attachment1 = a0, a1
 	socket.LimitsEnabled = true
 	local name = joint.Name
@@ -61,8 +64,7 @@ local function connectJoint(r, joint, folder)
 	socket.TwistLowerAngle, socket.TwistUpperAngle = -twist, twist
 	socket.MaxFrictionTorque = shoulder and 5 or hip and 8 or 12
 	socket.Parent = folder
-	table.insert(r.joints, {joint = joint, enabled = joint.Enabled, a0 = a0, a1 = a1})
-	joint.Enabled = false
+	table.insert(r.joints, {joint = joint, enabled = joint.Enabled, a0 = a0, a1 = a1, socket = socket})
 end
 
 function Ragdoll.Activate(h, duration)
@@ -72,6 +74,9 @@ function Ragdoll.Activate(h, duration)
 		r.untilTime = math.max(r.untilTime, os.clock() + duration)
 		return
 	end
+	local linear = r.root.AssemblyLinearVelocity
+	local angular = r.root.AssemblyAngularVelocity
+	local center = r.root.AssemblyCenterOfMass
 	r.active = true
 	r.untilTime = os.clock() + duration
 	r.hipHeight = h.HipHeight
@@ -97,8 +102,22 @@ function Ragdoll.Activate(h, duration)
 			object.CanCollide = object ~= r.root
 		end
 	end
-	ownership(r.root, true)
-	for part in pairs(r.parts) do ownership(part, true) end
+	for _, entry in ipairs(r.joints) do
+		entry.socket.Enabled = true
+	end
+	for _, entry in ipairs(r.joints) do
+		entry.joint.Enabled = false
+	end
+	local assemblies = {}
+	for part in pairs(r.parts) do
+		local assembly = part.AssemblyRootPart or part
+		if not assemblies[assembly] then
+			assemblies[assembly] = true
+			ownership(assembly, true)
+			assembly.AssemblyLinearVelocity = linear + angular:Cross(assembly.AssemblyCenterOfMass - center)
+			assembly.AssemblyAngularVelocity = angular
+		end
+	end
 end
 
 function Ragdoll.BeginAir(h)

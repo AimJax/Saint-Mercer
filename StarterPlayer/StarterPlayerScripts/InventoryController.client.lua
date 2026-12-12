@@ -201,6 +201,7 @@ end)
 local tiles={}
 local sweep
 local touchPan
+local TOUCH_SCROLL_SENSITIVITY=2.0
 local lastTransferAt=0
 local GuiService=game:GetService("GuiService")
 local cells={}
@@ -524,7 +525,7 @@ UIS.InputChanged:Connect(function(input)
 	if touchPan and input==touchPan.Input then
 		local delta=point(input)-touchPan.Start
 		local maxY=math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y)
-		scroll.CanvasPosition=Vector2.new(0,math.clamp(touchPan.Canvas.Y-delta.Y,0,maxY))
+		scroll.CanvasPosition=Vector2.new(0,math.clamp(touchPan.Canvas.Y-delta.Y*TOUCH_SCROLL_SENSITIVITY,0,maxY))
 		return
 	end
 	if not drag then return end
@@ -543,7 +544,7 @@ UIS.InputChanged:Connect(function(input)
 				drag.Scrolling=true
 				scroll.ScrollingEnabled=false
 				local maxY=math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y)
-				scroll.CanvasPosition=Vector2.new(0,math.clamp(drag.StartCanvas.Y-delta.Y,0,maxY))
+				scroll.CanvasPosition=Vector2.new(0,math.clamp(drag.StartCanvas.Y-delta.Y*TOUCH_SCROLL_SENSITIVITY,0,maxY))
 				return
 			end
 		end

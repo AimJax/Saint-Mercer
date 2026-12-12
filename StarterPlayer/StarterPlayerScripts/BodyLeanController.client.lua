@@ -47,10 +47,19 @@ RunService.PreAnimation:Connect(removeOffset)
 
 RunService.PreSimulation:Connect(function(dt)
 	if not character or character ~= player.Character or not humanoid or not root then return end
-	local waist = character:FindFirstChild("Waist", true)
-	if not waist or not waist:IsA("Motor6D") then
+	local waist = joint
+	if not waist or not waist:IsDescendantOf(character) then
+		waist = nil
+		for _, candidate in ipairs(character:GetDescendants()) do
+			if candidate.Name == "Waist" and (candidate:IsA("Motor6D") or candidate:IsA("AnimationConstraint")) then
+				waist = candidate
+				break
+			end
+		end
+	end
+	if not waist then
 		if not reportedMissing then
-			warn("[BodyLean] Waist Motor6D not found")
+			warn("[BodyLean] Waist animation joint not found")
 			reportedMissing = true
 		end
 		reset()
@@ -59,7 +68,7 @@ RunService.PreSimulation:Connect(function(dt)
 	if joint ~= waist then
 		reset()
 		joint = waist
-		print("[BodyLean] Found joint:", waist:GetFullName())
+		print("[BodyLean] Found joint:", waist:GetFullName(), waist.ClassName)
 	end
 
 	local velocity = root.AssemblyLinearVelocity

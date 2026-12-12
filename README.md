@@ -50,6 +50,7 @@ StarterPlayer
     MovementController         (LocalScript)
     CameraController           (LocalScript)
     AnimationController        (LocalScript)
+    BodyLeanController         (LocalScript)
     FootstepController         (ModuleScript)
 ```
 
@@ -122,3 +123,9 @@ GitHub is the source-code repository; Roblox Studio is the runtime editor. There
 ## Third-party asset credits
 
 - **godofsun95** — R15 Animation Pack (candidate locomotion assets, imported for evaluation). Source: [Roblox Developer Forum](https://devforum.roblox.com/t/r15-animation-pack/2690333), file `lol_r15_anims.rbxm`. The source author requests in-game attribution. The imported demo rig is named `godofsun95`; the forum author is currently displayed as `anon91967745`, so confirm the preferred credit name before release. Add in-game credits if any clips are retained. Imported clips: Climb, Fall, Idle, Jump, Land, Sprint, Walk. All seven clips passed developer preview and were published under the developer account with attribution; runtime permissions and gameplay playback remain to be tested.
+
+## Locomotion polish update
+
+- Developer verified improved start/stop transitions and synchronized temporary footstep playback. MovementController exposes intended gait speed; AnimationController selects gait from intent, scales playback by velocity, interrupts landing recovery when moving, and uses a faster stopping threshold.
+- Footstep audio currently uses a single built-in temporary sample and reusable preloaded emitters on HumanoidRootPart. Surface-specific audio and multiplayer footsteps are deferred until environmental development.
+- [BodyLeanController](StarterPlayer/StarterPlayerScripts/BodyLeanController.client.lua): optional additive local R15 Waist Motor6D overlay, using acceleration and turn rate with smoothing. Initial limits are 5 degrees pitch and 8 degrees roll. Suppressed during wardrobe, airborne and seated states. Committed, awaiting Studio playtest; multiplayer replication is not implemented.

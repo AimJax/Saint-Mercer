@@ -155,7 +155,7 @@ function FootstepController.Prepare(character)
 	sessions[character] = {voices = {}, lastImpact = -math.huge, lastSample = nil}
 end
 
-function FootstepController.Play(character, footName, impact, received)
+function FootstepController.Play(character, footName, impact, received, impactSpeed)
 	local session = sessions[character]
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local root = character:FindFirstChild("HumanoidRootPart")
@@ -164,11 +164,14 @@ function FootstepController.Play(character, footName, impact, received)
 		local state = humanoid:GetState()
 		if state == Enum.HumanoidStateType.Freefall or state == Enum.HumanoidStateType.Jumping then return end
 	elseif impact then
+		if typeof(impactSpeed) ~= "number" or impactSpeed ~= impactSpeed then impactSpeed = 40 end
+		impactSpeed = math.clamp(impactSpeed, 0, 160)
+		if impactSpeed < 12 then return end
 		if os.clock() - session.lastImpact < 0.2 then return end
 		session.lastImpact = os.clock()
 	end
 	if not received and character == player.Character and remote then
-		remote:FireServer(character, footName)
+		remote:FireServer(character, footName, impact and impactSpeed or nil)
 	end
 
 	local weakest
@@ -200,7 +203,7 @@ function FootstepController.Play(character, footName, impact, received)
 	local velocity = root.AssemblyLinearVelocity
 	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 	local action = impact and "Land" or (speed >= 10 and "Run" or "Walk")
-	local samples = group[action] or group.Walk
+	local samples = group[action] or (impact and impactSpeed >= 55 and group.Run) or group.Walk
 	local sound = selectVoice(samples, session.lastSample, not received)
 	if not sound then return end
 	if weakest then release(weakest) end
@@ -209,7 +212,7 @@ function FootstepController.Play(character, footName, impact, received)
 	active[sound] = {session = session, foot = footName}
 	if received then remoteVoices[sound] = {impact = impact} end
 	sound.Parent = root
-	local intensity = impact and 1.15 or (speed >= 18 and 1.05 or speed >= 10 and 0.85 or 0.65)
+	local intensity = impact and (0.35 + 1.45 * math.clamp((impactSpeed - 12) / 98, 0, 1)) or (speed >= 18 and 1.05 or speed >= 10 and 0.85 or 0.65)
 	local gain = (config.SampleGain and config.SampleGain[sound.SoundId]) or 1
 	sound.Volume = math.clamp(config.Volume * deviceGain * gain * intensity * random:NextNumber(0.92, 1.08), 0, 1)
 	sound.PlaybackSpeed = random:NextNumber(0.95, 1.05)
@@ -286,7 +289,7 @@ if remote then
 		for _, event in ipairs(batch) do
 			local owner, character, foot = event[1], event[2], event[3]
 			if owner and owner ~= player and owner.Character == character and sessions[character] then
-				FootstepController.Play(character, foot, foot == "HumanoidRootPart", true)
+				FootstepController.Play(character, foot, foot == "HumanoidRootPart", true, event[4])
 			end
 		end
 	end)

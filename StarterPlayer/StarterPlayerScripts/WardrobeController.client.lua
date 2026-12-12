@@ -70,7 +70,7 @@ title.Visible = false
 
 local hint = title:Clone()
 hint.Position = UDim2.new(0.5, 0, 1, -38)
-hint.Text = "U  /  Close"
+hint.Text = "TAB  /  Close"
 hint.TextSize = 13
 hint.Font = Enum.Font.GothamMedium
 hint.Parent = overlay
@@ -80,7 +80,7 @@ local closeButton = button(overlay, "Close")
 closeButton.AnchorPoint = Vector2.new(1, 0)
 closeButton.Position = UDim2.new(1, -20, 0, 72)
 closeButton.Size = UDim2.fromOffset(88, 48)
-rounded(closeButton, UDim.new(0, 10))
+rounded(closeButton, UDim.new(0, 3))
 closeButton.Visible = false
 
 local list = Instance.new("Frame")
@@ -90,7 +90,7 @@ list.BackgroundColor3 = Theme.Panel
 list.BorderSizePixel = 0
 list.Visible = false
 list.Parent = overlay
-rounded(list, UDim.new(0, 10))
+rounded(list, UDim.new(0, 3))
 
 local padding = Instance.new("UIPadding")
 padding.PaddingTop = UDim.new(0, 8)
@@ -163,7 +163,7 @@ local function selectSlot(slot)
 		object.Size = UDim2.new(1, -4, 0, 44)
 		object.LayoutOrder = index
 		object.TextWrapped = true
-		rounded(object, UDim.new(0, 5))
+		rounded(object, UDim.new(0, 3))
 		itemButtons[id] = object
 		object.Activated:Connect(function()
 			local character = player.Character
@@ -184,7 +184,7 @@ for _, slot in ipairs(slots) do
 	object.AnchorPoint = Vector2.new(0.5, 0.5)
 	Theme.Icon(object, slot.Id)
 	object.TextWrapped = true
-	rounded(object, UDim.new(1, 0))
+	rounded(object, UDim.new(0, 3))
 	local stroke = Instance.new("UIStroke")
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Thickness = 1.5
@@ -216,7 +216,7 @@ RunService:BindToRenderStep("SaintMercerClothingOverlay", Enum.RenderPriority.Ca
 	local viewport=camera.ViewportSize
 	local width=math.max(1,inventory:GetAttribute("PreviewWidth") or viewport.X*.55)
 	local center=width*.5
-	local diameter=math.clamp(math.min(width*.14,viewport.Y*.105),28,62)
+	local diameter=math.clamp(math.min(width*.18,viewport.Y*.12),36,62)
 	local radius=math.max(diameter*.65,width*.39)
 	local top=viewport.Y*.23
 	local gap=math.min(viewport.Y*.15,diameter+20)

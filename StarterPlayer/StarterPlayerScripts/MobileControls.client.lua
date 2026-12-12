@@ -22,17 +22,17 @@ local function create(name, label, action)
 	button.BackgroundColor3 = neutral
 	button.BackgroundTransparency = 0.55
 	button.BorderSizePixel = 0
-	button.TextColor3 = Color3.fromRGB(240, 242, 245)
+	button.TextColor3 = Theme.Text
 	button.Font = Enum.Font.GothamMedium
 	button.TextSize = 14
 	button.AutoButtonColor = false
 	button.Parent = gui
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.CornerRadius = UDim.new(0, 4)
 	corner.Parent = button
 	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromRGB(185, 194, 201)
-	stroke.Transparency = 0.65
+	stroke.Color = Theme.Line
+	stroke.Transparency = 0.35
 	stroke.Thickness = 1
 	stroke.Parent = button
 	if action then button.Activated:Connect(action) end
@@ -45,17 +45,6 @@ local sprint = create("Sprint", "", nil)
 Theme.Icon(sprint,"Sprint")
 local crouch = create("Crouch", "", Input.ToggleCrouch)
 Theme.Icon(crouch,"Crouch")
-local utilityOpen = false
-local wardrobe = create("Wardrobe", "Clothes", function()
-	utilityOpen = false
-	Input.RequestWardrobe()
-end)
-local utility = create("Utility", "⋯", function()
-	utilityOpen = not utilityOpen
-	wardrobe.Visible = utilityOpen
-end)
-Theme.Icon(wardrobe,"Inventory")
-Theme.Icon(utility,"Utility")
 local sprintTouch
 local function releaseSprint()
 	sprintTouch = nil
@@ -74,8 +63,6 @@ UIS.WindowFocusReleased:Connect(releaseSprint)
 gui:GetPropertyChangedSignal("Enabled"):Connect(function()
 	if not gui.Enabled then
 		releaseSprint()
-		utilityOpen = false
-		wardrobe.Visible = false
 	end
 end)
 
@@ -108,10 +95,7 @@ local function refresh()
 	crouch.BackgroundTransparency = crouched and 0.25 or 0.55
 	walk.Visible = onFoot
 	sprint.Visible = onFoot
-	utility.Visible = onFoot
-	wardrobe.Visible = false
-	utility.Visible = false
-	if not onFoot or not sprinting then releaseSprint() end
+	if not onFoot or not gui.Enabled then releaseSprint() end
 	sprint.BackgroundTransparency = sprinting and 0.25 or 0.55
 	walk.BackgroundTransparency = walking and 0.25 or 0.55
 end
@@ -121,17 +105,13 @@ local function layout()
 	local size = math.clamp(math.floor(height * 0.12), 44, 64)
 	local edge = 18
 	local jumpReserve = math.max(118, math.floor(height * 0.30))
-	walk.Size = UDim2.fromOffset(math.max(48, size), 34)
+	walk.Size = UDim2.fromOffset(size, size)
 	walk.AnchorPoint = Vector2.new(0.5, 1)
 	walk.Position = UDim2.new(0, 82, 1, -math.max(156, height * 0.46))
 	crouch.Size = UDim2.fromOffset(size, size)
 	crouch.Position = UDim2.new(1, -edge - size - 12, 1, -jumpReserve)
 	sprint.Size = UDim2.fromOffset(size, size)
 	sprint.Position = UDim2.new(1, -edge, 1, -jumpReserve)
-	utility.Size = UDim2.fromOffset(42, 42)
-	utility.Position = UDim2.new(1, -edge, 0.48, 0)
-	wardrobe.Size = UDim2.fromOffset(80, 44)
-	wardrobe.Position = UDim2.new(1, -edge - 52, 0.48, 0)
 end
 
 local function positionThumbstick()

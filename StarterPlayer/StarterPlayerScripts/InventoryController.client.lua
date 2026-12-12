@@ -60,14 +60,14 @@ local function request(action,fields)
 	if fields then fields.Revision=data.Revision end
 	local ok,result=pcall(function() return remote:InvokeServer(action,fields) end)
 	busy=false
-	if ok and result then data=result; render() else info.Text="Connection failed" end
+	if ok and result then data=result; render() else render();info.Text="Connection failed" end
 end
 local function choose(item)
 	selected=item.Id
 	info.Text=definitions[item.DefinitionId].Name.."  |  Condition "..math.round(item.Condition).."%  |  "..item.Quantity.." unit(s)"
 end
 local tiles={}
-local ghost,highlight
+local RunService=game:GetService("RunService")
 local function point(input)
 	if input.UserInputType==Enum.UserInputType.Touch then return Vector2.new(input.Position.X,input.Position.Y) end
 	return UIS:GetMouseLocation()
@@ -81,16 +81,15 @@ local function candidate()
 	local w,h=dimensions(item,drag.Rotated)
 	local size=Vector2.new(cellW,cellH)*scale.Scale
 	local origin=grid.AbsolutePosition
-	local top=drag.Position-Vector2.new((w*cellW-3)*scale.Scale,(h*cellH-3)*scale.Scale)*0.5
-	local relative=top-origin
-	local x,y=math.floor(relative.X/size.X+.5)+1,math.floor(relative.Y/size.Y+.5)+1
 	local pointer=drag.Position-origin
 	local px,py=math.floor(pointer.X/size.X)+1,math.floor(pointer.Y/size.Y)+1
+	local x,y=px,py
+	if px<1 or py<1 or px>data.Width or py>data.Height then return "Outside",x,y,w,h end
 	for _,other in ipairs(data.Items) do
 		if other.Id~=item.Id then
 			local ow,oh=dimensions(other,other.Rotated)
 			if px>=other.X and px<other.X+ow and py>=other.Y and py<other.Y+oh and other.DefinitionId==item.DefinitionId and other.Condition==item.Condition and other.Quantity<definitions[item.DefinitionId].MaxStack then
-				return "Merge",other.X,other.Y,ow,oh,other.Id,top
+				return "Merge",other.X,other.Y,ow,oh,other.Id
 			end
 		end
 	end
@@ -101,7 +100,7 @@ local function candidate()
 			if x<other.X+ow and x+w>other.X and y<other.Y+oh and y+h>other.Y then valid=false end
 		end
 	end
-	return valid and "Move" or "Invalid",x,y,w,h,nil,top
+	return valid and "Move" or "Invalid",x,y,w,h
 end
 local function beginDrag(item,input)
 	if busy or drag then return end
@@ -110,39 +109,44 @@ local function beginDrag(item,input)
 	choose(item)
 	local p=point(input)
 	local tile=tiles[item.Id]
-	drag={Id=item.Id,Input=input,Start=p,Position=p,Rotated=item.Rotated,Tile=tile,Active=false}
+	drag={Id=item.Id,Input=input,Start=p,Position=p,Rotated=item.Rotated,Tile=tile,Active=false,OriginalPosition=tile.Position,OriginalSize=tile.Size,OriginalColor=tile.BackgroundColor3,OriginalZ=tile.ZIndex}
 end
 local function clearDrag()
-	if drag and drag.Tile and drag.Tile.Parent then drag.Tile.TextTransparency=0;drag.Tile.BackgroundTransparency=0 end
+	if drag and drag.Tile and drag.Tile.Parent then
+		local tile=drag.Tile
+		tile.Position=drag.OriginalPosition
+		tile.Size=drag.OriginalSize
+		tile.BackgroundColor3=drag.OriginalColor
+		tile.ZIndex=drag.OriginalZ
+		tile.Visible=true
+		tile.AutoButtonColor=true
+	end
 	drag=nil
-	if ghost then ghost:Destroy();ghost=nil end
-	if highlight then highlight:Destroy();highlight=nil end
 end
-local function ghostUpdate()
+local function updateDrag()
 	if not drag then return end
 	local item=find(drag.Id)
-	if not item then return end
+	if not item then clearDrag();return end
 	drag.Active=true
-	local action,x,y,w,h,_,top=candidate()
-	local dw,dh=dimensions(item,drag.Rotated)
-	local color=action=="Invalid" and Color3.fromRGB(9,11,13) or Color3.fromRGB(18,22,26)
-	if not ghost then
-		ghost=new("TextLabel",gui,{BackgroundColor3=Color3.fromRGB(59,73,81),BackgroundTransparency=.12,BorderSizePixel=0,ZIndex=30,TextColor3=Color3.fromRGB(235,239,243),Font=Enum.Font.GothamMedium,TextWrapped=true})
-		new("UIStroke",ghost,{Color=Color3.fromRGB(184,204,216),Thickness=1})
-		highlight=new("Frame",grid,{BackgroundTransparency=.35,BorderSizePixel=0,ZIndex=10})
-		new("UIStroke",highlight,{Thickness=1,Transparency=.45})
+	local action,x,y,w,h,target=candidate()
+	local key=action..":"..x..":"..y..":"..w..":"..h
+	if drag.Key==key then return end
+	drag.Key=key
+	local tile=drag.Tile
+	tile.AutoButtonColor=false
+	tile.ZIndex=12
+	tile.Visible=action~="Outside"
+	if not tile.Visible then return end
+	tile.Position=UDim2.fromOffset((x-1)*cellW+1,(y-1)*cellH+1)
+	tile.Size=UDim2.fromOffset(w*cellW-3,h*cellH-3)
+	tile.BackgroundColor3=action=="Invalid" and Color3.fromRGB(20,24,28) or Color3.fromRGB(43,51,57)
+	if action=="Merge" then
+		info.Text="Release to merge stacks"
+	elseif action=="Invalid" then
+		info.Text="Cannot place item here"
+	else
+		info.Text=definitions[item.DefinitionId].Name.."  |  Release to place"
 	end
-	drag.Tile.TextTransparency=.75
-	drag.Tile.BackgroundTransparency=.7
-	ghost.Text=definitions[item.DefinitionId].Name..(item.Quantity>1 and "\n×"..item.Quantity or "")
-	ghost.TextSize=math.max(10,12*scale.Scale)
-	ghost.Position=UDim2.fromOffset(top.X,top.Y)
-	ghost.Size=UDim2.fromOffset((dw*cellW-3)*scale.Scale,(dh*cellH-3)*scale.Scale)
-	highlight.Position=UDim2.fromOffset((x-1)*cellW,(y-1)*cellH)
-	highlight.Size=UDim2.fromOffset(w*cellW-1,h*cellH-1)
-	highlight.Visible=x>=1 and y>=1 and x+w-1<=data.Width and y+h-1<=data.Height
-	highlight.BackgroundColor3=color
-	highlight:FindFirstChildOfClass("UIStroke").Color=action=="Invalid" and Color3.fromRGB(65,65,65) or Color3.fromRGB(150,150,150)
 end
 local function menuButton(parent,label,y,enabled)
 	local b=button(parent,label,UDim2.fromOffset(4,y),UDim2.new(1,-8,0,32))
@@ -213,7 +217,7 @@ UIS.InputChanged:Connect(function(input)
 	if not drag then return end
 	if input==drag.Input or input.UserInputType==Enum.UserInputType.MouseMovement and drag.Input.UserInputType==Enum.UserInputType.MouseButton1 then
 		drag.Position=point(input)
-		if drag.Active or (drag.Position-drag.Start).Magnitude>3 then ghostUpdate() end
+		if drag.Active or (drag.Position-drag.Start).Magnitude>2 then updateDrag() end
 	end
 end)
 UIS.InputEnded:Connect(function(input)
@@ -221,18 +225,23 @@ UIS.InputEnded:Connect(function(input)
 	drag.Position=point(input)
 	local d=drag
 	local action,x,y,_,_,target=candidate()
-	clearDrag()
-	if not gui.Enabled or not d.Active then return end
-	if action=="Merge" then request("Merge",{Id=d.Id,Target=target})
-	elseif action=="Move" then
+	if not gui.Enabled or not d.Active then clearDrag();return end
+	if action=="Merge" or action=="Move" then
+		updateDrag()
 		local item=find(d.Id)
-		if item.X~=x or item.Y~=y or item.Rotated~=d.Rotated then request("Move",{Id=d.Id,X=x,Y=y,Rotated=d.Rotated}) end
-	else info.Text="Cannot place item here" end
+		if action=="Move" and item.X==x and item.Y==y and item.Rotated==d.Rotated then clearDrag();choose(item);return end
+		drag=nil
+		if action=="Merge" then request("Merge",{Id=d.Id,Target=target})
+		else request("Move",{Id=d.Id,X=x,Y=y,Rotated=d.Rotated}) end
+	else
+		clearDrag()
+		info.Text="Cannot place item here"
+	end
 end)
 UIS.WindowFocusReleased:Connect(clearDrag)
 local function rotateItem()
 	if dialog then return end
-	if drag then drag.Rotated=not drag.Rotated;ghostUpdate();return end
+	if drag then drag.Rotated=not drag.Rotated;drag.Key=nil;updateDrag();return end
 	local item=find(selected)
 	if item then request("Move",{Id=item.Id,X=item.X,Y=item.Y,Rotated=not item.Rotated}) end
 end
@@ -261,8 +270,12 @@ UIS.InputBegan:Connect(function(input,processed)
 	end
 	if gui.Enabled and not UIS:GetFocusedTextBox() and input.KeyCode==Enum.KeyCode.R then rotateItem() end
 end)
-game:GetService("RunService").RenderStepped:Connect(function()
-	if gui.Enabled and not canOpen() then setOpen(false) end
+RunService.RenderStepped:Connect(function()
+	if gui.Enabled and not canOpen() then setOpen(false);return end
+	if drag and drag.Input.UserInputType==Enum.UserInputType.MouseButton1 then
+		drag.Position=UIS:GetMouseLocation()
+		if drag.Active or (drag.Position-drag.Start).Magnitude>2 then updateDrag() end
+	end
 end)
 Input.Changed:Connect(layout)
 local cameraConnection

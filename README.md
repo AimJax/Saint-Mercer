@@ -29,7 +29,7 @@ The feature pool is a long-term vision, not a launch scope.
 | Original starter clothes and modesty fallback assets | Deferred until system works |
 | Custom movement | Developer reports working after removal of legacy PlayerModule dependency |
 | Custom gameplay camera | Developer reports free mouse look and wardrobe handoff working |
-| Custom locomotion animations | Seven R15 clips previewed and published by developer; playback controller committed, awaiting Studio testing |
+| Custom locomotion animations | Seven R15 clips published; custom playback and landing interruption verified by developer |
 | Economy, vehicles and other gameplay systems | Planned |
 
 ## Studio hierarchy
@@ -38,6 +38,7 @@ The feature pool is a long-term vision, not a launch scope.
 ReplicatedStorage
   ClothingDatabase             (ModuleScript)
   AnimationConfig              (ModuleScript)
+  FootstepConfig               (ModuleScript)
 ServerScriptService
   CharacterAppearance          (Script)
   ClothingService              (ModuleScript)
@@ -49,6 +50,7 @@ StarterPlayer
     MovementController         (LocalScript)
     CameraController           (LocalScript)
     AnimationController        (LocalScript)
+    FootstepController         (ModuleScript)
 ```
 
 ## Source files
@@ -65,6 +67,9 @@ StarterPlayer
 
 - [AnimationConfig](ReplicatedStorage/AnimationConfig.lua): published animation IDs, reference speeds, looping, priorities and transition tuning.
 - [AnimationController](StarterPlayer/StarterPlayerScripts/AnimationController.client.lua): loads tracks using the character's replicated Animator, replaces default Animate playback after successful loading, selects locomotion based on horizontal velocity and Humanoid states, crossfades tracks, handles wardrobe idle and respawns.
+
+- [FootstepConfig](ReplicatedStorage/FootstepConfig.lua): provisional Creator Store sound IDs and material mapping.
+- [FootstepController](StarterPlayer/StarterPlayerScripts/FootstepController.lua): local spatial one-shot audio, foot-level raycasts, pitch/volume variation and default running/landing sound muting for the local character. AnimationController triggers Walk/Sprint footstep markers and physical Landed events (including moving landings).
 
 ## Published animation assets
 
@@ -96,6 +101,13 @@ StarterPlayer
 4. Deferred wardrobe work: verify respawn retention, replication, camera restoration, additional viewport sizes and create original starter/modesty assets.
 
 Movement is currently a client-side feel prototype, not a secure authoritative movement system. Default animations remain available as an asset-load fallback. The new custom animation controller is untested. Jog temporarily reuses Sprint at reduced playback speed; reference speeds are provisional. Swimming, seating and ragdoll-specific animations are not implemented. Server-side movement validation, mobile sprint/walk inputs and vehicle integration are pending.
+
+## Footstep prototype
+
+- Walk v4, Sprint v2 and Land v2 were observed in Creator Dashboard with original IDs retained after marker editing. Runtime marker delivery is not yet verified. Walk markers approximately 0.15 and 0.66 seconds; Sprint times not recorded.
+- Use Overwrite an existing asset and Filter ID for future animation edits. Duplicate Walk 123857680694295 is unused. Fall 109405893127797 remains active regardless of its dashboard label; rename to SM_Fall after verifying the clip.
+- Provisional audio sources: [Concrete 1](https://create.roblox.com/store/asset/87061775498714), [Concrete 2](https://create.roblox.com/store/asset/18984787734), [Grass](https://create.roblox.com/store/asset/133687456650659), [Wood](https://create.roblox.com/store/asset/118963081526014). Audio duration, permissions, quality and attribution requirements need verification. Unmapped surfaces use concrete; landing temporarily uses a pitched-down footstep. LandingImpact animation marker is not consumed because moving landings skip the Land clip. Physical landing events trigger audio instead.
+- Initial implementation is local-only; remote-player synchronized audio and broader material coverage are pending. Debug marker output is enabled for testing. Default sound muting and wardrobe suppression require runtime verification.
 
 ## Development workflow
 

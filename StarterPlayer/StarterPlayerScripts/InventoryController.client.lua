@@ -162,6 +162,9 @@ local function updateDrag()
 	local tile=drag.Tile
 	local dw,dh=dimensions(item,drag.Rotated)
 	local localPointer=drag.Position-grid.AbsolutePosition
+	-- Keep the whole tile visible even when the pointer leaves the grid.
+	local half=Vector2.new((dw-3/cellW)/data.Width*grid.AbsoluteSize.X/2,(dh-3/cellH)/data.Height*grid.AbsoluteSize.Y/2)
+	localPointer=Vector2.new(math.clamp(localPointer.X,half.X,math.max(half.X,grid.AbsoluteSize.X-half.X)),math.clamp(localPointer.Y,half.Y,math.max(half.Y,grid.AbsoluteSize.Y-half.Y)))
 	tile.AutoButtonColor=false
 	tile.ZIndex=12
 	tile.Visible=true
@@ -184,6 +187,8 @@ local function updateDrag()
 	end
 	if action=="Merge" then
 		info.Text="Release to merge stacks"
+	elseif action=="Outside" then
+		info.Text="Outside storage | Release to cancel"
 	elseif action=="Invalid" then
 		info.Text="Cannot place item here"
 	else

@@ -184,7 +184,10 @@ remote.OnServerInvoke = function(player, action, request)
 		end
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.ActionText = "Pick up"
-		prompt.ObjectText = part.Name .. " x" .. item.Quantity
+		prompt.Style = Enum.ProximityPromptStyle.Custom
+		prompt:SetAttribute("SMItemPrompt", true)
+		prompt.Exclusivity = Enum.ProximityPromptExclusivity.OnePerButton
+		prompt.ObjectText = part.Name .. (item.Quantity > 1 and " ×" .. item.Quantity or "")
 		prompt.MaxActivationDistance = 7
 		prompt.Parent = part
 		local claimed = false

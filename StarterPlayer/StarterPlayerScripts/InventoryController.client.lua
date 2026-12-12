@@ -63,8 +63,12 @@ local function resizeGridLines()
 	if not lines then return end
 	local size=grid.AbsoluteSize
 	if size.X<=0 or size.Y<=0 then return end
-	local thickness=UIS.TouchEnabled and 2 or 1.5
+	-- Keep raster coverage, but soften mobile separators to match desktop weight.
+	local mobile=UIS.TouchEnabled
+	local thickness=mobile and 2 or 1.5
+	local opacity=mobile and math.clamp(size.X/480*.65,.25,.55) or 1
 	for _,line in ipairs(lines:GetChildren()) do
+		line.BackgroundTransparency=1-opacity
 		if line.Name=="Vertical" then
 			line.Size=UDim2.fromScale(thickness/size.X,1)
 		elseif line.Name=="Horizontal" then

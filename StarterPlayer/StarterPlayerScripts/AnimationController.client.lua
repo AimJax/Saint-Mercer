@@ -63,6 +63,7 @@ local function cleanup(restoreDefault)
 end
 
 local function play(name, rate)
+	if humanoid and humanoid:GetAttribute("SMRagdolled") == true then return end
 	local track = tracks[name]
 	if not track then return end
 	if current ~= track then

@@ -55,4 +55,3 @@ for _, sample in {
 	assert(cells.LiquidOccupancy[1][1][1] == 1, "Missing water at " .. tostring(sample))
 end
 print(string.format("Verified %d facilities, %d travel prompts and %d resettable props.",plots,links,props))
-

@@ -647,4 +647,3 @@ if not ok then
 end
 if old then old:Destroy() end
 print("Saint Mercer proving grounds ready:",#plots,"facilities;",#root:GetDescendants(),"generated instances.")
-

@@ -16,7 +16,7 @@ A Studio-only QA map for the existing Saint Mercer character stack. The generato
 | Facility | Fixtures and use |
 | --- | --- |
 | CentralHub | Facility directory, twelve transfers, spawn, reset, heal and future utility bay. |
-| Locomotion | Four timed-distance tracks with five-stud ticks, acceleration/braking areas, circle, figure eight, hairpin, zigzag and collision corridors. Use the project's Left Alt walk toggle and Shift sprint. |
+| Locomotion | Four measured tracks with five-stud ticks, acceleration/braking areas, circle, figure eight, hairpin, zigzag and collision corridors. Use the project's Left Alt walk toggle and Shift sprint. |
 | SurfaceLab | Eighteen 160-stud solid lanes, abrupt transitions and a separate Terrain-water trough. The gravel fixture uses actual Pebble material and exposes `SurfaceId = "Gravel"`. Roblox Studio has no material named Gravel. |
 | Traversal | 0.5–12 stud podiums in half-stud increments, different stair profiles, six graded ramps, four gap widths, fences, railings, ledges and rooftop trusses. |
 | Falling | Seven marked drop decks spanning 5–100 studs above the flat apron. Use the lift prompts to reach them. The sloped and stepped landing fixtures shorten the effective drop. |
@@ -43,7 +43,6 @@ On rebuild the generator stages a replacement, checks ownership of every descend
 
 Studio Edit Mode checks covered two consecutive final builds with 2,022 descendants each, arrival surfaces for all travel prompts, drop-deck heights, actual lane materials, water samples and the default load state. Separate conflict tests confirmed that a foreign child and an edited Terrain cell survived attempted regeneration.
 
-A Studio Play session exercised the custom R15 rig, the hub-to-locomotion prompt, deep-water Swimming, HUD creation and the shared physics pen at 0, 16, 64 and back to 0 bodies. The existing controllers reported seven loaded clips and acquired AnimationConstraint neck and waist joints.
+A Studio Play session exercised the custom R15 rig, the hub-to-locomotion prompt, deep-water Swimming, HUD creation, health restoration, character reset at the hub, crate reset and the shared physics pen at 0, 16, 64 and back to 0 bodies. The existing controllers reported seven loaded clips and acquired AnimationConstraint neck and waist joints.
 
-Manual QA remains for camera and wardrobe feel, individual obstacles and vehicle courses, lighting comparisons, reset/heal/prop interactions, a Motor6D character variant, and multi-client replication, streaming and latency. Use Studio's Server & Clients test with two clients to compare movement, wardrobe changes and load counts from different viewpoints. Frame times are observations from the current client, with no preset performance threshold.
-
+Manual QA remains for camera and wardrobe feel, individual obstacles and vehicle courses, lighting comparisons, a Motor6D character variant, and multi-client replication, streaming and latency. Use Studio's Server & Clients test with two clients to compare movement, wardrobe changes and load counts from different viewpoints. Frame times are observations from the current client, with no preset performance threshold.

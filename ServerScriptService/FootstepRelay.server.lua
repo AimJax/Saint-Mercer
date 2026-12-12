@@ -60,7 +60,7 @@ RunService.Heartbeat:Connect(function(dt)
 		if root then
 			for _, item in ipairs(items) do
 				if item[1] == character and now - item[3] <= 0.2 then
-					table.insert(sources, {owner = owner, character = character, foot = item[2], position = root.Position, impactSpeed = item[4]})
+					table.insert(sources, {owner = owner, character = character, foot = item[2], position = root.Position, impactSpeed = item[4], range = item[2] ~= "HumanoidRootPart" and character:FindFirstChildOfClass("Humanoid") and character:FindFirstChildOfClass("Humanoid"):GetAttribute("SMCrouched") == true and 12 or 50})
 				end
 			end
 		end
@@ -73,7 +73,7 @@ RunService.Heartbeat:Connect(function(dt)
 			if source.owner == observer then continue end
 			local delta = source.position - root.Position
 			local distance = delta:Dot(delta)
-			if distance <= 50 * 50 then
+			if distance <= source.range * source.range then
 				table.insert(candidates, {source = source, score = distance * (source.foot == "HumanoidRootPart" and 0.7 or 1)})
 			end
 		end

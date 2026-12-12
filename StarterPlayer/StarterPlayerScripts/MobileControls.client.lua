@@ -8,6 +8,8 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "SMMobileControls"
 gui.ResetOnSpawn = false
 gui.DisplayOrder = 4
+gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+gui.ClipToDeviceSafeArea = true
 gui.Enabled = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
@@ -101,15 +103,17 @@ local function refresh()
 end
 
 local function layout()
-	local height = gui.AbsoluteSize.Y
-	local size = math.clamp(math.floor(height * 0.12), 44, 64)
-	local edge = 18
-	local jumpReserve = math.max(118, math.floor(height * 0.30))
+	local width, height = gui.AbsoluteSize.X, gui.AbsoluteSize.Y
+	local shortSide = math.min(width, height)
+	local size = math.clamp(math.floor(shortSide * 0.13), 44, 76)
+	local edge = math.clamp(math.floor(shortSide * 0.045), 12, 28)
+	local jumpReserve = math.max(size * 2 + edge, math.floor(height * 0.30))
+	local gap = math.max(8, math.floor(size * 0.18))
 	walk.Size = UDim2.fromOffset(size, size)
 	walk.AnchorPoint = Vector2.new(0.5, 1)
-	walk.Position = UDim2.new(0, 82, 1, -math.max(156, height * 0.46))
+	walk.Position = UDim2.new(0, math.max(76, size+edge), 1, -math.max(size*2.6, height * 0.46))
 	crouch.Size = UDim2.fromOffset(size, size)
-	crouch.Position = UDim2.new(1, -edge - size - 12, 1, -jumpReserve)
+	crouch.Position = UDim2.new(1, -edge - size - gap, 1, -jumpReserve)
 	sprint.Size = UDim2.fromOffset(size, size)
 	sprint.Position = UDim2.new(1, -edge, 1, -jumpReserve)
 end

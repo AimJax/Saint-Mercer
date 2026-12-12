@@ -6,6 +6,9 @@ local playerGui = player:WaitForChild("PlayerGui")
 local MAX_PITCH = math.rad(20)
 local MAX_ROLL = math.rad(30)
 local RESPONSE = 20
+local diagnostic = true
+local reportedJoint = false
+local reportedMissing = false
 
 local character
 local humanoid
@@ -44,15 +47,19 @@ RunService.PreAnimation:Connect(removeOffset)
 
 RunService.PreSimulation:Connect(function(dt)
 	if not character or character ~= player.Character or not humanoid or not root then return end
-	local torso = character:FindFirstChild("UpperTorso")
-	local waist = torso and torso:FindFirstChild("Waist")
+	local waist = character:FindFirstChild("Waist", true)
 	if not waist or not waist:IsA("Motor6D") then
+		if not reportedMissing then
+			warn("[BodyLean] Waist Motor6D not found")
+			reportedMissing = true
+		end
 		reset()
 		return
 	end
 	if joint ~= waist then
 		reset()
 		joint = waist
+		print("[BodyLean] Found joint:", waist:GetFullName())
 	end
 
 	local velocity = root.AssemblyLinearVelocity
@@ -82,6 +89,15 @@ RunService.PreSimulation:Connect(function(dt)
 		local forwardAcceleration = acceleration:Dot(forward)
 		targetPitch = math.clamp(-forwardAcceleration / 65, -1, 1) * MAX_PITCH
 		targetRoll = math.clamp(turnRate / 5, -1, 1) * MAX_ROLL * factor
+	end
+
+	if diagnostic then
+		targetPitch = 0
+		targetRoll = math.rad(35)
+		if not reportedJoint then
+			print("[BodyLean] Diagnostic active: constant 35 degree torso tilt")
+			reportedJoint = true
+		end
 	end
 
 	local alpha = 1 - math.exp(-RESPONSE * dt)

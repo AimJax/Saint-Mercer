@@ -279,7 +279,7 @@ RunService.Heartbeat:Connect(function(dt)
 			if not moving or horizontal < 0.35 then
 				play("CrouchIdle")
 			else
-				play("CrouchWalk", math.clamp(smoothedSpeed / config.CrouchWalk.ReferenceSpeed, 0.05, 1.5))
+				play("CrouchWalk", math.clamp(smoothedSpeed / config.CrouchWalk.ReferenceSpeed * config.CrouchWalk.PlaybackMultiplier, 0.05, 1.5))
 			end
 		elseif wardrobeOpen or (not moving and (horizontal < 2 or humanoid.WalkSpeed < 2)) or (moving and horizontal < 0.35 and humanoid.WalkSpeed > 3) then
 			play("Idle")

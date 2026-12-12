@@ -59,7 +59,7 @@ end
 
 RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character.Value + 1, function(dt)
 	local requestedJump = Input.ConsumeJump()
-	local shouldLock = wardrobeOpen() == true
+	local shouldLock = wardrobeOpen() == true or Input.IsInventoryOpen() == true
 	if shouldLock ~= locked then
 		locked = shouldLock
 		if locked then

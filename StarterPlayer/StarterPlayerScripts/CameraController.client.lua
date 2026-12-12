@@ -113,8 +113,8 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 		local drop = humanoid:GetAttribute("SMLandingDrop") or 0
 		local severity = math.clamp((speed - 18) / 82, 0, 1)
 		local dropFactor = math.clamp(drop / 15, 0, 1)
-		landingStrength = severity * (0.35 + 2.65 * dropFactor)
-		landingDuration = 0.22 + 0.26 * dropFactor
+		landingStrength = severity * (0.85 + 4.15 * dropFactor)
+		landingDuration = 0.28 + 0.30 * dropFactor
 		landingStart = now
 	end
 	local touchDelta, touchZoom = Input.ConsumeLook()
@@ -175,9 +175,9 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 		if t >= 1 then
 			landingStrength = 0
 		else
-			local dip = math.sin(math.pi * t) * (1 - t) ^ 2
+			local dip = math.sin(math.pi * t) * (1 - t)
 			local rebound = math.sin(2 * math.pi * t) * (1 - t) ^ 2
-			view *= CFrame.Angles(math.rad(-landingStrength * 2.4 * dip), 0, math.rad(landingStrength * 0.35 * rebound))
+			view *= CFrame.Angles(math.rad(-landingStrength * 2.4 * dip), 0, math.rad(landingStrength * 0.55 * rebound))
 		end
 	end
 	camera.CFrame = view

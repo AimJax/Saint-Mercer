@@ -183,6 +183,8 @@ slotAction.Event:Connect(function(slot)
 	end
 end)
 local tiles={}
+local sweep
+local lastTransferAt=0
 local cells={}
 local shaded={}
 local function resetShading()
@@ -211,6 +213,32 @@ end
 local function inside(object,p)
 	local a,b=object.AbsolutePosition,object.AbsolutePosition+object.AbsoluteSize
 	return p.X>=a.X and p.X<b.X and p.Y>=a.Y and p.Y<b.Y
+end
+local function stopSweep()
+	sweep=nil
+end
+local function shiftHeld()
+	return UIS:IsKeyDown(Enum.KeyCode.LeftShift) or UIS:IsKeyDown(Enum.KeyCode.RightShift)
+end
+local function queueSweep(p)
+	local state=sweep
+	if not state or not gui.Enabled or not inside(scroll,p) then return end
+	for id,tile in pairs(tiles) do
+		local item,source=find(id)
+		if item and source.Id==state.Source and tile.Visible and not state.Seen[id] and inside(tile,p) then
+			state.Seen[id]=true
+			table.insert(state.Queue,id)
+			break
+		end
+	end
+end
+local function startSweep(item,p)
+	if busy or drag or dialog then return end
+	local _,source=find(item.Id)
+	if not source then return end
+	clearMenus()
+	sweep={Source=source.Id,Seen={},Queue={}}
+	queueSweep(p)
 end
 local function worldDropTarget(p)
 	if not inside(shade,p) or inside(panel,p) then return false end
@@ -260,6 +288,7 @@ local function candidate()
 end
 local function beginDrag(item,input)
 	if busy or drag then return end
+	stopSweep()
 	if dialog then return end
 	clearMenus()
 	choose(item)
@@ -400,10 +429,7 @@ local function drawSection(targetGrid,section)
 		new("UIStroke",tile,{Color=Theme.Line,Thickness=1,Transparency=.35,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
 		tile.InputBegan:Connect(function(input)
 			if input.UserInputType==Enum.UserInputType.MouseButton1 and (UIS:IsKeyDown(Enum.KeyCode.LeftShift) or UIS:IsKeyDown(Enum.KeyCode.RightShift)) then
-				if busy or drag or dialog then return end
-				clearMenus();choose(item)
-				tile.Visible=false
-				request("QuickTransfer",{Id=item.Id})
+				startSweep(item,point(input))
 			elseif input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then beginDrag(item,input)
 			elseif input.UserInputType==Enum.UserInputType.MouseButton2 then openMenu(item,point(input)) end
 		end)
@@ -454,6 +480,7 @@ render=function()
 	if data.Error then info.Text=data.Error elseif selected then choose(find(selected)) else info.Text="Select or drag an item" end
 end
 UIS.InputChanged:Connect(function(input)
+	if sweep and input.UserInputType==Enum.UserInputType.MouseMovement and shiftHeld() and UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then queueSweep(point(input)) end
 	if not drag then return end
 	if input.UserInputType==Enum.UserInputType.MouseWheel and gui.Enabled and drag.Active and multiple() then
 		local old=scroll.CanvasPosition
@@ -468,6 +495,9 @@ UIS.InputChanged:Connect(function(input)
 	end
 end)
 UIS.InputEnded:Connect(function(input)
+	if input.UserInputType==Enum.UserInputType.MouseButton1 or ((input.KeyCode==Enum.KeyCode.LeftShift or input.KeyCode==Enum.KeyCode.RightShift) and not shiftHeld()) then
+		if sweep then sweep.Released=true end
+	end
 	if not drag or input~=drag.Input and not (input.UserInputType==Enum.UserInputType.MouseButton1 and drag.Input.UserInputType==Enum.UserInputType.MouseButton1) then return end
 	drag.Position=point(input)
 	local d=drag
@@ -533,7 +563,31 @@ RunService.RenderStepped:Connect(function(dt)
 	scroll.CanvasPosition=Vector2.new(old.X,math.clamp(old.Y+direction*360*dt,0,maxY))
 	if scroll.CanvasPosition~=old then updateDrag() end
 end)
-UIS.WindowFocusReleased:Connect(clearDrag)
+-- Serialize transfers against the latest server revision and the server's
+-- 0.12 second mutation throttle. Finish queued hits after button release.
+task.spawn(function()
+	while true do
+		task.wait(.03)
+		local state=sweep
+		if state then
+			if not gui.Enabled then stopSweep()
+			elseif not busy and not drag and not dialog and os.clock()-lastTransferAt>=.16 then
+				local id=table.remove(state.Queue,1)
+				if id then
+					local item,source=find(id)
+					if item and source.Id==state.Source then
+						local tile=tiles[id]
+						if tile then tile.Visible=false end
+						choose(item)
+						lastTransferAt=os.clock()
+						request("QuickTransfer",{Id=id})
+					end
+				elseif state.Released then stopSweep() end
+			end
+		end
+	end
+end)
+UIS.WindowFocusReleased:Connect(function() stopSweep();clearDrag() end)
 local function rotateItem()
 	if dialog then return end
 	if drag then drag.Rotated=not drag.Rotated;drag.Key=nil;updateDrag();return end
@@ -544,6 +598,7 @@ rotate.Activated:Connect(rotateItem)
 actions.Activated:Connect(function() local item=find(selected);if item then openMenu(item,actions.AbsolutePosition) end end)
 local previewCamera
 local function setOpen(open,initial)
+	stopSweep()
 	if open and not canOpen() then warn("[Inventory] Open blocked: character unavailable, seated or ragdolled"); return end
 	clearDrag()
 	clearMenus()
@@ -578,7 +633,7 @@ end) end
 task.spawn(function()
 	while true do
 		task.wait(.7)
-		if gui.Enabled and data and data.Inspected and data.Inspected.Ground and not drag and not busy and not context and not dialog then
+		if gui.Enabled and data and data.Inspected and data.Inspected.Ground and not drag and not busy and not sweep and not context and not dialog then
 			busy=true
 			local ok,result=pcall(function() return remote:InvokeServer("Get") end)
 			busy=false

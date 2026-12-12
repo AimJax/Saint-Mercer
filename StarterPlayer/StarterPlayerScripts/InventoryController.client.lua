@@ -35,20 +35,33 @@ local grid=new("Frame",scroll,{Position=UDim2.fromOffset(0,0),Size=UDim2.fromOff
 local info=new("TextLabel",panel,{Position=UDim2.fromOffset(6,398),Size=UDim2.fromOffset(390,26),BackgroundTransparency=1,Text="",TextSize=12,TextTruncate=Enum.TextTruncate.AtEnd,TextColor3=Theme.Muted,TextXAlignment=Enum.TextXAlignment.Left})
 local rotate=button(panel,"Rotate [R]",UDim2.fromOffset(454,398),UDim2.fromOffset(32,26))
 local actions=button(panel,"Actions",UDim2.fromOffset(416,398),UDim2.fromOffset(32,26))
-for _,object in ipairs({close,rotate,actions}) do new("UICorner",object,{CornerRadius=UDim.new(0,3)}) end
-actions.Visible=Input.IsTouch()
+local quick=button(panel,"Transfer",UDim2.fromOffset(370,398),UDim2.fromOffset(42,26))
+local scrollUp=button(panel,"▲",UDim2.fromOffset(0,0),UDim2.fromOffset(32,26))
+local scrollDown=button(panel,"▼",UDim2.fromOffset(0,0),UDim2.fromOffset(32,26))
+local quickMode=false
+local function mobile() return UIS.TouchEnabled or Input.IsTouch() end
+for _,object in ipairs({close,rotate,actions,quick,scrollUp,scrollDown}) do new("UICorner",object,{CornerRadius=UDim.new(0,3)}) end
+actions.Visible=mobile()
+quick.Visible=mobile();scrollUp.Visible=false;scrollDown.Visible=false
 local shortcut=new("ScreenGui",pg,{Name="SMInventoryShortcut",ResetOnSpawn=false,DisplayOrder=4})
 local toggle=button(shortcut,"INV",UDim2.new(1,-62,0,60),UDim2.fromOffset(44,44))
 Theme.Icon(close,"Close")
 Theme.Icon(rotate,"Rotate")
 Theme.Icon(actions,"Utility")
 Theme.Icon(toggle,"Inventory")
+Theme.Icon(quick,"Transfer")
 new("UIStroke",toggle,{Color=Theme.Line,Transparency=.35,Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
 new("UICorner",toggle,{CornerRadius=UDim.new(0,4)})
 local slotAction=new("BindableEvent",gui,{Name="ClothingSlotAction"})
 local data,selected,drag,busy=nil,nil,nil,false
 local bagGrid
 local function multiple() return data and (data.Backpack or data.Inspected) end
+local function refreshTouchControls()
+	quick.BackgroundColor3=quickMode and Theme.Active or Theme.Button
+	quick.Visible=mobile()
+	scrollUp.Visible=mobile() and multiple()~=nil
+	scrollDown.Visible=scrollUp.Visible
+end
 
 local sections={}
 local function wearableSlot(item)
@@ -125,7 +138,17 @@ local function layout()
 		rotate.Position=UDim2.fromOffset(486-control,header+362)
 		actions.Position=UDim2.fromOffset(480-2*control,header+362)
 		info.Position=UDim2.fromOffset(6,header+362)
-		info.Size=UDim2.fromOffset(math.max(40,468-2*control),footer-4)
+		quick.Size=close.Size
+		quick.Position=UDim2.fromOffset(474-3*control,header+362)
+		scrollUp.Size=close.Size;scrollDown.Size=close.Size
+		scrollUp.Position=UDim2.fromOffset(486-control,header+4)
+		scrollDown.Position=UDim2.fromOffset(486-control,header+360-control-4)
+		info.Size=UDim2.fromOffset(math.max(40,468-(touch and 3 or 2)*control),footer-4)
+		-- Reserve a touch-only side rail rather than covering item cells.
+		local rail=touch and control+6 or 0
+		scroll.Size=UDim2.fromOffset(480-rail,360)
+		cellW=(480-rail)/8
+		grid.Size=UDim2.fromOffset(8*cellW,360)
 		local left,top,width,height
 		if portrait then
 			panel.AnchorPoint=Vector2.new(.5,1)
@@ -145,7 +168,8 @@ local function layout()
 		gui:SetAttribute("PreviewHeight",height)
 		gui:SetAttribute("PreviewPortrait",portrait)
 	end
-	actions.Visible=UIS.TouchEnabled or Input.IsTouch()
+	actions.Visible=mobile()
+	refreshTouchControls()
 	toggle.Visible=(UIS.TouchEnabled or Input.IsTouch()) and not gui.Enabled
 end
 local function find(id)
@@ -300,7 +324,8 @@ local function beginDrag(item,input)
 	choose(item)
 	local p=point(input)
 	local tile=tiles[item.Id]
-	drag={Id=item.Id,Input=input,StartedAt=os.clock(),Start=p,Position=p,Rotated=item.Rotated,Tile=tile,Active=false,OriginalPosition=tile.Position,OriginalSize=tile.Size,OriginalColor=tile.BackgroundColor3,OriginalZ=tile.ZIndex}
+	if input.UserInputType==Enum.UserInputType.Touch then scroll.ScrollingEnabled=false end
+	drag={Id=item.Id,Input=input,StartedAt=os.clock(),Touch=input.UserInputType==Enum.UserInputType.Touch,StartCanvas=scroll.CanvasPosition,Start=p,Position=p,Rotated=item.Rotated,Tile=tile,Active=false,OriginalPosition=tile.Position,OriginalSize=tile.Size,OriginalColor=tile.BackgroundColor3,OriginalZ=tile.ZIndex}
 end
 local function clearDrag(pending)
 	resetShading()
@@ -359,7 +384,7 @@ local function updateDrag()
 	end
 end
 local function menuButton(parent,label,y,enabled)
-	local b=button(parent,label,UDim2.fromOffset(4,y),UDim2.new(1,-8,0,32))
+	local b=button(parent,label,UDim2.fromOffset(4,y),UDim2.new(1,-8,0,mobile() and 44 or 32))
 	b.ZIndex=42
 	b.AutoButtonColor=enabled
 	b.Active=enabled
@@ -390,15 +415,21 @@ local function openMenu(item,pos)
 	clearDrag()
 	clearMenus()
 	choose(item)
-	local viewport=workspace.CurrentCamera.ViewportSize
+	local viewport=shade.AbsoluteSize
 	local isBag=definitions[item.DefinitionId].ContainerType~=nil
-	local menuHeight=isBag and 112 or 76
-	context=new("Frame",gui,{Position=UDim2.fromOffset(math.clamp(pos.X,0,math.max(0,viewport.X-148)),math.clamp(pos.Y,0,math.max(0,viewport.Y-menuHeight))),Size=UDim2.fromOffset(148,menuHeight),BackgroundColor3=Theme.Panel,BorderSizePixel=0,ZIndex=41,Active=true})
+	local step=mobile() and 48 or 36
+	local menuWidth=mobile() and 184 or 148
+	local menuHeight=4+step*(isBag and 4 or 3)
+	pos=pos-shade.AbsolutePosition
+	if mobile() then pos=pos-Vector2.new(menuWidth/2,menuHeight/2) end
+	context=new("Frame",gui,{Position=UDim2.fromOffset(math.clamp(pos.X,0,math.max(0,viewport.X-menuWidth)),math.clamp(pos.Y,0,math.max(0,viewport.Y-menuHeight))),Size=UDim2.fromOffset(menuWidth,menuHeight),BackgroundColor3=Theme.Panel,BorderSizePixel=0,ZIndex=41,Active=true})
 	local wearable=wearableSlot(item)
 	local split=menuButton(context,wearable and "Equip" or "Split",4,wearable~=nil or item.Quantity>1)
-	local drop=menuButton(context,"Drop",40,true)
+	local drop=menuButton(context,"Drop",4+step,true)
+	local transfer=menuButton(context,"Transfer",4+step*2,multiple()~=nil)
+	if multiple() then transfer.Activated:Connect(function() clearMenus();request("QuickTransfer",{Id=item.Id}) end) end
 	if isBag then
-		local inspect=menuButton(context,"Open",76,true)
+		local inspect=menuButton(context,"Open",4+step*3,true)
 		inspect.Activated:Connect(function() clearMenus();request("Inspect",{Id=item.Id}) end)
 	end
 	if wearable then
@@ -436,6 +467,8 @@ local function drawSection(targetGrid,section)
 		tile.InputBegan:Connect(function(input)
 			if input.UserInputType==Enum.UserInputType.MouseButton1 and (UIS:IsKeyDown(Enum.KeyCode.LeftShift) or UIS:IsKeyDown(Enum.KeyCode.RightShift)) then
 				-- Global input handler owns the gesture; never depend on tile lifetime.
+			elseif input.UserInputType==Enum.UserInputType.Touch and quickMode then
+				if not sweep or sweep.Released then startSweep(point(input));if sweep then sweep.Touch=input end end
 			elseif input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then beginDrag(item,input)
 			elseif input.UserInputType==Enum.UserInputType.MouseButton2 then openMenu(item,point(input)) end
 		end)
@@ -470,23 +503,26 @@ render=function()
 	end
 	if inspected then
 		local title=inspected.Ground and "GROUND BAG" or "OPEN BAG"
-		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(420,26),BackgroundTransparency=1,Text=string.format("%s   |   %.2f kg   |   %d x %d",title,inspected.Weight,inspected.Width,inspected.Height),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
-		local dismiss=button(scroll,"X",UDim2.fromOffset(440,total+8),UDim2.fromOffset(32,26))
+		local inspectHeader=mobile() and math.max(36,44/scale.Scale+12) or 36
+		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(math.max(80,data.Width*cellW-(mobile() and 44/scale.Scale or 32)-8),26),BackgroundTransparency=1,Text=string.format("%s   |   %.2f kg   |   %d x %d",title,inspected.Weight,inspected.Width,inspected.Height),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
+		local dismissWidth=mobile() and 44/scale.Scale or 32
+		local dismiss=button(scroll,"X",UDim2.fromOffset(data.Width*cellW-dismissWidth,total+8),UDim2.fromOffset(dismissWidth,mobile() and 44/scale.Scale or 26))
 		Theme.Icon(dismiss,"Close")
 		dismiss.Activated:Connect(function() request("CloseInspect",{}) end)
-		local g=new("Frame",scroll,{Position=UDim2.fromOffset(0,total+36),Size=UDim2.fromOffset(inspected.Width*cellW,inspected.Height*cellH),BackgroundColor3=Theme.Cell,BorderSizePixel=0,ClipsDescendants=true,Active=true})
+		local g=new("Frame",scroll,{Position=UDim2.fromOffset(0,total+inspectHeader),Size=UDim2.fromOffset(inspected.Width*cellW,inspected.Height*cellH),BackgroundColor3=Theme.Cell,BorderSizePixel=0,ClipsDescendants=true,Active=true})
 		g:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() resizeGridLines(g) end)
 		drawSection(g,inspected)
-		total+=36+inspected.Height*cellH
+		total+=inspectHeader+inspected.Height*cellH
 	end
 	if not hasSections then scroll.CanvasPosition=Vector2.zero end
 	scroll.CanvasSize=UDim2.fromOffset(0,total)
 	scroll.ScrollingEnabled=hasSections~=nil
+	refreshTouchControls()
 	if not find(selected) then selected=nil end
 	if data.Error then info.Text=data.Error elseif selected then choose(find(selected)) else info.Text="Select or drag an item" end
 end
 UIS.InputChanged:Connect(function(input)
-	if sweep and not sweep.Released and input.UserInputType==Enum.UserInputType.MouseMovement then queueSweep(point(input)) end
+	if sweep and not sweep.Released and (input==sweep.Touch or (not sweep.Touch and input.UserInputType==Enum.UserInputType.MouseMovement)) then queueSweep(point(input)) end
 	if not drag then return end
 	if input.UserInputType==Enum.UserInputType.MouseWheel and gui.Enabled and drag.Active and multiple() then
 		local old=scroll.CanvasPosition
@@ -497,20 +533,32 @@ UIS.InputChanged:Connect(function(input)
 	end
 	if input==drag.Input or input.UserInputType==Enum.UserInputType.MouseMovement and drag.Input.UserInputType==Enum.UserInputType.MouseButton1 then
 		drag.Position=point(input)
-		if drag.Active or (drag.Position-drag.Start).Magnitude>2 then updateDrag() end
+		local delta=drag.Position-drag.Start
+		if drag.Touch and not drag.Active then
+			if drag.Scrolling or (multiple() and os.clock()-drag.StartedAt<.22 and math.abs(delta.Y)>10 and math.abs(delta.Y)>math.abs(delta.X)*1.3) then
+				drag.Scrolling=true
+				scroll.ScrollingEnabled=false
+				local maxY=math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y)
+				scroll.CanvasPosition=Vector2.new(0,math.clamp(drag.StartCanvas.Y-delta.Y,0,maxY))
+				return
+			end
+		end
+		if drag.Active or delta.Magnitude>(drag.Touch and 10 or 2) then updateDrag() end
 	end
 end)
 UIS.InputEnded:Connect(function(input)
+	if sweep and input==sweep.Touch then sweep.Released=true end
 	if input.UserInputType==Enum.UserInputType.MouseButton1 or ((input.KeyCode==Enum.KeyCode.LeftShift or input.KeyCode==Enum.KeyCode.RightShift) and not shiftHeld()) then
 		if sweep then sweep.Released=true end
 	end
 	if not drag or input~=drag.Input and not (input.UserInputType==Enum.UserInputType.MouseButton1 and drag.Input.UserInputType==Enum.UserInputType.MouseButton1) then return end
 	drag.Position=point(input)
 	local d=drag
+	if input.UserInputState==Enum.UserInputState.Cancel or d.Scrolling then clearDrag();return end
 	local action,x,y,_,_,target,dest=candidate()
 	if not gui.Enabled or not d.Active then
 		local item,source=find(d.Id)
-		if gui.Enabled and item and inside(d.Tile,d.Position) and (d.Position-d.Start).Magnitude<=2 then
+		if gui.Enabled and item and inside(d.Tile,d.Position) and (d.Position-d.Start).Magnitude<=(d.Touch and 10 or 2) then
 			local slot=wearableSlot(item)
 			if input.UserInputType==Enum.UserInputType.Touch and os.clock()-d.StartedAt>=.45 then
 				clearDrag()
@@ -555,7 +603,7 @@ UIS.InputEnded:Connect(function(input)
 	end
 end)
 RunService.RenderStepped:Connect(function(dt)
-	if sweep and not sweep.Released then
+	if sweep and not sweep.Released and not sweep.Touch then
 		if shiftHeld() and UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then queueSweep(cursorPoint()) else sweep.Released=true end
 	end
 	if not gui.Enabled or not drag or not drag.Active or not multiple() then return end
@@ -605,9 +653,22 @@ local function rotateItem()
 end
 rotate.Activated:Connect(rotateItem)
 actions.Activated:Connect(function() local item=find(selected);if item then openMenu(item,actions.AbsolutePosition) end end)
+quick.Activated:Connect(function()
+	if drag or dialog then return end
+	stopSweep();quickMode=not quickMode;refreshTouchControls()
+	info.Text=quickMode and "Transfer mode | Tap or sweep items" or "Select or drag an item"
+end)
+local function pageScroll(direction)
+	local old=scroll.CanvasPosition
+	local maxY=math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y)
+	scroll.CanvasPosition=Vector2.new(0,math.clamp(old.Y+direction*scroll.AbsoluteWindowSize.Y*.65,0,maxY))
+	if drag and drag.Active then updateDrag() end
+end
+scrollUp.Activated:Connect(function() pageScroll(-1) end)
+scrollDown.Activated:Connect(function() pageScroll(1) end)
 local previewCamera
 local function setOpen(open,initial)
-	stopSweep()
+	stopSweep();quickMode=false;refreshTouchControls()
 	if open and not canOpen() then warn("[Inventory] Open blocked: character unavailable, seated or ragdolled"); return end
 	clearDrag()
 	clearMenus()
@@ -721,7 +782,7 @@ RunService:BindToRenderStep("SaintMercerInventory",Enum.RenderPriority.Camera.Va
 	end
 	camera.Focus=CFrame.new(center)
 end)
-Input.Changed:Connect(layout)
+Input.Changed:Connect(function() layout();if gui.Enabled and data and not drag and not busy then render() end end)
 safeFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 safeFrame:GetPropertyChangedSignal("AbsolutePosition"):Connect(layout)
 shade:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)

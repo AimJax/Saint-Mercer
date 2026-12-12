@@ -36,6 +36,7 @@ local function bindCharacter(model)
 	sprinting = false
 	humanoid.AutoRotate = false
 	humanoid.WalkSpeed = JOG_SPEED
+	humanoid:SetAttribute("SMTargetSpeed", 0)
 	jumpWasEnabled = humanoid:GetStateEnabled(Enum.HumanoidStateType.Jumping)
 	if locked then humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, false) end
 	print("[Movement] Controller ready")
@@ -89,6 +90,7 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 	end
 
 	if locked then
+		humanoid:SetAttribute("SMTargetSpeed", 0)
 		speed = 0
 		lastDirection = Vector3.zero
 		humanoid.WalkSpeed = 0
@@ -98,6 +100,7 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 	end
 
 	if humanoid.SeatPart then
+		humanoid:SetAttribute("SMTargetSpeed", 0)
 		speed = 0
 		lastDirection = Vector3.zero
 		humanoid.AutoRotate = true
@@ -108,6 +111,7 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 	local direction = humanoid.MoveDirection
 	local moving = direction.Magnitude > 0.05
 	local target = moving and (sprinting and SPRINT_SPEED or walking and WALK_SPEED or JOG_SPEED) or 0
+	humanoid:SetAttribute("SMTargetSpeed", target)
 	local rate = target > speed and ACCELERATION or DECELERATION
 	speed = approach(speed, target, rate * math.min(dt, 0.1))
 	humanoid.WalkSpeed = speed

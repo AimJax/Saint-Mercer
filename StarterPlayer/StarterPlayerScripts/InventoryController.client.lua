@@ -28,11 +28,16 @@ local status=new("TextLabel",panel,{Position=UDim2.fromOffset(18,46),Size=UDim2.
 local grid=new("Frame",panel,{Position=UDim2.fromOffset(18,78),Size=UDim2.fromOffset(504,324),BackgroundColor3=Color3.fromRGB(13,17,20),BorderSizePixel=0,Active=true,ClipsDescendants=true})
 local info=new("TextLabel",panel,{Position=UDim2.fromOffset(18,405),Size=UDim2.fromOffset(504,20),BackgroundTransparency=1,Text="",TextSize=12,TextColor3=Color3.fromRGB(192,202,212),TextXAlignment=Enum.TextXAlignment.Left})
 local rotate=button(panel,"Rotate [R]",UDim2.fromOffset(18,429),UDim2.fromOffset(120,26))
-local split=button(panel,"Split 1",UDim2.fromOffset(146,429),UDim2.fromOffset(110,26))
-local merge=button(panel,"Merge",UDim2.fromOffset(264,429),UDim2.fromOffset(110,26))
+local actions=button(panel,"Actions",UDim2.fromOffset(146,429),UDim2.fromOffset(110,26))
+actions.Visible=Input.IsTouch()
 local shortcut=new("ScreenGui",pg,{Name="SMInventoryShortcut",ResetOnSpawn=false,DisplayOrder=4})
 local toggle=button(shortcut,"INV",UDim2.new(1,-98,0,60),UDim2.fromOffset(82,36))
-local data,selected,drag,busy,mergeMode=nil,nil,nil,false,false
+local data,selected,drag,busy=nil,nil,nil,false
+local context,dialog
+local function clearMenus()
+	if context then context:Destroy();context=nil end
+	if dialog then dialog:Destroy();dialog=nil end
+end
 local cellW,cellH=63,54
 local function canOpen()
 	local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
@@ -41,6 +46,7 @@ end
 local function layout()
 	local camera=workspace.CurrentCamera
 	if camera then scale.Scale=math.min(1,(camera.ViewportSize.X-24)/540,(camera.ViewportSize.Y-24)/465) end
+	actions.Visible=Input.IsTouch()
 	toggle.Visible=not gui.Enabled and not Input.IsWardrobeOpen()
 	toggle.Text=Input.IsTouch() and "INV" or "INV [TAB]"
 end
@@ -75,7 +81,7 @@ local function candidate()
 	local w,h=dimensions(item,drag.Rotated)
 	local size=Vector2.new(cellW,cellH)*scale.Scale
 	local origin=grid.AbsolutePosition
-	local top=drag.Position-Vector2.new(w*size.X*drag.Grip.X,h*size.Y*drag.Grip.Y)
+	local top=drag.Position-Vector2.new((w*cellW-3)*scale.Scale,(h*cellH-3)*scale.Scale)*0.5
 	local relative=top-origin
 	local x,y=math.floor(relative.X/size.X+.5)+1,math.floor(relative.Y/size.Y+.5)+1
 	local pointer=drag.Position-origin
@@ -99,17 +105,12 @@ local function candidate()
 end
 local function beginDrag(item,input)
 	if busy or drag then return end
-	if mergeMode and selected and selected~=item.Id then
-		mergeMode=false
-		request("Merge",{Id=selected,Target=item.Id})
-		return
-	end
+	if dialog then return end
+	clearMenus()
 	choose(item)
 	local p=point(input)
 	local tile=tiles[item.Id]
-	local relative=p-tile.AbsolutePosition
-	local size=tile.AbsoluteSize
-	drag={Id=item.Id,Input=input,Start=p,Position=p,Rotated=item.Rotated,Grip=Vector2.new(math.clamp(relative.X/math.max(size.X,1),0,1),math.clamp(relative.Y/math.max(size.Y,1),0,1)),Tile=tile,Active=false}
+	drag={Id=item.Id,Input=input,Start=p,Position=p,Rotated=item.Rotated,Tile=tile,Active=false}
 end
 local function clearDrag()
 	if drag and drag.Tile and drag.Tile.Parent then drag.Tile.TextTransparency=0;drag.Tile.BackgroundTransparency=0 end
@@ -124,12 +125,12 @@ local function ghostUpdate()
 	drag.Active=true
 	local action,x,y,w,h,_,top=candidate()
 	local dw,dh=dimensions(item,drag.Rotated)
-	local color=action=="Invalid" and Color3.fromRGB(174,77,77) or Color3.fromRGB(77,158,110)
+	local color=action=="Invalid" and Color3.fromRGB(9,11,13) or Color3.fromRGB(18,22,26)
 	if not ghost then
 		ghost=new("TextLabel",gui,{BackgroundColor3=Color3.fromRGB(59,73,81),BackgroundTransparency=.12,BorderSizePixel=0,ZIndex=30,TextColor3=Color3.fromRGB(235,239,243),Font=Enum.Font.GothamMedium,TextWrapped=true})
 		new("UIStroke",ghost,{Color=Color3.fromRGB(184,204,216),Thickness=1})
-		highlight=new("Frame",grid,{BackgroundTransparency=.65,BorderSizePixel=0,ZIndex=10})
-		new("UIStroke",highlight,{Thickness=2})
+		highlight=new("Frame",grid,{BackgroundTransparency=.35,BorderSizePixel=0,ZIndex=10})
+		new("UIStroke",highlight,{Thickness=1,Transparency=.45})
 	end
 	drag.Tile.TextTransparency=.75
 	drag.Tile.BackgroundTransparency=.7
@@ -141,10 +142,49 @@ local function ghostUpdate()
 	highlight.Size=UDim2.fromOffset(w*cellW-1,h*cellH-1)
 	highlight.Visible=x>=1 and y>=1 and x+w-1<=data.Width and y+h-1<=data.Height
 	highlight.BackgroundColor3=color
-	highlight:FindFirstChildOfClass("UIStroke").Color=color
+	highlight:FindFirstChildOfClass("UIStroke").Color=action=="Invalid" and Color3.fromRGB(65,65,65) or Color3.fromRGB(150,150,150)
+end
+local function menuButton(parent,label,y,enabled)
+	local b=button(parent,label,UDim2.fromOffset(4,y),UDim2.new(1,-8,0,32))
+	b.ZIndex=42
+	b.AutoButtonColor=enabled
+	b.Active=enabled
+	b.TextColor3=enabled and Color3.fromRGB(235,235,235) or Color3.fromRGB(105,105,105)
+	return b
+end
+local function splitPrompt(item)
+	clearMenus()
+	dialog=new("Frame",gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(0,0,0),BackgroundTransparency=.45,Active=true,ZIndex=50})
+	local card=new("Frame",dialog,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(280,174),BackgroundColor3=Color3.fromRGB(28,32,36),BorderSizePixel=0,ZIndex=51})
+	local heading=new("TextLabel",card,{Position=UDim2.fromOffset(12,8),Size=UDim2.fromOffset(256,32),BackgroundTransparency=1,Text="Split "..definitions[item.DefinitionId].Name,TextColor3=Color3.new(1,1,1),TextSize=16,ZIndex=52})
+	local amount=new("TextBox",card,{Position=UDim2.fromOffset(16,48),Size=UDim2.fromOffset(248,38),BackgroundColor3=Color3.fromRGB(16,19,22),TextColor3=Color3.new(1,1,1),Text=tostring(math.floor(item.Quantity/2)),TextSize=20,ClearTextOnFocus=false,ZIndex=52})
+	local hint=new("TextLabel",card,{Position=UDim2.fromOffset(12,89),Size=UDim2.fromOffset(256,22),BackgroundTransparency=1,Text="Enter 1–"..(item.Quantity-1),TextColor3=Color3.fromRGB(170,170,170),TextSize=13,ZIndex=52})
+	local yes=button(card,"Yes",UDim2.fromOffset(16,126),UDim2.fromOffset(120,32))
+	local cancel=button(card,"Cancel",UDim2.fromOffset(144,126),UDim2.fromOffset(120,32))
+	yes.ZIndex=52;cancel.ZIndex=52
+	cancel.Activated:Connect(clearMenus)
+	yes.Activated:Connect(function()
+		local n=tonumber(amount.Text)
+		if not n or n%1~=0 or n<1 or n>=item.Quantity then hint.Text="Invalid amount (1–"..(item.Quantity-1)..")";return end
+		clearMenus()
+		request("Split",{Id=item.Id,Quantity=n})
+	end)
+end
+local function openMenu(item,pos)
+	if busy or dialog then return end
+	clearDrag()
+	clearMenus()
+	choose(item)
+	local viewport=workspace.CurrentCamera.ViewportSize
+	context=new("Frame",gui,{Position=UDim2.fromOffset(math.clamp(pos.X,0,math.max(0,viewport.X-148)),math.clamp(pos.Y,0,math.max(0,viewport.Y-76))),Size=UDim2.fromOffset(148,76),BackgroundColor3=Color3.fromRGB(22,25,28),BorderSizePixel=0,ZIndex=41,Active=true})
+	local split=menuButton(context,"Split",4,item.Quantity>1)
+	local drop=menuButton(context,"Drop",40,true)
+	if item.Quantity>1 then split.Activated:Connect(function() splitPrompt(item) end) end
+	drop.Activated:Connect(function() clearMenus();request("Drop",{Id=item.Id}) end)
 end
 render=function()
 	clearDrag()
+	clearMenus()
 	table.clear(tiles)
 	for _,child in ipairs(grid:GetChildren()) do child:Destroy() end
 	if not data then return end
@@ -163,7 +203,7 @@ render=function()
 		new("UIStroke",tile,{Color=Color3.fromRGB(95,111,121),Thickness=1})
 		tile.InputBegan:Connect(function(input)
 			if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then beginDrag(item,input)
-			elseif input.UserInputType==Enum.UserInputType.MouseButton2 then choose(item);info.Text ..= "  |  Use actions below" end
+			elseif input.UserInputType==Enum.UserInputType.MouseButton2 then openMenu(item,point(input)) end
 		end)
 	end
 	if not find(selected) then selected=nil end
@@ -191,17 +231,17 @@ UIS.InputEnded:Connect(function(input)
 end)
 UIS.WindowFocusReleased:Connect(clearDrag)
 local function rotateItem()
-	if drag then drag.Rotated=not drag.Rotated;drag.Grip=Vector2.new(1-drag.Grip.Y,drag.Grip.X);ghostUpdate();return end
+	if dialog then return end
+	if drag then drag.Rotated=not drag.Rotated;ghostUpdate();return end
 	local item=find(selected)
 	if item then request("Move",{Id=item.Id,X=item.X,Y=item.Y,Rotated=not item.Rotated}) end
 end
 rotate.Activated:Connect(rotateItem)
-split.Activated:Connect(function() if selected then request("Split",{Id=selected,Quantity=1}) end end)
-merge.Activated:Connect(function() if selected then mergeMode=true;info.Text="Select destination stack" end end)
+actions.Activated:Connect(function() local item=find(selected);if item then openMenu(item,actions.AbsolutePosition) end end)
 local function setOpen(open)
 	if open and not canOpen() then warn("[Inventory] Open blocked: character unavailable, seated, ragdolled or wardrobe open"); return end
 	clearDrag()
-	mergeMode=false
+	clearMenus()
 	gui.Enabled=open
 	Input.ResetSprint()
 	layout()
@@ -215,6 +255,10 @@ CAS:BindActionAtPriority("SMInventoryToggle",function(_,state)
 	return Enum.ContextActionResult.Sink
 end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.Tab)
 UIS.InputBegan:Connect(function(input,processed)
+	if context and (input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch) then
+		local p=point(input);local a=context.AbsolutePosition;local b=a+context.AbsoluteSize
+		if p.X<a.X or p.Y<a.Y or p.X>b.X or p.Y>b.Y then clearMenus() end
+	end
 	if gui.Enabled and not UIS:GetFocusedTextBox() and input.KeyCode==Enum.KeyCode.R then rotateItem() end
 end)
 game:GetService("RunService").RenderStepped:Connect(function()

@@ -8,7 +8,7 @@ local definitions = {
 	armor_plate = {Name = "Armor Plate", Category = "Armor", Width = 2, Height = 2, Weight = 2.5, MaxStack = 1, MaxCondition = 100},
 	test_pistol = {Name = "Test Pistol", Category = "Weapon", Width = 2, Height = 1, Weight = 0.8, MaxStack = 1, MaxCondition = 100},
 	test_magazine = {Name = "Test Magazine", Category = "Magazine", Width = 1, Height = 2, Weight = 0.12, MaxStack = 1, MaxCondition = 100},
-	test_ammunition = {Name = "Test Ammunition", Category = "Ammunition", Width = 1, Height = 1, Weight = 0.012, MaxStack = 60, MaxCondition = 100},
+	test_ammunition = {Name = "Test Ammunition", Category = "Ammunition", Width = 1, Height = 1, Weight = 0.012, MaxStack = 120, MaxCondition = 100},
 }
 for id, definition in pairs(definitions) do
 	assert(type(id) == "string" and type(definition.Name) == "string" and type(definition.Category) == "string")

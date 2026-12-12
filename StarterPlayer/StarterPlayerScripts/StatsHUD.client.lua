@@ -26,16 +26,43 @@ fill.BackgroundTransparency = 1
 fill.BorderSizePixel = 0
 fill.Parent = track
 
+local healthTrack = track:Clone()
+healthTrack.Name = "Health"
+healthTrack.Parent = gui
+local healthFill = healthTrack:FindFirstChildOfClass("Frame")
+healthFill.BackgroundColor3 = Color3.fromRGB(203, 85, 85)
+local healthSizeTween, healthFadeTween, healthTrackTween
+local healthShown = false
+local lastHealthRatio
 local humanoid
 local connections = {}
 local sizeTween, fadeTween, trackTween
 local shown = false
 local function layout()
-	track.Position = UDim2.new(0, 14, Input.IsTouch() and 0.36 or 0.65, 0)
+	healthTrack.Position = UDim2.new(0, 14, Input.IsTouch() and 0.36 or 0.65, 0)
+	track.Position = UDim2.new(0, 28, Input.IsTouch() and 0.36 or 0.65, 0)
 	track.Size = UDim2.fromOffset(Input.IsTouch() and 8 or 9, Input.IsTouch() and 82 or 112)
+	healthTrack.Size = track.Size
 end
 
 local function refresh()
+	local ratio = humanoid and math.clamp(humanoid.Health / math.max(1, humanoid.MaxHealth), 0, 1) or 1
+	local healthVisible = humanoid ~= nil and ratio < 1 and ratio > 0 and not Input.IsWardrobeOpen()
+	if ratio ~= lastHealthRatio then
+		lastHealthRatio = ratio
+		if healthSizeTween then healthSizeTween:Cancel() end
+		healthSizeTween = TweenService:Create(healthFill, TweenInfo.new(0.15), {Size = UDim2.fromScale(1, ratio)})
+		healthSizeTween:Play()
+	end
+	if healthVisible ~= healthShown then
+		healthShown = healthVisible
+		if healthFadeTween then healthFadeTween:Cancel() end
+		if healthTrackTween then healthTrackTween:Cancel() end
+		healthFadeTween = TweenService:Create(healthFill, TweenInfo.new(0.25), {BackgroundTransparency = healthVisible and 0.15 or 1})
+		healthTrackTween = TweenService:Create(healthTrack, TweenInfo.new(0.25), {BackgroundTransparency = healthVisible and 0.18 or 1})
+		healthFadeTween:Play()
+		healthTrackTween:Play()
+	end
 	local value = humanoid and humanoid:GetAttribute("SMStamina") or 100
 	local exhausted = humanoid and humanoid:GetAttribute("SMExhausted") == true
 	local visible = humanoid ~= nil and humanoid.Health > 0 and value < 100 and not Input.IsWardrobeOpen()
@@ -69,11 +96,14 @@ local function bind(character)
 	for _, name in ipairs({"SMStamina", "SMExhausted"}) do
 		table.insert(connections, h:GetAttributeChangedSignal(name):Connect(refresh))
 	end
+	table.insert(connections, h.HealthChanged:Connect(refresh))
+	table.insert(connections, h:GetPropertyChangedSignal("MaxHealth"):Connect(refresh))
 	table.insert(connections, h.Died:Connect(refresh))
 	refresh()
 end
 
 local playerGui = player:WaitForChild("PlayerGui")
+game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
 local wardrobeConnection
 local function bindWardrobe()
 	if wardrobeConnection then wardrobeConnection:Disconnect(); wardrobeConnection = nil end

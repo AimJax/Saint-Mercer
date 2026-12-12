@@ -64,15 +64,16 @@ local function layout()
 	local camera=workspace.CurrentCamera
 	if camera then
 		local viewport=camera.ViewportSize
-		local touch=Input.IsTouch()
-		local safeSize=touch and safeFrame.AbsoluteSize or shade.AbsoluteSize
-		local safeOrigin=touch and (safeFrame.AbsolutePosition-shade.AbsolutePosition) or Vector2.zero
+		local safeSize=safeFrame.AbsoluteSize
+		local safeOrigin=safeFrame.AbsolutePosition-shade.AbsolutePosition
+		-- Device geometry is independent of the last input device (including Studio emulation).
+		local touch=UIS.TouchEnabled or Input.IsTouch() or safeSize.X<900 or safeOrigin.X>8
 		if safeSize.X<1 or safeSize.Y<1 then safeSize=viewport;safeOrigin=Vector2.zero end
 		local margin=touch and 6 or math.clamp(viewport.X*.018,10,24)
 		local portrait=touch and safeSize.Y>safeSize.X
 		local maxW=portrait and safeSize.X-2*margin or safeSize.X*(touch and .60 or .55)-2*margin
 		local maxH=portrait and safeSize.Y*.57 or safeSize.Y-2*margin
-		local reserved=touch and 88 or 70
+		local reserved=touch and 100 or 70
 		local factor=math.max(.1,math.min(touch and 1.35 or 1,maxW/492,(maxH-reserved)/360))
 		if not touch then factor=math.max(.1,math.min(1,maxW/492,maxH/430)) end
 		scale.Scale=factor
@@ -112,8 +113,8 @@ local function layout()
 		gui:SetAttribute("PreviewHeight",height)
 		gui:SetAttribute("PreviewPortrait",portrait)
 	end
-	actions.Visible=Input.IsTouch()
-	toggle.Visible=Input.IsTouch() and not gui.Enabled
+	actions.Visible=UIS.TouchEnabled or Input.IsTouch()
+	toggle.Visible=(UIS.TouchEnabled or Input.IsTouch()) and not gui.Enabled
 end
 local function find(id)
 	for _,item in ipairs(data and data.Items or {}) do if item.Id==id then return item end end
@@ -392,18 +393,30 @@ RunService:BindToRenderStep("SaintMercerInventory",Enum.RenderPriority.Camera.Va
 	local center=root.Position+Vector3.new(0,.2,0)
 	local width=gui:GetAttribute("PreviewWidth") or viewport.X*.5
 	local height=gui:GetAttribute("PreviewHeight") or viewport.Y
-	local screenX=((gui:GetAttribute("PreviewX") or 0)+width/2)/math.max(viewport.X,1)
-	local screenY=((gui:GetAttribute("PreviewY") or 0)+height/2)/math.max(viewport.Y,1)
+	local target=shade.AbsolutePosition+Vector2.new((gui:GetAttribute("PreviewX") or 0)+width/2,(gui:GetAttribute("PreviewY") or 0)+height/2)
+	local fullSize=shade.AbsoluteSize
 	local portrait=gui:GetAttribute("PreviewPortrait")
-	local distance=math.max(10,10*viewport.Y/math.max(width,1),portrait and 9*viewport.Y/math.max(height,1) or 0)
+	local distance=math.max(10,10*fullSize.Y/math.max(width,1),portrait and 9*fullSize.Y/math.max(height,1) or 0)
+	if UIS.TouchEnabled or width<420 then distance=math.max(distance,14*fullSize.Y/math.max(width,1),9*fullSize.Y/math.max(height,1)) end
 	local front=CFrame.lookAt(center+root.CFrame.LookVector*distance,center)
-	local halfFov=math.tan(math.rad(45/2))
-	local tangent=(.5-screenX)*2*halfFov*viewport.X/math.max(viewport.Y,1)
-	local vertical=(screenY-.5)*2*halfFov
-	local view=front*CFrame.Angles(0,-math.atan(tangent),0)*CFrame.Angles(math.atan(vertical),0,0)
 	camera.CameraType=Enum.CameraType.Scriptable
+	camera.FieldOfViewMode=Enum.FieldOfViewMode.Vertical
 	camera.FieldOfView=45
-	camera.CFrame=view
+	camera.CFrame=front
+	-- WorldToScreenPoint and GuiObject.AbsolutePosition use CoreUISafeInsets.
+	-- Solve orientation from the actual engine projection, not ViewportSize.
+	for _=1,3 do
+		local projected=camera:WorldToScreenPoint(center)
+		local error=Vector2.new(projected.X,projected.Y)-target
+		if error.Magnitude<.25 then break end
+		local desired=camera:ScreenPointToRay(target.X,target.Y).Direction.Unit
+		local actual=(center-camera.CFrame.Position).Unit
+		local axis=desired:Cross(actual)
+		if axis.Magnitude<1e-7 then break end
+		local angle=math.atan2(axis.Magnitude,math.clamp(desired:Dot(actual),-1,1))
+		local cf=camera.CFrame
+		camera.CFrame=CFrame.new(cf.Position)*CFrame.fromAxisAngle(axis.Unit,angle)*cf.Rotation
+	end
 	camera.Focus=CFrame.new(center)
 end)
 Input.Changed:Connect(layout)

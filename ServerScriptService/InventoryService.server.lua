@@ -3,6 +3,8 @@ local RS = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Items = require(script.Parent:WaitForChild("ItemService"))
 local Definitions = require(RS:WaitForChild("ItemDefinitions"))
+local Database = require(RS:WaitForChild("ClothingDatabase"))
+local Clothing = require(script.Parent:WaitForChild("ClothingService"))
 local remote = Instance.new("RemoteFunction")
 remote.Name = "SMInventory"
 local inventories = {}
@@ -44,14 +46,22 @@ local function snapshot(inv, reason)
 			weight += Items.GetWeight(id)
 		end
 	end
-	return {Width=W,Height=H,Items=list,Weight=weight,Revision=inv.revision,Error=reason}
+	local equipped = {}
+	for slot,id in pairs(inv.equipped) do
+		equipped[slot] = Items.Get(id)
+	end
+	return {Width=W,Height=H,Items=list,Equipped=equipped,Weight=weight,Revision=inv.revision,Error=reason}
 end
 local function setup(player)
 	if inventories[player] then return end
-	local inv = {positions={},revision=0,last=0}
+	local inv = {positions={},equipped={},revision=0,last=0,busy=false}
 	inventories[player] = inv
+	for slot,definition in pairs(Database.Slots) do
+		local item=Items.Create(definition.Starter,1)
+		if item then inv.equipped[slot]=item.Id end
+	end
 	if QA then
-		for _, entry in ipairs({{"bandage",5},{"bandage",2},{"medkit",1},{"water_bottle",1},{"flashlight",1},{"test_pistol",1},{"test_magazine",1},{"test_ammunition",40},{"test_ammunition",20},{"backpack",1}}) do
+		for _, entry in ipairs({{"bandage",5},{"bandage",2},{"medkit",1},{"water_bottle",1},{"flashlight",1},{"test_pistol",1},{"test_magazine",1},{"test_ammunition",40},{"test_ammunition",20},{"backpack",1},{"alternate_bottom",1}}) do
 			local item = Items.Create(entry[1],entry[2])
 			local p = free(inv,item)
 			if p then inv.positions[item.Id]=p else Items.Destroy(item.Id) end
@@ -61,20 +71,53 @@ end
 Players.PlayerAdded:Connect(setup)
 Players.PlayerRemoving:Connect(function(player)
 	local inv = inventories[player]
-	if inv then for id in pairs(inv.positions) do Items.Destroy(id) end end
+	if inv then
+		for id in pairs(inv.positions) do Items.Destroy(id) end
+		for _,id in pairs(inv.equipped) do Items.Destroy(id) end
+	end
 	inventories[player]=nil
 end)
 for _, player in ipairs(Players:GetPlayers()) do setup(player) end
 remote.OnServerInvoke = function(player, action, request)
 	local inv = inventories[player]
 	if not inv then return nil end
+	if inv.busy then return snapshot(inv,"Equipment update in progress") end
 	local now = os.clock()
 	if now-inv.last < 0.12 then return snapshot(inv,"Slow down") end
 	inv.last=now
 	if action=="Get" then return snapshot(inv) end
 	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if not h or h.Health<=0 or h:GetAttribute("SMRagdolled") then return snapshot(inv,"Unavailable") end
-	if type(request)~="table" or request.Revision~=inv.revision or type(request.Id)~="string" or not inv.positions[request.Id] then return snapshot(inv,"Invalid or stale request") end
+	if type(request)~="table" or request.Revision~=inv.revision then return snapshot(inv,"Invalid or stale request") end
+	if action=="Equip" or action=="Unequip" then
+		local slot=request.Slot
+		if type(slot)~="string" or not Database.GetSlot(slot) then return snapshot(inv,"Invalid clothing slot") end
+		local oldId=inv.equipped[slot]
+		local oldItem=oldId and Items.Get(oldId)
+		local newItem
+		if action=="Equip" then
+			if type(request.Id)~="string" or not inv.positions[request.Id] then return snapshot(inv,"Item not owned") end
+			newItem=Items.Get(request.Id)
+			if not newItem or Definitions[newItem.DefinitionId].ClothingSlot~=slot then return snapshot(inv,"Wrong clothing slot") end
+		elseif not oldItem then return snapshot(inv,"Slot is empty") end
+		-- Plan the entire exchange before changing appearance or ownership.
+		local positions=table.clone(inv.positions)
+		if newItem then positions[newItem.Id]=nil end
+		if oldItem then
+			local placement=free({positions=positions},oldItem)
+			if not placement then return snapshot(inv,"No space for equipped clothing") end
+			positions[oldId]=placement
+		end
+		inv.busy=true
+		local called,applied=pcall(Clothing.ApplyItem,player,slot,newItem and newItem.DefinitionId or Database.GetSlot(slot).Fallback)
+		inv.busy=false
+		if not called or not applied or inventories[player]~=inv then return snapshot(inv,"Clothing change failed") end
+		inv.positions=positions
+		inv.equipped[slot]=newItem and newItem.Id or nil
+		inv.revision+=1
+		return snapshot(inv)
+	end
+	if type(request.Id)~="string" or not inv.positions[request.Id] then return snapshot(inv,"Invalid or stale request") end
 	local id=request.Id
 	local item=Items.Get(id)
 	if not item then return snapshot(inv,"Missing item") end
@@ -118,7 +161,7 @@ remote.OnServerInvoke = function(player, action, request)
 			local char = taker.Character
 			local th = char and char:FindFirstChildOfClass("Humanoid")
 			local tr = char and char:FindFirstChild("HumanoidRootPart")
-			if claimed or not dest or not th or th.Health <= 0 or th:GetAttribute("SMRagdolled") or not tr or (tr.Position-part.Position).Magnitude > 8 then return end
+			if claimed or not dest or dest.busy or not th or th.Health <= 0 or th:GetAttribute("SMRagdolled") or not tr or (tr.Position-part.Position).Magnitude > 8 then return end
 			local current = Items.Get(id)
 			if not current then return end
 			local placement = free(dest,current)

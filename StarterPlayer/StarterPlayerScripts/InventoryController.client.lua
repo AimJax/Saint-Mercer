@@ -434,6 +434,21 @@ UIS.InputEnded:Connect(function(input)
 		info.Text="Cannot place item here"
 	end
 end)
+RunService.RenderStepped:Connect(function(dt)
+	if not gui.Enabled or not drag or not drag.Active or not data or not data.Backpack then return end
+	local p=drag.Position
+	local a,b=scroll.AbsolutePosition,scroll.AbsolutePosition+scroll.AbsoluteSize
+	if p.X<a.X or p.X>b.X then return end
+	local edge=math.min(48,scroll.AbsoluteSize.Y*.18)
+	local direction=0
+	if p.Y>=a.Y-edge and p.Y<a.Y+edge then direction=-1
+	elseif p.Y>b.Y-edge and p.Y<=b.Y+edge then direction=1 end
+	if direction==0 then return end
+	local old=scroll.CanvasPosition
+	local maxY=math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y)
+	scroll.CanvasPosition=Vector2.new(old.X,math.clamp(old.Y+direction*360*dt,0,maxY))
+	if scroll.CanvasPosition~=old then updateDrag() end
+end)
 UIS.WindowFocusReleased:Connect(clearDrag)
 local function rotateItem()
 	if dialog then return end

@@ -99,6 +99,8 @@ local function refresh()
 	walk.BackgroundColor3 = walking and active or neutral
 	sprint.BackgroundColor3 = sprinting and active or neutral
 	gui.Enabled = Input.IsTouch() and humanoid ~= nil and humanoid.Health > 0 and not Input.IsWardrobeOpen() and not Input.IsInventoryOpen()
+	local touchGui = playerGui:FindFirstChild("TouchGui")
+	if touchGui and touchGui:IsA("ScreenGui") then touchGui.Enabled = not Input.IsInventoryOpen() end
 	local onFoot = humanoid ~= nil and not humanoid.SeatPart
 	crouch.Visible = onFoot
 	local crouched = humanoid and humanoid:GetAttribute("SMCrouched") == true
@@ -189,7 +191,7 @@ end
 
 local function bindWardrobe()
 	if wardrobeConnection then wardrobeConnection:Disconnect(); wardrobeConnection = nil end
-	local screen = playerGui:FindFirstChild("Wardrobe")
+	local screen = playerGui:FindFirstChild("SMInventoryUI")
 	if screen and screen:IsA("ScreenGui") then
 		wardrobeConnection = screen:GetPropertyChangedSignal("Enabled"):Connect(scheduleRefresh)
 	end
@@ -220,7 +222,7 @@ player.CharacterRemoving:Connect(function(character)
 end)
 
 local function hierarchyChanged(object)
-	if object.Name == "Wardrobe" and object.Parent == playerGui then
+	if object.Name == "SMInventoryUI" and object.Parent == playerGui then
 		bindWardrobe()
 	elseif object.Name == "TouchGui" or object.Name == "TouchControlFrame" or object.Name == "ClassicThumbstickFrame" or object.Name == "ThumbstickFrame" then
 		scheduleRefresh()
@@ -229,7 +231,7 @@ end
 
 playerGui.DescendantAdded:Connect(hierarchyChanged)
 playerGui.DescendantRemoving:Connect(function(object)
-	if object.Name == "Wardrobe" and object.Parent == playerGui then
+	if object.Name == "SMInventoryUI" and object.Parent == playerGui then
 		task.defer(bindWardrobe)
 	elseif object == stick or object == frame or object.Name == "TouchGui" then
 		scheduleRefresh()

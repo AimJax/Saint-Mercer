@@ -5,8 +5,6 @@ local Database = require(ReplicatedStorage:WaitForChild("ClothingDatabase"))
 local ClothingService = {}
 local states = {}
 
-local remote = Instance.new("RemoteEvent")
-remote.Name = "WardrobeRequest"
 
 local function getState(player)
 	if not states[player] then
@@ -40,46 +38,17 @@ function ClothingService.MarkReady(player, character)
 	end
 end
 
-local function handleRequest(player, action, slotName, itemId)
-	if player.Parent ~= Players then return end
+-- Only server inventory code may change appearance. No direct client wardrobe remote.
+function ClothingService.ApplyItem(player, slotName, itemId)
+	if player.Parent ~= Players then return false end
 	local state = getState(player)
-	local now = os.clock()
-	if state.busy or now - state.lastRequest < 0.75 then
-		return
-	end
-	state.lastRequest = now
-
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if not humanoid or humanoid.Health <= 0 or not character:GetAttribute("WardrobeReady") then
-		return
-	end
-
+	local slot = Database.GetSlot(slotName)
+	local item = Database.GetItem(itemId)
+	if state.busy or not slot or not item or item.Slot ~= slotName or not humanoid or humanoid.Health <= 0 or not character:GetAttribute("WardrobeReady") then return false end
 	local proposed = table.clone(state.equipped)
-	if action == "Reset" then
-		for name, slot in pairs(Database.Slots) do
-			proposed[name] = slot.Starter
-		end
-	elseif action == "Equip" or action == "Unequip" or action == "Toggle" then
-		if type(slotName) ~= "string" then return end
-		local slot = Database.GetSlot(slotName)
-		if not slot then return end
-		if action == "Equip" or action == "Toggle" then
-			if type(itemId) ~= "string" then return end
-			local item = Database.GetItem(itemId)
-			if not item or item.Slot ~= slotName or item.BaseOnly then return end
-			if action == "Toggle" and state.equipped[slotName] == itemId then
-				proposed[slotName] = slot.Fallback
-			else
-				proposed[slotName] = itemId
-			end
-		else
-			proposed[slotName] = slot.Fallback
-		end
-	else
-		return
-	end
-
+	proposed[slotName] = itemId
 	state.busy = true
 	local description
 	local ok, err = pcall(function()
@@ -90,20 +59,20 @@ local function handleRequest(player, action, slotName, itemId)
 		humanoid:ApplyDescriptionAsync(description)
 	end)
 	if description then description:Destroy() end
-	if ok and player.Character == character and states[player] == state then
+	local committed = ok and player.Character == character and states[player] == state
+	if committed then
 		state.equipped = proposed
 		publishState(player, state)
 	elseif not ok then
 		warn("[Wardrobe] Clothing change failed:", err)
 	end
 	state.busy = false
+	return committed
 end
 
 Players.PlayerRemoving:Connect(function(player)
 	states[player] = nil
 end)
 
-remote.OnServerEvent:Connect(handleRequest)
-remote.Parent = ReplicatedStorage
 
 return ClothingService

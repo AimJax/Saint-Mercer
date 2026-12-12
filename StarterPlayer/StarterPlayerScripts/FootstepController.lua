@@ -10,7 +10,12 @@ local FootstepController = {}
 local sessions = {}
 local remoteVoices = {}
 local MAX_REMOTE_VOICES = 12
-local TEST_SAMPLES = library.Concrete.Walk
+local WALK_SAMPLES = library.Concrete.Walk
+local RUN_SAMPLES = library.Concrete.Run
+local TEST_SAMPLES = table.clone(WALK_SAMPLES)
+for _, id in ipairs(RUN_SAMPLES) do
+	table.insert(TEST_SAMPLES, id)
+end
 local random = Random.new()
 
 function FootstepController.Prepare(character)
@@ -66,13 +71,29 @@ function FootstepController.Play(character, footName, impact, received)
 	end
 	local bank = session.sounds[footName]
 	if not bank then return end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local velocity = root and root.AssemblyLinearVelocity or Vector3.zero
+	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+	local running = not impact and speed >= 10
+	local first = running and (#WALK_SAMPLES + 1) or 1
+	local last = running and #TEST_SAMPLES or #WALK_SAMPLES
 	local available = {}
-	for index, candidate in ipairs(bank) do
-		if candidate.Parent and candidate.IsLoaded and index ~= session.lastIndex then
+	for index = first, last do
+		local candidate = bank[index]
+		if candidate and candidate.Parent and candidate.IsLoaded then
 			table.insert(available, index)
 		end
 	end
-	local index = #available > 0 and available[random:NextInteger(1, #available)] or session.lastIndex or 1
+	if #available > 2 then
+		for i, index in ipairs(available) do
+			if index == session.lastIndex then
+				table.remove(available, i)
+				break
+			end
+		end
+	end
+	if #available == 0 then return end
+	local index = available[random:NextInteger(1, #available)]
 	local sound = bank[index]
 	if not sound or not sound.Parent or not sound.IsLoaded then
 		if config.Debug then warn("[Footstep] Marker received but sample unavailable:", footName) end
@@ -110,12 +131,14 @@ function FootstepController.Play(character, footName, impact, received)
 	end
 	session.lastIndex = index
 	sound:Stop()
-	sound.Volume = config.Volume
-	sound.PlaybackSpeed = 1
+	local intensity = impact and 1.15 or (speed >= 18 and 1.05 or speed >= 10 and 0.85 or 0.65)
+	sound.Volume = math.clamp(config.Volume * intensity * random:NextNumber(0.92, 1.08), 0, 1)
+	sound.PlaybackSpeed = random:NextNumber(0.95, 1.05)
 	sound.TimePosition = 0
 	sound:Play()
 	if character == player.Character and not received then
-		print("[Footstep test]", footName, "sample", index, "duration", string.format("%.3f", sound.TimeLength))
+		local action = running and "Run" or "Walk"
+		print("[Footstep test]", footName, action, sound.SoundId, "duration", string.format("%.3f", sound.TimeLength))
 	end
 end
 

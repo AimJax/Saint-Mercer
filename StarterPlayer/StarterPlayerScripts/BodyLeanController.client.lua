@@ -1,0 +1,102 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local MAX_PITCH = math.rad(5)
+local MAX_ROLL = math.rad(8)
+local RESPONSE = 10
+
+local character
+local humanoid
+local root
+local joint
+local previousVelocity
+local previousForward
+local pitch = 0
+local roll = 0
+local lastOffset = CFrame.identity
+
+local function removeOffset()
+	if joint and joint.Parent then
+		joint.Transform = joint.Transform * lastOffset:Inverse()
+	end
+	lastOffset = CFrame.identity
+end
+
+local function reset()
+	removeOffset()
+	joint = nil
+	previousVelocity = nil
+	previousForward = nil
+	pitch = 0
+	roll = 0
+end
+
+local function bind(model)
+	reset()
+	character = model
+	humanoid = model:WaitForChild("Humanoid")
+	root = model:WaitForChild("HumanoidRootPart")
+end
+
+RunService.PreAnimation:Connect(removeOffset)
+
+RunService.PreSimulation:Connect(function(dt)
+	if not character or character ~= player.Character or not humanoid or not root then return end
+	local torso = character:FindFirstChild("UpperTorso")
+	local waist = torso and torso:FindFirstChild("Waist")
+	if not waist or not waist:IsA("Motor6D") then
+		reset()
+		return
+	end
+	if joint ~= waist then
+		reset()
+		joint = waist
+	end
+
+	local velocity = root.AssemblyLinearVelocity
+	local flatVelocity = Vector3.new(velocity.X, 0, velocity.Z)
+	local forward = root.CFrame.LookVector
+	forward = Vector3.new(forward.X, 0, forward.Z)
+	if forward.Magnitude < 0.01 then return end
+	forward = forward.Unit
+	local safeDt = math.max(dt, 1 / 240)
+	local acceleration = previousVelocity and (flatVelocity - previousVelocity) / safeDt or Vector3.zero
+	local turnRate = previousForward and math.atan2(previousForward:Cross(forward).Y, previousForward:Dot(forward)) / safeDt or 0
+	previousVelocity = flatVelocity
+	previousForward = forward
+
+	local gui = playerGui:FindFirstChild("Wardrobe")
+	local state = humanoid:GetState()
+	local grounded = humanoid.FloorMaterial ~= Enum.Material.Air
+	local allowed = humanoid.Health > 0 and not humanoid.SeatPart and grounded
+		and (state == Enum.HumanoidStateType.Running or state == Enum.HumanoidStateType.Landed)
+		and not (gui and gui.Enabled)
+
+	local targetPitch = 0
+	local targetRoll = 0
+	if allowed then
+		local speed = flatVelocity.Magnitude
+		local factor = math.clamp(speed / 14, 0, 1)
+		local forwardAcceleration = acceleration:Dot(forward)
+		targetPitch = math.clamp(-forwardAcceleration / 65, -1, 1) * MAX_PITCH
+		targetRoll = math.clamp(turnRate / 5, -1, 1) * MAX_ROLL * factor
+	end
+
+	local alpha = 1 - math.exp(-RESPONSE * dt)
+	pitch += (targetPitch - pitch) * alpha
+	roll += (targetRoll - roll) * alpha
+	lastOffset = CFrame.Angles(pitch, 0, roll)
+	joint.Transform = joint.Transform * lastOffset
+end)
+
+player.CharacterRemoving:Connect(function()
+	reset()
+	character = nil
+	humanoid = nil
+	root = nil
+end)
+
+player.CharacterAdded:Connect(bind)
+if player.Character then task.spawn(bind, player.Character) end

@@ -1,6 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ContentProvider = game:GetService("ContentProvider")
 local config = require(ReplicatedStorage:WaitForChild("FootstepConfig"))
+local SurfaceDetector = require(script.Parent:WaitForChild("SurfaceDetector"))
 
 local Players = game:GetService("Players")
 local player = Players.LocalPlayer
@@ -84,6 +85,10 @@ function FootstepController.Play(character, footName, impact, received)
 			remoteVoices[weakest] = nil
 		end
 		remoteVoices[sound] = {impact = impact}
+	end
+	local surface = SurfaceDetector.Detect(character, footName, impact)
+	if config.SurfaceDebug and character == player.Character and not received then
+		print("[Surface]", footName, surface)
 	end
 	session.serials[footName] = (session.serials[footName] or 0) + 1
 	local serial = session.serials[footName]

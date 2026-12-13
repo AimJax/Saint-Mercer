@@ -89,6 +89,18 @@ local function assignSlot(inv,slot,id)
 	end
 	return true
 end
+local function assignFreeHolsterSlot(inv)
+	local storage=holsterContainer(inv)
+	local contents=storage and Containers.Snapshot(storage)
+	local pistol=contents and contents.Items[1]
+	if not pistol or assigned(inv,pistol.Id) then return end
+	for slot=1,5 do
+		if not inv.hotbar[slot] then
+			assignSlot(inv,slot,pistol.Id)
+			return
+		end
+	end
+end
 local function drawHeld(inv,id)
 	local d=carriedHoldable(inv,id)
 	if not d or not Held.CanDraw(inv.player.Character) then return false end
@@ -304,6 +316,10 @@ remote.OnServerInvoke = function(player, action, request)
 		if slot=="Backpack" and old==inv.inspect then inv.inspect=nil end
 		if incoming and incoming.Id==inv.inspect then inv.inspect=nil end
 		inv.equipped[slot]=incoming and incoming.Id or nil
+		if slot=="Holster" then
+			reconcileHeld(inv)
+			if incoming then assignFreeHolsterSlot(inv) end
+		end
 		player:SetAttribute("Equipment_"..slot,incoming and incoming.DefinitionId or "")
 		if slot=="Backpack" then
 			if incoming then Bags.Get(incoming.Id) end
@@ -525,6 +541,11 @@ remote.OnServerInvoke = function(player, action, request)
 		end
 	else return snapshot(inv,"Unknown action") end
 	changed(inv,source,affectedDest)
+	-- Auto-assign only on entry, not on snapshots or heartbeat; manual clearing remains respected.
+	if affectedDest and affectedDest==holsterContainer(inv) and source~=affectedDest then
+		if inv.held==id then holster(inv) end
+		assignFreeHolsterSlot(inv)
+	end
 	refreshSidearm(inv)
 	return snapshot(inv)
 end

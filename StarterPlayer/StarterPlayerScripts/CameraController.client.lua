@@ -238,7 +238,7 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 			cadence = 2.6 + 0.65 * alpha
 		end
 	end
-	targetFov=targetFov+(58-targetFov)*aimBlend
+	targetFov=targetFov+(64-targetFov)*aimBlend
 	gaitTarget*=1-.8*aimBlend
 	gaitAmplitude += (gaitTarget - gaitAmplitude) * (1 - math.exp(-10 * dt))
 	if not capture or ragdolled then gaitAmplitude = 0 end
@@ -276,7 +276,7 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	end
 	wasRagdolled = ragdolled
 	local rotation = CFrame.fromOrientation(-pitch, yaw, 0)
-	local offset = rotation:VectorToWorldSpace(Vector3.new(1.65*aimBlend,.15*aimBlend,distance+(5.5-distance)*aimBlend))
+	local offset = rotation:VectorToWorldSpace(Vector3.new(3.15*aimBlend,(crouched and .95 or .65)*aimBlend,distance+(6.8-distance)*aimBlend))
 	local desiredDistance=offset.Magnitude
 
 	local params = RaycastParams.new()

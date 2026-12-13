@@ -35,6 +35,19 @@ local ragdollOffset = Vector3.zero
 local wasRagdolled = false
 local recoveryOffset = Vector3.zero
 local aimBlend=0
+local RS=game:GetService("ReplicatedStorage")
+local Profiles=require(RS:WaitForChild("WeaponDefinitions"))
+local fireRemote=RS:WaitForChild("SMWeaponFire")
+local pendingPitch=0
+local pendingYaw=0
+local random=Random.new()
+fireRemote.OnClientEvent:Connect(function(shooter,id,key)
+	if shooter~=player or player:GetAttribute("SMHeldId")~=id or not Input.CanLook() or not Weapon.IsAiming() then return end
+	local profile=Profiles[key]
+	if not profile then return end
+	pendingPitch+=math.rad(profile.CameraKick or 3)
+	pendingYaw+=math.rad(random:NextNumber(-1,1)*(profile.CameraSideKick or .5))
+end)
 
 local function wardrobeOpen()
 	local gui = playerGui:FindFirstChild("Wardrobe")
@@ -86,6 +99,7 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 		gaitPhase = 0
 		fov = BASE_FOV
 		aimBlend=0
+		pendingPitch=0;pendingYaw=0
 		releaseMouse()
 		return
 	end
@@ -97,6 +111,7 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	end
 	local target = (ragdolled and anchor:GetRenderCFrame().Position or anchor.Position) + Vector3.new(0, ragdolled and 0.35 or crouched and 0.65 or 1.3, 0)
 	if cameraRef ~= camera or characterRef ~= character then
+		pendingPitch=0;pendingYaw=0
 		cameraRef = camera
 		characterRef = character
 		wasRagdolled = false
@@ -155,6 +170,17 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	end
 
 	local aiming=capture and not ragdolled and Weapon.IsAiming()
+	-- Transfer kick into the actual view angles, not a temporary returning offset.
+	if aiming then
+		local fraction=1-math.exp(-38*dt)
+		local dp=pendingPitch*fraction
+		local dy=pendingYaw*fraction
+		pitch=math.clamp(pitch-dp,math.rad(-35),math.rad(65))
+		yaw+=dy
+		pendingPitch-=dp;pendingYaw-=dy
+	else
+		pendingPitch=0;pendingYaw=0
+	end
 	aimBlend+=((aiming and 1 or 0)-aimBlend)*(1-math.exp(-12*dt))
 	local targetFov = BASE_FOV
 	local state = humanoid:GetState()

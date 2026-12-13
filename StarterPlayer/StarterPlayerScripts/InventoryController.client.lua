@@ -393,9 +393,9 @@ local function candidate()
 	local px,py=math.floor(pointer.X/size.X)+1,math.floor(pointer.Y/size.Y)+1
 	local x=math.clamp(math.floor(pointer.X/size.X-(w-1)/2)+1,1,dest.Width-w+1)
 	local y=math.clamp(math.floor(pointer.Y/size.Y-(h-1)/2)+1,1,dest.Height-h+1)
-	if dest.Kind=="PlateCarrier" then
+	if dest.Kind=="PlateCarrier" or dest.Kind=="AdvancedPlateCarrier" then
 		if not definitions[item.DefinitionId].PlateType or drag.Rotated then return "Invalid",x,y,w,h,nil,dest.Id end
-		x=px<=2 and 1 or 3;y=1
+		x=dest.Width==2 and 1 or (px<=2 and 1 or 3);y=1
 	end
 	for _,other in ipairs(dest.Items) do
 		if other.Id~=item.Id then
@@ -645,7 +645,7 @@ render=function()
 			if busy or drag or dialog or context then return end
 			if equipped then
 				local item=find(selected)
-				if slot=="Armor" and item and definitions[item.DefinitionId].PlateType and data.Armor and #data.Armor.Items<2 then request("InstallPlate",{Id=item.Id});return end
+				if slot=="Armor" and item and definitions[item.DefinitionId].PlateType and data.Armor and #data.Armor.Items<math.floor(data.Armor.Width/2) then request("InstallPlate",{Id=item.Id});return end
 				if slot=="Sling" and item and definitions[item.DefinitionId].HoldType=="Rifle" and not (data.Sling and data.Sling.Items[1]) then request("StoreInSling",{Id=item.Id});return end
 				if slot=="Holster" and item and definitions[item.DefinitionId].HoldType=="Pistol" and not (data.Holster and data.Holster.Items[1]) then request("StoreInHolster",{Id=item.Id});return end
 				selected=nil;request("Unequip",{Slot=slot});return
@@ -658,8 +658,8 @@ render=function()
 	total+=gap+22+gap+height+gap
 	if data.Armor then
 		local storage=data.Armor
-		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(470,26),BackgroundTransparency=1,Text=string.format("ARMOR PLATES   |   %d/2   |   %.2f kg",#storage.Items,storage.Weight),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
-		for i,name in ipairs({"FRONT","REAR"}) do
+		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(470,26),BackgroundTransparency=1,Text=string.format("ARMOR PLATES   |   %d/%d   |   %.2f kg",#storage.Items,math.floor(storage.Width/2),storage.Weight),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
+		for i,name in ipairs(storage.Width==2 and {"FRONT"} or {"FRONT","REAR"}) do
 			local plate
 			for _,item in ipairs(storage.Items) do if item.X==1+(i-1)*2 then plate=item;break end end
 			new("TextLabel",scroll,{Position=UDim2.fromOffset((i-1)*2*cellW,total+36),Size=UDim2.fromOffset(2*cellW,20),BackgroundTransparency=1,Text=name.."  "..(plate and math.round(plate.Condition).."%" or "EMPTY"),TextColor3=Theme.Muted,TextSize=11})
@@ -695,7 +695,7 @@ render=function()
 		bagGrid=nil
 	end
 	if inspected then
-		local title=inspected.Kind=="PlateCarrier" and "OPEN ARMOR CARRIER" or inspected.Kind=="RifleSling" and "OPEN SLING" or inspected.Kind=="PistolHolster" and "OPEN HOLSTER" or (inspected.Ground and "GROUND BAG" or "OPEN BAG")
+		local title=(inspected.Kind=="PlateCarrier" or inspected.Kind=="AdvancedPlateCarrier") and "OPEN ARMOR CARRIER" or inspected.Kind=="RifleSling" and "OPEN SLING" or inspected.Kind=="PistolHolster" and "OPEN HOLSTER" or (inspected.Ground and "GROUND BAG" or "OPEN BAG")
 		local inspectHeader=mobile() and math.max(44,44/scale.Scale+20) or 44
 		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(math.max(80,data.Width*cellW-(mobile() and 44/scale.Scale or 32)-8),26),BackgroundTransparency=1,Text=string.format("%s   |   %.2f kg   |   %d x %d",title,inspected.Weight,inspected.Width,inspected.Height),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
 		local dismissWidth=mobile() and 44/scale.Scale or 32
@@ -772,7 +772,7 @@ UIS.InputEnded:Connect(function(input)
 			if data.Armor and source==data.Armor then
 				clearDrag();request("RemovePlate",{Id=d.Id});return
 			end
-			if definitions[item.DefinitionId].PlateType and data.Armor and #data.Armor.Items<2 and (source==data or source==data.Backpack) then
+			if definitions[item.DefinitionId].PlateType and data.Armor and #data.Armor.Items<math.floor(data.Armor.Width/2) and (source==data or source==data.Backpack) then
 				clearDrag();request("InstallPlate",{Id=d.Id});return
 			end
 			if data.Sling and source==data.Sling then

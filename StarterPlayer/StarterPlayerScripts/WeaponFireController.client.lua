@@ -20,6 +20,66 @@ local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(0,4);corner.P
 local reticle=Instance.new("Frame")
 reticle.Name="Reticle";reticle.AnchorPoint=Vector2.new(.5,.5);reticle.Position=UDim2.fromScale(.5,.5);reticle.Size=UDim2.fromOffset(4,4);reticle.BorderSizePixel=0;reticle.BackgroundColor3=Color3.fromRGB(235,235,225);reticle.Visible=false;reticle.Parent=gui
 local round=Instance.new("UICorner");round.CornerRadius=UDim.new(1,0);round.Parent=reticle
+-- Preallocated local voices avoid allocation and network latency on the trigger path.
+local SoundService=game:GetService("SoundService")
+local audioRandom=Random.new()
+local voices={}
+local function configureVoice(sound,profile,localShot)
+	sound.SoundId="rbxassetid://"..profile.GunshotSoundId
+	sound.Volume=localShot and profile.LocalGunshotVolume or profile.GunshotVolume
+	sound.Looped=false
+	local eq=Instance.new("EqualizerSoundEffect")
+	eq.LowGain=profile.GunshotBass;eq.MidGain=-1;eq.HighGain=0;eq.Parent=sound
+end
+for key,profile in pairs(Profiles) do
+	if profile.GunshotSoundId then
+		local pool={index=0,sounds={}}
+		voices[key]=pool
+		for i=1,6 do
+			local sound=Instance.new("Sound")
+			sound.Name="SMLocalGunshot_"..key
+			configureVoice(sound,profile,true)
+			sound.Parent=SoundService
+			table.insert(pool.sounds,sound)
+		end
+	end
+end
+task.spawn(function()
+	local assets={}
+	for _,pool in pairs(voices) do for _,sound in ipairs(pool.sounds) do table.insert(assets,sound) end end
+	local ok,err=pcall(function() game:GetService("ContentProvider"):PreloadAsync(assets) end)
+	if not ok then warn("[WeaponAudio] Preload failed:",err) end
+end)
+local function playLocalGunshot(key)
+	local pool=voices[key]
+	if not pool then return end
+	pool.index=pool.index%#pool.sounds+1
+	local sound=pool.sounds[pool.index]
+	sound:Stop()
+	sound.TimePosition=0
+	sound.PlaybackSpeed=audioRandom:NextNumber(.97,1.03)
+	SoundService:PlayLocalSound(sound)
+end
+local function playRemoteGunshot(profile,origin)
+	if not profile.GunshotSoundId then return end
+	local camera=workspace.CurrentCamera
+	if camera and (camera.CFrame.Position-origin).Magnitude>profile.GunshotMaxDistance+10 then return end
+	local holder=Instance.new("Part")
+	holder.Name="SMGunshotAudio";holder.Size=Vector3.one*.05;holder.CFrame=CFrame.new(origin)
+	holder.Transparency=1;holder.Anchored=true;holder.CanCollide=false;holder.CanTouch=false;holder.CanQuery=false;holder.CastShadow=false
+	holder.Parent=workspace
+	local sound=Instance.new("Sound")
+	sound.Name="Gunshot";configureVoice(sound,profile,false)
+	sound.RollOffMode=Enum.RollOffMode.InverseTapered
+	sound.RollOffMinDistance=profile.GunshotMinDistance
+	sound.RollOffMaxDistance=profile.GunshotMaxDistance
+	sound.PlaybackSpeed=audioRandom:NextNumber(.97,1.03)
+	sound.Parent=holder
+	sound.Ended:Connect(function() holder:Destroy() end)
+	Debris:AddItem(holder,8)
+	sound:Play()
+end
+
 local nextFire=0
 local function allowed()
 	local char=player.Character
@@ -33,6 +93,7 @@ local function request()
 	local id=player:GetAttribute("SMHeldId")
 	if not ok or not camera or not id or id=="" or os.clock()<nextFire then return end
 	nextFire=os.clock()+profile.FireInterval
+	playLocalGunshot(player:GetAttribute("SMHeldWeaponProfile"))
 	local ray=camera:ViewportPointToRay(camera.ViewportSize.X/2,camera.ViewportSize.Y/2)
 	local params=RaycastParams.new()
 	params.FilterType=Enum.RaycastFilterType.Exclude
@@ -206,48 +267,10 @@ RunService.Heartbeat:Connect(function()
 	stanceRemote:FireServer(id,"AimPose",math.asin(math.clamp(camera.CFrame.LookVector.Y,-1,1)))
 end)
 Players.PlayerRemoving:Connect(function(shooter) impulses[shooter]=nil;poseStates[shooter]=nil end)
--- Each confirmed shot gets an independent spatial voice at its original muzzle position.
-local audioRandom=Random.new()
-local function playGunshot(profile,origin)
-	if not profile.GunshotSoundId then return end
-	local camera=workspace.CurrentCamera
-	if camera and (camera.CFrame.Position-origin).Magnitude>profile.GunshotMaxDistance+10 then return end
-	local holder=Instance.new("Part")
-	holder.Name="SMGunshotAudio";holder.Size=Vector3.one*.05;holder.CFrame=CFrame.new(origin)
-	holder.Transparency=1;holder.Anchored=true;holder.CanCollide=false;holder.CanTouch=false;holder.CanQuery=false;holder.CastShadow=false
-	holder.Parent=workspace
-	local sound=Instance.new("Sound")
-	sound.Name="Gunshot";sound.SoundId="rbxassetid://"..profile.GunshotSoundId
-	sound.Volume=profile.GunshotVolume
-	sound.RollOffMode=Enum.RollOffMode.InverseTapered
-	sound.RollOffMinDistance=profile.GunshotMinDistance
-	sound.RollOffMaxDistance=profile.GunshotMaxDistance
-	sound.PlaybackSpeed=audioRandom:NextNumber(.97,1.03)
-	sound.Looped=false;sound.Parent=holder
-	sound.Ended:Connect(function() holder:Destroy() end)
-	Debris:AddItem(holder,8)
-	sound:Play()
-end
-
--- Warm the cache without delaying weapon controls or shot effects.
-task.spawn(function()
-	local assets={}
-	for _,profile in pairs(Profiles) do
-		if profile.GunshotSoundId then
-			local sound=Instance.new("Sound")
-			sound.SoundId="rbxassetid://"..profile.GunshotSoundId
-			table.insert(assets,sound)
-		end
-	end
-	local ok,err=pcall(function() game:GetService("ContentProvider"):PreloadAsync(assets) end)
-	for _,sound in ipairs(assets) do sound:Destroy() end
-	if not ok then warn("[WeaponAudio] Preload failed:",err) end
-end)
-
 remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,material)
 	local profile=Profiles[key]
 	if not profile then return end
-	playGunshot(profile,origin)
+	if shooter~=player then playRemoteGunshot(profile,origin) end
 	local char=shooter.Character
 	if char and shooter:GetAttribute("SMHeldId")==id then
 		local recoil=impulses[shooter]

@@ -728,6 +728,11 @@ UIS.InputEnded:Connect(function(input)
 				openMenu(item,d.Position)
 				return
 			end
+			if data.Holster and source==data.Holster then
+				clearDrag()
+				request("RemoveFromHolster",{Id=d.Id})
+				return
+			end
 			-- A simple tap/click stores compatible carried sidearms in an empty equipped holster.
 			-- A full holster leaves normal item selection and quick access assignment intact.
 			if definitions[item.DefinitionId].HoldType=="Pistol" and data.Holster and not data.Holster.Items[1] and (source==data or source==data.Backpack) then

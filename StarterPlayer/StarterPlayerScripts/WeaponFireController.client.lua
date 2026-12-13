@@ -84,15 +84,31 @@ local function removeOffsets()
 	table.clear(applied)
 end
 RunService.PreAnimation:Connect(removeOffsets)
+-- Support both legacy R15 Motor6Ds and the newer AnimationConstraint rig.
+local function jointFrames(joint)
+	if joint:IsA("Motor6D") then
+		return joint.Part0,joint.C0,joint.C1
+	end
+	local a0,a1=joint.Attachment0,joint.Attachment1
+	if a0 and a1 and a0.Parent:IsA("BasePart") and a1.Parent:IsA("BasePart") then
+		return a0.Parent,a0.CFrame,a1.CFrame
+	end
+end
 local function jointWorld(joint)
-	return joint.Part0.CFrame*joint.C0*joint.Transform
+	local parent,c0=jointFrames(joint)
+	return parent.CFrame*c0*joint.Transform
 end
 local function childFrame(parent,joint)
-	return parent*joint.C0*joint.Transform*joint.C1:Inverse()
+	local _,c0,c1=jointFrames(joint)
+	return parent*c0*joint.Transform*c1:Inverse()
 end
+local reported=setmetatable({},{__mode="k"})
 local function motor(char,name)
-	local j=char:FindFirstChild(name,true)
-	return j and j:IsA("Motor6D") and j.Part0 and j.Part1 and j or nil
+	for _,j in ipairs(char:GetDescendants()) do
+		if j.Name==name and (j:IsA("Motor6D") or j:IsA("AnimationConstraint")) and jointFrames(j) then
+			return j
+		end
+	end
 end
 local function apply(joint,rotation)
 	local base=jointWorld(joint)
@@ -126,8 +142,19 @@ RunService.PreSimulation:Connect(function(dt)
 		local left=motor(char,"LeftShoulder")
 		local elbow=motor(char,"RightElbow")
 		local wrist=motor(char,"RightWrist")
-		if not right or not left or not elbow or not wrist then continue end
-		local hand=childFrame(childFrame(childFrame(right.Part0.CFrame,right),elbow),wrist)
+		if not right or not left or not elbow or not wrist then
+			if not reported[char] then
+				reported[char]=true
+				warn("[WeaponAim] Missing arm joints:",right,left,elbow,wrist)
+			end
+			continue
+		end
+		if not reported[char] then
+			reported[char]=true
+			print("[WeaponAim] Arm joints ready:",right.ClassName,left.ClassName,elbow.ClassName,wrist.ClassName)
+		end
+		local parent=jointFrames(right)
+		local hand=childFrame(childFrame(childFrame(parent.CFrame,right),elbow),wrist)
 		local forward=hand:VectorToWorldSpace(Vector3.new(0,-1,0))
 		local axis=root.CFrame.RightVector
 		local basePitch=math.atan2(forward:Dot(root.CFrame.UpVector),forward:Dot(root.CFrame.LookVector))

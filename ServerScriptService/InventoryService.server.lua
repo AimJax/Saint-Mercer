@@ -29,6 +29,13 @@ local function carriedHoldable(inv,id)
 end
 local function publishHeld(inv)
 	local d=carriedHoldable(inv,inv.ready)
+	for slot=1,5 do
+		local id=inv.hotbar[slot]
+		local def=carriedHoldable(inv,id)
+		inv.player:SetAttribute("SMHotbarId"..slot,def and id or "")
+		inv.player:SetAttribute("SMHotbarName"..slot,def and def.Name or "")
+	end
+	inv.player:SetAttribute("SMHeldId",inv.held or "")
 	inv.player:SetAttribute("SMReadyItem",d and d.Name or "")
 	inv.player:SetAttribute("SMHeldItem",inv.held and d and d.Name or "")
 	inv.player:SetAttribute("SMHeldKind",inv.held and d and d.HoldType or "")
@@ -39,6 +46,11 @@ local function holster(inv)
 	publishHeld(inv)
 end
 local function reconcileHeld(inv)
+	local changed=false
+	for slot=1,5 do
+		if inv.hotbar[slot] and not carriedHoldable(inv,inv.hotbar[slot]) then inv.hotbar[slot]=nil;changed=true end
+	end
+	if changed then publishHeld(inv) end
 	if inv.ready and not carriedHoldable(inv,inv.ready) then
 		inv.ready=nil
 		holster(inv)
@@ -46,11 +58,26 @@ local function reconcileHeld(inv)
 		holster(inv)
 	end
 end
+local function assignSlot(inv,slot,id)
+	if type(slot)~="number" or slot%1~=0 or slot<1 or slot>5 then return false end
+	if id~=nil and not carriedHoldable(inv,id) then return false end
+	if id then for i=1,5 do if inv.hotbar[i]==id then inv.hotbar[i]=nil end end end
+	inv.hotbar[slot]=id
+	publishHeld(inv)
+	return true
+end
 local function drawHeld(inv,id)
 	local d=carriedHoldable(inv,id)
 	if not d or not Held.CanDraw(inv.player.Character) then return false end
 	if inv.held==id then holster(inv);return true end
 	if not Held.Attach(inv.player.Character,d.HoldType) then return false end
+	local assigned=false
+	for i=1,5 do if inv.hotbar[i]==id then assigned=true end end
+	if not assigned then
+		local slot=1
+		for i=1,5 do if not inv.hotbar[i] then slot=i;break end end
+		assignSlot(inv,slot,id)
+	end
 	inv.ready=id
 	inv.held=id
 	publishHeld(inv)
@@ -102,6 +129,8 @@ local function snapshot(inv, reason)
 	local equipped={}
 	for slot,id in pairs(inv.equipped) do equipped[slot]=Items.Get(id) end
 	result.Equipped=equipped
+	result.Hotbar={}
+	for slot=1,5 do result.Hotbar[tostring(slot)]=inv.hotbar[slot] or "" end
 	result.ReadyItem=inv.ready
 	result.HeldItem=inv.held
 	local inspect=inspected(inv)
@@ -126,7 +155,7 @@ local function snapshot(inv, reason)
 end
 local function setup(player)
 	if inventories[player] then return end
-	local inv = {player=player,container=assert(Containers.Create("Personal",player.UserId)),equipped={},revision=0,last=0,busy=false}
+	local inv = {player=player,container=assert(Containers.Create("Personal",player.UserId)),equipped={},hotbar={},revision=0,last=0,busy=false}
 	inventories[player] = inv
 	publishHeld(inv)
 	local function attach(character)
@@ -179,7 +208,15 @@ remote.OnServerInvoke = function(player, action, request)
 	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if not h or h.Health<=0 or h:GetAttribute("SMRagdolled") then return snapshot(inv,"Unavailable") end
 	if type(request)~="table" or request.Revision~=inv.revision then return snapshot(inv,"Invalid or stale request") end
-	if action=="Draw" then
+	if action=="AssignHotbar" then
+		if not assignSlot(inv,request.Slot,request.Id) then return snapshot(inv,"Invalid hotbar assignment") end
+		inv.revision+=1
+		return snapshot(inv)
+	elseif action=="ClearHotbar" then
+		if not assignSlot(inv,request.Slot,nil) then return snapshot(inv,"Invalid hotbar slot") end
+		inv.revision+=1
+		return snapshot(inv)
+	elseif action=="Draw" then
 		if not drawHeld(inv,request.Id) then return snapshot(inv,"Cannot hold item") end
 		return snapshot(inv)
 	elseif action=="Holster" then
@@ -416,16 +453,17 @@ remote.OnServerInvoke = function(player, action, request)
 	changed(inv,source,affectedDest)
 	return snapshot(inv)
 end
-heldRemote.OnServerEvent:Connect(function(player,action)
+heldRemote.OnServerEvent:Connect(function(player,action,slot)
 	local inv=inventories[player]
 	if not inv or inv.busy or type(action)~="string" then return end
 	local now=os.clock()
 	if now-(inv.lastHeld or 0)<.18 then return end
 	inv.lastHeld=now
 	reconcileHeld(inv)
-	if action=="Toggle" then
-		if inv.held then holster(inv)
-		elseif inv.ready then drawHeld(inv,inv.ready) end
+	if action=="Slot" then
+		if type(slot)~="number" or slot%1~=0 or slot<1 or slot>5 then return end
+		local id=inv.hotbar[slot]
+		if id then drawHeld(inv,id) end
 	elseif action=="Use" and inv.held then
 		local d=carriedHoldable(inv,inv.held)
 		if d then Held.Use(player.Character,d.HoldType) end

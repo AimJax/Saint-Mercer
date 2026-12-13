@@ -125,7 +125,7 @@ local function layout()
 		local margin=touch and 6 or math.clamp(viewport.X*.018,10,24)
 		local portrait=touch and safeSize.Y>safeSize.X
 		local maxW=portrait and safeSize.X-2*margin or safeSize.X*.55-2*margin
-		local maxH=portrait and safeSize.Y*.57 or safeSize.Y-2*margin
+		local maxH=portrait and safeSize.Y*.64 or safeSize.Y-2*margin
 		local reserved=touch and 100 or 70
 		local factor=math.max(.1,math.min(touch and 1.35 or 1,maxW/492,(maxH-reserved)/360))
 		if not touch then factor=math.max(.1,math.min(1,maxW/492,maxH/430)) end
@@ -136,13 +136,16 @@ local function layout()
 		local gap=touch and math.max(8,6/factor) or 8
 		local slotHeight=touch and math.max(58,44/factor) or 58
 		local quickHeight=gap+slotHeight+gap+22+gap
-		local storageHeight=math.max(100,360-quickHeight)
+		-- Extend the storage viewport without shrinking grid cells or exceeding safe bounds.
+		local availableHeight=maxH/factor-header-footer-quickHeight
+		local storageHeight=math.max(100,math.min(360,availableHeight))
 		local panelHeight=header+quickHeight+storageHeight+footer
 		panel.Size=UDim2.fromOffset(492,panelHeight)
 		hotbar.Position=UDim2.fromOffset(6,0)
 		hotbar.Size=UDim2.fromOffset(480,header+gap+slotHeight)
-		hotTitle.Position=UDim2.fromOffset(0,3)
-		hotTitle.Size=UDim2.fromOffset(474-control,header-6)
+		hotTitle.Position=UDim2.fromOffset(0,0)
+		hotTitle.Size=UDim2.fromOffset(474-control,header+gap)
+		hotTitle.TextYAlignment=Enum.TextYAlignment.Center
 		for i,b in ipairs(hotSlots) do
 			b.Position=UDim2.fromOffset((i-1)*97,header+gap)
 			b.Size=UDim2.fromOffset(92,slotHeight)
@@ -155,11 +158,12 @@ local function layout()
 		status.TextTruncate=Enum.TextTruncate.AtEnd
 		rotate.Size=close.Size
 		actions.Size=close.Size
-		rotate.Position=UDim2.fromOffset(486-control,header+362)
-		actions.Position=UDim2.fromOffset(480-2*control,header+362)
-		info.Position=UDim2.fromOffset(6,header+362)
+		local footerY=header+quickHeight+storageHeight+2
+		rotate.Position=UDim2.fromOffset(486-control,footerY)
+		actions.Position=UDim2.fromOffset(480-2*control,footerY)
+		info.Position=UDim2.fromOffset(6,footerY)
 		quick.Size=close.Size
-		quick.Position=UDim2.fromOffset(474-3*control,header+362)
+		quick.Position=UDim2.fromOffset(474-3*control,footerY)
 		info.Size=UDim2.fromOffset(math.max(40,468-(touch and 3 or 2)*control),footer-4)
 		scroll.Size=UDim2.fromOffset(480,storageHeight)
 		cellW=60

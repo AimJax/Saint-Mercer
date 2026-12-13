@@ -1,8 +1,9 @@
 local Service={}
 local function clear(character)
 	if not character then return end
-	local previous=character:FindFirstChild("SMHeldItem")
-	if previous then previous:Destroy() end
+	for _,previous in ipairs(character:GetChildren()) do
+		if previous.Name=="SMHeldItem" then previous:Destroy() end
+	end
 end
 Service.Clear=clear
 function Service.CanDraw(character)

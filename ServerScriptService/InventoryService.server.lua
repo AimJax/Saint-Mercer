@@ -370,7 +370,12 @@ remote.OnServerInvoke = function(player, action, request)
 	local item=Items.Get(id)
 	if not item then return snapshot(inv,"Missing item") end
 	local affectedDest
-	if action=="StoreInHolster" then
+	if action=="RemoveFromHolster" then
+		if source~=holsterContainer(inv) then return snapshot(inv,"Item is not in equipped holster") end
+		local p=Containers.FindFree(inv.container,item)
+		if not p or not Containers.Transfer(source,inv.container,id,p.X,p.Y,p.Rotated) then return snapshot(inv,"No room in personal storage") end
+		affectedDest=inv.container
+	elseif action=="StoreInHolster" then
 		local dest=holsterContainer(inv)
 		if not dest then return snapshot(inv,"Equip a holster first") end
 		if source==dest then return snapshot(inv) end
@@ -541,6 +546,10 @@ remote.OnServerInvoke = function(player, action, request)
 		end
 	else return snapshot(inv,"Unknown action") end
 	changed(inv,source,affectedDest)
+	if source==holsterContainer(inv) and affectedDest~=source and inv.ready==id then
+		inv.ready=nil
+		holster(inv)
+	end
 	-- Remove legacy shortcuts when a pistol enters its dedicated equipment storage.
 	if affectedDest and affectedDest==holsterContainer(inv) and source~=affectedDest then
 		if inv.held==id then holster(inv) end

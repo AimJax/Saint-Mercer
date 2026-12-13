@@ -295,11 +295,24 @@ remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,
 	local endPoint=Instance.new("Attachment");endPoint.Position=heading*.01;endPoint.Parent=holder
 	local beam=Instance.new("Beam")
 	beam.Attachment0=startPoint;beam.Attachment1=endPoint
-	beam.FaceCamera=true;beam.Segments=1
+	beam.FaceCamera=true;beam.Segments=16
 	beam.Width0=.035;beam.Width1=.055
 	beam.Color=ColorSequence.new(Color3.fromRGB(186,184,174),Color3.fromRGB(224,221,209))
 	beam.LightEmission=.15;beam.LightInfluence=.35
 	beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.7),NumberSequenceKeypoint.new(1,.4)})
+	-- Each point fades according to when the projectile passed it.
+	local function updateFade(elapsed,progress)
+		local points={}
+		for i=0,8 do
+			local u=i/8
+			local passedAt=duration*progress*u
+			local age=math.max(0,elapsed-passedAt)
+			local fade=math.clamp(age/fadeTime,0,1)
+			local base=.7-.3*u
+			points[i+1]=NumberSequenceKeypoint.new(u,base+(1-base)*fade)
+		end
+		beam.Transparency=NumberSequence.new(points)
+	end
 	beam.Parent=holder
 	local elapsed=0
 	local arrived=false
@@ -309,6 +322,7 @@ remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,
 		elapsed+=dt
 		local progress=math.min(elapsed/duration,1)
 		endPoint.Position=travel*progress
+		updateFade(elapsed,progress)
 		if progress>=1 and not arrived then
 			arrived=true
 			if hit then
@@ -318,9 +332,7 @@ remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,
 			end
 		end
 		if arrived then
-			local fade=math.clamp((elapsed-duration)/fadeTime,0,1)
-			beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.7+.3*fade),NumberSequenceKeypoint.new(1,.4+.6*fade)})
-			if fade>=1 then connection:Disconnect();holder:Destroy() end
+			if elapsed>=duration+fadeTime then connection:Disconnect();holder:Destroy() end
 		end
 	end)
 end)

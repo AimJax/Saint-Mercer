@@ -10,10 +10,12 @@ function Layout.Place(gui,button,kind)
 	local u,g=Layout.Metrics(gui)
 	local size=u
 	local x,y=g,g
-	if kind=="Fire" or kind=="Use" then size=u+12;x=g;y=2*u+3*g
-	elseif kind=="Aim" then x=u+2*g;y=2*u+3*g
-	elseif kind=="Sprint" then x=g;y=u+2*g
-	elseif kind=="Crouch" then x=u+2*g;y=u+2*g
+	-- Reserve the native jump button's entire bottom-right zone.
+	local reserve=math.max(88,math.floor(gui.AbsoluteSize.Y*.26))
+	if kind=="Fire" or kind=="Use" then size=u+12;x=g;y=reserve+u+2*g
+	elseif kind=="Aim" then x=u+12+2*g;y=reserve+u+2*g
+	elseif kind=="Sprint" then x=g;y=reserve+g
+	elseif kind=="Crouch" then x=u+2*g;y=reserve+g
 	elseif kind=="Inventory" then
 		button.AnchorPoint=Vector2.new(1,0);button.Size=UDim2.fromOffset(u,u);button.Position=UDim2.new(1,-g,0,g);return
 	elseif kind=="Walk" then
@@ -24,7 +26,7 @@ function Layout.Place(gui,button,kind)
 	button.Position=UDim2.new(1,-x,1,-y)
 end
 function Layout.Style(button,active)
-	button.BackgroundTransparency=active and .28 or .60
+	button.BackgroundTransparency=active and .28 or .72
 	button.BorderSizePixel=0
 	local corner=button:FindFirstChildOfClass("UICorner")
 	if not corner then corner=Instance.new("UICorner");corner.Parent=button end

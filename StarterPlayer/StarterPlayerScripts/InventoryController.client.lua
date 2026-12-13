@@ -72,9 +72,11 @@ local function refreshTouchControls()
 end
 
 local sections={}
+local equipmentButtons={}
+local equipmentOrder={"Armor","Holster","Sling","Backpack"}
 local function wearableSlot(item)
 	local d=definitions[item.DefinitionId]
-	return d.ClothingSlot or (d.ContainerType and "Backpack")
+	return d.EquipmentSlot or d.ClothingSlot
 end
 local context,dialog
 local clothingOverlay
@@ -248,6 +250,12 @@ local function dimensions(item,rotated)
 end
 local function clothingTarget(item,position)
 	local slot=wearableSlot(item)
+	local gear=slot and equipmentButtons[slot]
+	if gear and gear.Parent and gear.Visible then
+		local a,b=gear.AbsolutePosition,gear.AbsolutePosition+gear.AbsoluteSize
+		local sa,sb=scroll.AbsolutePosition,scroll.AbsolutePosition+scroll.AbsoluteSize
+		if position.X>=a.X and position.X<b.X and position.Y>=a.Y and position.Y<b.Y and position.X>=sa.X and position.X<sb.X and position.Y>=sa.Y and position.Y<sb.Y then return slot end
+	end
 	local overlay=pg:FindFirstChild("SMClothingOverlay")
 	local target=slot and overlay and overlay.Enabled and overlay:FindFirstChild("ClothingSlot_"..slot,true)
 	if target then
@@ -577,7 +585,7 @@ local function drawSection(targetGrid,section)
 end
 render=function()
 	clearDrag();clearMenus()
-	table.clear(tiles);table.clear(cells);table.clear(sections)
+	table.clear(tiles);table.clear(cells);table.clear(sections);table.clear(equipmentButtons)
 	for _,child in ipairs(scroll:GetChildren()) do if child~=grid then child:Destroy() end end
 	for _,child in ipairs(grid:GetChildren()) do child:Destroy() end
 	if not data then return end
@@ -588,6 +596,29 @@ render=function()
 	grid.Size=UDim2.fromOffset(data.Width*cellW,data.Height*cellH)
 	drawSection(grid,data)
 	local total=data.Height*cellH
+	local gap=mobile() and math.max(8,6/scale.Scale) or 8
+	local height=mobile() and math.max(62,44/scale.Scale) or 62
+	new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+gap),Size=UDim2.fromOffset(480,22),BackgroundTransparency=1,Text="EQUIPMENT",TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
+	for i,slot in ipairs(equipmentOrder) do
+		local equipped=data.Equipped and data.Equipped[slot]
+		local b=button(scroll,"",UDim2.fromOffset((i-1)*121,total+gap+22+gap),UDim2.fromOffset(117,height))
+		b.Name="EquipmentSlot_"..slot
+		b.AutoButtonColor=false
+		b.BackgroundColor3=equipped and Theme.Tile or Theme.Cell
+		new("UICorner",b,{CornerRadius=UDim.new(0,3)})
+		new("UIStroke",b,{Color=Theme.Line,Transparency=equipped and .25 or .55,Thickness=1})
+		new("TextLabel",b,{Position=UDim2.fromOffset(5,4),Size=UDim2.new(1,-10,0,16),BackgroundTransparency=1,Text=string.upper(slot),TextColor3=Theme.Muted,TextSize=10,Font=Enum.Font.GothamMedium,TextXAlignment=Enum.TextXAlignment.Left})
+		new("TextLabel",b,{Position=UDim2.fromOffset(5,22),Size=UDim2.new(1,-10,1,-26),BackgroundTransparency=1,Text=equipped and definitions[equipped.DefinitionId].Name or "+",TextColor3=equipped and Theme.Text or Theme.Muted,TextSize=equipped and 12 or 20,TextWrapped=true,Font=Enum.Font.GothamMedium})
+		equipmentButtons[slot]=b
+		b.Activated:Connect(function()
+			if busy or drag or dialog or context then return end
+			if equipped then selected=nil;request("Unequip",{Slot=slot});return end
+			local item,source=find(selected)
+			if item and source==data and wearableSlot(item)==slot then request("Equip",{Id=item.Id,Slot=slot})
+			else info.Text="Select matching equipment or drag it here" end
+		end)
+	end
+	total+=gap+22+gap+height+gap
 	if bag then
 		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(470,26),BackgroundTransparency=1,Text=string.format("BACKPACK   |   %.2f kg   |   %d x %d",bag.Weight,bag.Width,bag.Height),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
 		bagGrid=new("Frame",scroll,{Position=UDim2.fromOffset(0,total+44),Size=UDim2.fromOffset(bag.Width*cellW,bag.Height*cellH),BackgroundColor3=Theme.Cell,BorderSizePixel=0,ClipsDescendants=true,Active=true})

@@ -721,7 +721,7 @@ fireRemote.OnServerEvent:Connect(function(player,id,target)
 		local victim=ancestor and ancestor:FindFirstChildOfClass("Humanoid")
 		if victim then Damage.Apply(victim,profile.Damage,"Firearm") end
 	end
-	fireRemote:FireAllClients(player,id,d.WeaponProfile,origin,endpoint,hit~=nil)
+	fireRemote:FireAllClients(player,id,d.WeaponProfile,origin,endpoint,hit~=nil,hit and hit.Normal or Vector3.zero,hit and hit.Material or Enum.Material.Air)
 end)
 fireRemote.Parent=RS
 stanceRemote.Parent=RS

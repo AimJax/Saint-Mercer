@@ -8,6 +8,7 @@ local fxRandom=Random.new()
 local player=Players.LocalPlayer
 local Input=require(script.Parent:WaitForChild("InputController"))
 local Weapon=require(script.Parent:WaitForChild("WeaponState"))
+local Layout=require(script.Parent:WaitForChild("MobileHUDLayout"))
 local State=require(script.Parent:WaitForChild("CharacterState"))
 local Profiles=require(RS:WaitForChild("WeaponDefinitions"))
 local remote=RS:WaitForChild("SMWeaponFire")
@@ -17,6 +18,14 @@ local fire=Instance.new("TextButton")
 fire.Name="Fire";fire.AnchorPoint=Vector2.new(1,1);fire.Position=UDim2.new(1,-24,.57,0);fire.Size=UDim2.fromOffset(64,52)
 fire.BackgroundColor3=Color3.fromRGB(58,65,57);fire.TextColor3=Color3.fromRGB(230,230,220);fire.Font=Enum.Font.GothamMedium;fire.TextSize=13;fire.Text="FIRE";fire.Visible=false;fire.Parent=gui
 local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(0,4);corner.Parent=fire
+-- Keep reticle in full viewport, but touch controls in safe-area coordinates.
+local touchGui=Instance.new("ScreenGui")
+touchGui.Name="SMFireTouch";touchGui.ResetOnSpawn=false;touchGui.DisplayOrder=6
+touchGui.ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets;touchGui.ClipToDeviceSafeArea=true;touchGui.Parent=gui.Parent
+fire.Parent=touchGui
+local function layout() Layout.Place(touchGui,fire,"Fire");Layout.Style(fire,false);fire.Text="FIRE";fire.TextSize=11 end
+touchGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+layout()
 local reticle=Instance.new("Frame")
 reticle.Name="Reticle";reticle.AnchorPoint=Vector2.new(.5,.5);reticle.Position=UDim2.fromScale(.5,.5);reticle.Size=UDim2.fromOffset(4,4);reticle.BorderSizePixel=0;reticle.BackgroundColor3=Color3.fromRGB(235,235,225);reticle.Visible=false;reticle.Parent=gui
 local round=Instance.new("UICorner");round.CornerRadius=UDim.new(1,0);round.Parent=reticle

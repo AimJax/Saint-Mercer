@@ -4,6 +4,7 @@ local UIS=game:GetService("UserInputService")
 local CAS=game:GetService("ContextActionService")
 local Theme=require(script.Parent:WaitForChild("UITheme"))
 local Input=require(script.Parent:WaitForChild("InputController"))
+local Layout=require(script.Parent:WaitForChild("MobileHUDLayout"))
 local player=Players.LocalPlayer
 local pg=player:WaitForChild("PlayerGui")
 local inventory=pg:WaitForChild("SMInventoryUI")
@@ -11,6 +12,7 @@ local remote=RS:WaitForChild("SMHeldAction",15)
 if not remote then warn("[HeldItem] Missing SMHeldAction");return end
 local gui=Instance.new("ScreenGui")
 gui.Name="SMHeldControls";gui.ResetOnSpawn=false;gui.DisplayOrder=5;gui.Parent=pg
+gui.ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets;gui.ClipToDeviceSafeArea=true
 local function button(name,size,position)
 	local b=Instance.new("TextButton")
 	b.Name=name;b.Size=size;b.Position=position;b.AnchorPoint=Vector2.new(.5,1)
@@ -37,15 +39,18 @@ local function refresh()
 	local editing=inventory.Enabled
 	gui.Enabled=not editing
 	gui.DisplayOrder=5
-	local width=math.min(68,math.max(44,(gui.AbsoluteSize.X-40)/5-4))
+	local mobile=touch()
+	local unit,gap=Layout.Metrics(gui)
+	local width=mobile and math.min(unit,math.max(30,math.floor((gui.AbsoluteSize.X-2*(2*unit+30))/5)-4)) or math.min(68,math.max(44,(gui.AbsoluteSize.X-40)/5-4))
 	for i,b in ipairs(slots) do
 		local id=player:GetAttribute("SMHotbarId"..i) or ""
 		local name=player:GetAttribute("SMHotbarName"..i) or ""
-		b.Size=UDim2.fromOffset(width,56)
+		b.Size=UDim2.fromOffset(width,mobile and unit or 56)
+		b.BackgroundTransparency=mobile and (id~="" and id==held and .28 or .65) or .15
 		b.Position=UDim2.new(.5,(i-3)*(width+4),1,-12)
 		b.BackgroundColor3=id~="" and id==held and Theme.Active or Theme.Button
-		b.Text=tostring(i).."\n"..(name~="" and name or "+")
-		b.TextSize=11
+		b.Text=tostring(i).."\n"..(name~="" and (mobile and (name=="Armor Plate" and "Plate" or name=="Heavy Revolver" and "Rev." or name=="9mm Pistol" and "9mm" or name=="Test Rifle" and "Rifle" or name) or name) or "+")
+		b.TextSize=mobile and 10 or 11
 		b.Visible=true
 		b.Active=not editing
 	end
@@ -70,7 +75,22 @@ local function refresh()
 	primary.Position=UDim2.new(.5,both and offset or 0,1,-72)
 	use.Position=UDim2.new(.5,0,1,(sidearm.Visible or primary.Visible) and (touch() and -120 or -108) or -80)
 	use.Visible=not editing and (kind=="Flashlight" or kind=="ArmorPlate")
-	use.Text=kind=="ArmorPlate" and (touch() and "Replace plate" or "[LMB] Plate") or (touch() and "Toggle light" or "[L] Light")
+	use.Text=kind=="ArmorPlate" and (touch() and "PLATE" or "[LMB] Plate") or (touch() and "LIGHT" or "[L] Light")
+	if mobile then
+		sidearm.Size=UDim2.fromOffset(unit*1.4,unit)
+		primary.Size=sidearm.Size
+		sidearm.Text="SIDEARM";primary.Text="PRIMARY"
+		sidearm.TextSize=10;primary.TextSize=10
+		sidearm.BackgroundTransparency=pistol==held and .28 or .65
+		primary.BackgroundTransparency=rifle==held and .28 or .65
+		local offset=(unit*1.4+4)/2
+		sidearm.Position=UDim2.new(.5,both and -offset or 0,1,-unit-16)
+		primary.Position=UDim2.new(.5,both and offset or 0,1,-unit-16)
+		Layout.Place(gui,use,"Use");Layout.Style(use,false);use.TextSize=10
+	else
+		use.AnchorPoint=Vector2.new(.5,1);use.Size=UDim2.fromOffset(88,44);use.BackgroundTransparency=.15
+		sidearm.BackgroundTransparency=.15;primary.BackgroundTransparency=.15
+	end
 end
 for i=1,5 do
 	local b=button("HotbarSlot"..i,UDim2.fromOffset(68,56),UDim2.new(.5,(i-3)*72,1,-12))

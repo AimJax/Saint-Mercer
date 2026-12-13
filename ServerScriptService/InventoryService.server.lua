@@ -115,6 +115,7 @@ local function publishHeld(inv)
 	inv.player:SetAttribute("SMReadyItem",d and d.Name or "")
 	inv.player:SetAttribute("SMHeldItem",inv.held and d and d.Name or "")
 	inv.player:SetAttribute("SMHeldKind",inv.held and d and d.HoldType or "")
+	inv.player:SetAttribute("SMHeldWeaponProfile",inv.held and d and d.WeaponProfile or "")
 	refreshSidearm(inv)
 	publishStance(inv,inv.stance)
 end
@@ -168,7 +169,7 @@ local function drawHeld(inv,id)
 		for i=1,5 do if not inv.hotbar[i] then slot=i;break end end
 		assignSlot(inv,slot,id)
 	end
-	if not Held.Attach(inv.player.Character,d.HoldType) then return false end
+	if not Held.Attach(inv.player.Character,d.HoldType,d.WeaponProfile) then return false end
 	inv.ready=id
 	inv.held=id
 	inv.stance=nil
@@ -286,7 +287,7 @@ local function setup(player)
 	end
 	if QA then
 		local qaBag
-		for _, entry in ipairs({{"test_rifle",1},{"weapon_sling",1},{"pistol_holster",1},{"test_pistol",1},{"test_pistol",1},{"flashlight",1},{"armor_carrier",1},{"backpack",1},{"armor_plate",1},{"armor_plate",1},{"bandage",5},{"bandage",2},{"test_magazine",1},{"test_ammunition",40},{"alternate_bottom",1},{"medkit",1},{"water_bottle",1},{"test_ammunition",20}}) do
+		for _, entry in ipairs({{"test_rifle",1},{"weapon_sling",1},{"pistol_holster",1},{"pistol_9mm",1},{"revolver_heavy",1},{"flashlight",1},{"armor_carrier",1},{"backpack",1},{"armor_plate",1},{"armor_plate",1},{"bandage",5},{"bandage",2},{"test_magazine",1},{"test_ammunition",40},{"alternate_bottom",1},{"medkit",1},{"water_bottle",1},{"test_ammunition",20}}) do
 			local item = Items.Create(entry[1],entry[2])
 			if not item then continue end
 			local dest=inv.container

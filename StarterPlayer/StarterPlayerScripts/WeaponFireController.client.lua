@@ -18,16 +18,6 @@ local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(0,4);corner.P
 local reticle=Instance.new("Frame")
 reticle.Name="Reticle";reticle.AnchorPoint=Vector2.new(.5,.5);reticle.Position=UDim2.fromScale(.5,.5);reticle.Size=UDim2.fromOffset(4,4);reticle.BorderSizePixel=0;reticle.BackgroundColor3=Color3.fromRGB(235,235,225);reticle.Visible=false;reticle.Parent=gui
 local round=Instance.new("UICorner");round.CornerRadius=UDim.new(1,0);round.Parent=reticle
-local arms={}
-for i=1,4 do
-	local mark=Instance.new("Frame")
-	mark.Name="SpreadMark"..i;mark.AnchorPoint=Vector2.new(.5,.5)
-	mark.BackgroundColor3=reticle.BackgroundColor3;mark.BorderSizePixel=0
-	mark.Size=i<=2 and UDim2.fromOffset(5,1) or UDim2.fromOffset(1,5)
-	mark.Parent=reticle;arms[i]=mark
-end
-local bloom=0
-local gap=6
 local nextFire=0
 local function allowed()
 	local char=player.Character
@@ -52,36 +42,12 @@ UIS.InputBegan:Connect(function(input,processed)
 	if not processed and not Input.IsTouch() and input.UserInputType==Enum.UserInputType.MouseButton1 then request() end
 end)
 fire.Activated:Connect(request)
-RunService.Heartbeat:Connect(function(dt)
-	local ok,profile=allowed()
+RunService.Heartbeat:Connect(function()
+	local ok=allowed()
 	reticle.Visible=not not ok
 	fire.Visible=not not ok and Input.IsTouch()
-	if not ok then bloom=0;gap=6;return end
-	local char=player.Character
-	local h=char and char:FindFirstChildOfClass("Humanoid")
-	local root=char and char:FindFirstChild("HumanoidRootPart")
-	local speed=root and root.AssemblyLinearVelocity or Vector3.zero
-	local movement=math.min(Vector3.new(speed.X,0,speed.Z).Magnitude,8)
-	local crouch=h and h:GetAttribute("SMCrouched")==true
-	bloom*=math.exp(-dt*3/profile.AimRecovery)
-	local target=(crouch and 4 or 6)+movement*.8+bloom
-	gap+=(target-gap)*(1-math.exp(-18*dt))
-	arms[1].Position=UDim2.new(.5,-gap,.5,0)
-	arms[2].Position=UDim2.new(.5,gap,.5,0)
-	arms[3].Position=UDim2.new(.5,0,.5,-gap)
-	arms[4].Position=UDim2.new(.5,0,.5,gap)
 end)
-local kick=0
-local decay=10
-player.CharacterRemoving:Connect(function() kick=0;nextFire=0 end)
-RunService:BindToRenderStep("SMFireRecoil",Enum.RenderPriority.Camera.Value+1,function(dt)
-	if not Input.CanLook() or not Weapon.IsAiming() then kick=0;return end
-	local camera=workspace.CurrentCamera
-	if camera and kick>.001 then
-		camera.CFrame*=CFrame.Angles(math.rad(kick),0,0)
-		kick*=math.exp(-decay*dt)
-	end
-end)
+player.CharacterRemoving:Connect(function() nextFire=0 end)
 -- Cosmetic feedback only. No changes to server damage or shot trajectory.
 local function visualPart(size,color,cf,lifetime)
 	local p=Instance.new("Part")
@@ -139,11 +105,6 @@ Players.PlayerRemoving:Connect(function(shooter) impulses[shooter]=nil end)
 remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,material)
 	local profile=Profiles[key]
 	if not profile then return end
-	if shooter==player and player:GetAttribute("SMHeldId")==id then
-		kick=math.min(kick+profile.Recoil*1.8,12)
-		decay=3/profile.AimRecovery
-		bloom=math.min(bloom+profile.Recoil*5,22)
-	end
 	local char=shooter.Character
 	if char and shooter:GetAttribute("SMHeldId")==id then
 		local recoil=impulses[shooter]

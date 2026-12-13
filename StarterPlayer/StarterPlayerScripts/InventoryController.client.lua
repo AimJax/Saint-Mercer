@@ -133,22 +133,24 @@ local function layout()
 		local header=touch and (44/factor+6) or 36
 		local footer=touch and (44/factor+6) or 34
 		local control=touch and 44/factor or 32
-		local quickHeight=touch and math.max(84,44/factor+28) or 84
+		local gap=touch and math.max(8,6/factor) or 8
+		local slotHeight=touch and math.max(58,44/factor) or 58
+		local quickHeight=gap+slotHeight+gap+22+gap
 		local storageHeight=math.max(100,360-quickHeight)
 		local panelHeight=header+quickHeight+storageHeight+footer
 		panel.Size=UDim2.fromOffset(492,panelHeight)
 		hotbar.Position=UDim2.fromOffset(6,0)
-		hotbar.Size=UDim2.fromOffset(480,quickHeight+header-26)
+		hotbar.Size=UDim2.fromOffset(480,header+gap+slotHeight)
 		hotTitle.Position=UDim2.fromOffset(0,3)
 		hotTitle.Size=UDim2.fromOffset(474-control,header-6)
 		for i,b in ipairs(hotSlots) do
-			b.Position=UDim2.fromOffset((i-1)*97,header)
-			b.Size=UDim2.fromOffset(92,quickHeight-26)
+			b.Position=UDim2.fromOffset((i-1)*97,header+gap)
+			b.Size=UDim2.fromOffset(92,slotHeight)
 		end
 		scroll.Position=UDim2.fromOffset(6,header+quickHeight)
 		close.Size=UDim2.fromOffset(control,touch and control or 26)
 		close.Position=UDim2.fromOffset(486-control,3)
-		status.Position=UDim2.fromOffset(6,header+quickHeight-24)
+		status.Position=UDim2.fromOffset(6,header+gap+slotHeight+gap)
 		status.Size=UDim2.fromOffset(480,22)
 		status.TextTruncate=Enum.TextTruncate.AtEnd
 		rotate.Size=close.Size
@@ -579,26 +581,26 @@ render=function()
 	local inspected=data.Inspected
 	local hasSections=bag or inspected
 	status.Text=string.format("CAPACITY   |   %.2f kg   |   %d x %d",data.CarriedWeight or data.Weight,data.Width,data.Height)
-	grid.Position=UDim2.fromOffset(0,hasSections and 22 or 0)
+	grid.Position=UDim2.fromOffset(0,hasSections and 30 or 0)
 	grid.Size=UDim2.fromOffset(data.Width*cellW,data.Height*cellH)
 	drawSection(grid,data)
 	local total=data.Height*cellH
 	if hasSections then
 		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,0),Size=UDim2.fromOffset(470,22),BackgroundTransparency=1,Text="PERSONAL STORAGE",TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
-		total+=22
+		total+=30
 	end
 	if bag then
 		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(470,26),BackgroundTransparency=1,Text=string.format("BACKPACK   |   %.2f kg   |   %d x %d",bag.Weight,bag.Width,bag.Height),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
-		bagGrid=new("Frame",scroll,{Position=UDim2.fromOffset(0,total+36),Size=UDim2.fromOffset(bag.Width*cellW,bag.Height*cellH),BackgroundColor3=Theme.Cell,BorderSizePixel=0,ClipsDescendants=true,Active=true})
+		bagGrid=new("Frame",scroll,{Position=UDim2.fromOffset(0,total+44),Size=UDim2.fromOffset(bag.Width*cellW,bag.Height*cellH),BackgroundColor3=Theme.Cell,BorderSizePixel=0,ClipsDescendants=true,Active=true})
 		bagGrid:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() if bagGrid then resizeGridLines(bagGrid) end end)
 		drawSection(bagGrid,bag)
-		total+=36+bag.Height*cellH
+		total+=44+bag.Height*cellH
 	else
 		bagGrid=nil
 	end
 	if inspected then
 		local title=inspected.Ground and "GROUND BAG" or "OPEN BAG"
-		local inspectHeader=mobile() and math.max(36,44/scale.Scale+12) or 36
+		local inspectHeader=mobile() and math.max(44,44/scale.Scale+20) or 44
 		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(math.max(80,data.Width*cellW-(mobile() and 44/scale.Scale or 32)-8),26),BackgroundTransparency=1,Text=string.format("%s   |   %.2f kg   |   %d x %d",title,inspected.Weight,inspected.Width,inspected.Height),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
 		local dismissWidth=mobile() and 44/scale.Scale or 32
 		local dismiss=button(scroll,"X",UDim2.fromOffset(data.Width*cellW-dismissWidth,total+8),UDim2.fromOffset(dismissWidth,mobile() and 44/scale.Scale or 26))

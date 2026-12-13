@@ -250,7 +250,14 @@ remote.OnServerInvoke = function(player, action, request)
 			-- Preserve the original backpack container contract, including legacy definitions.
 			if slot=="Backpack" then
 				if def.ContainerType~="StandardBackpack" then return snapshot(inv,"Invalid backpack") end
-			elseif def.EquipmentSlot~=slot then return snapshot(inv,"Invalid equipment") end
+			else
+				-- Compatibility with places that still have the earlier item definitions.
+				local legacySlots={armor_carrier="Armor",pistol_holster="Holster",weapon_sling="Sling"}
+				local expected=def.EquipmentSlot or legacySlots[incoming.DefinitionId]
+				if expected~=slot then
+					return snapshot(inv,"Invalid equipment: "..incoming.DefinitionId.." cannot occupy "..slot)
+				end
+			end
 		end
 		if action=="Unequip" and not old then return snapshot(inv,"Slot empty") end
 		local positions=Containers.GetPositions(inv.container)

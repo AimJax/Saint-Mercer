@@ -17,6 +17,10 @@ local Held=require(script.Parent:WaitForChild("HeldItemService"))
 local GearVisuals=require(script.Parent:WaitForChild("EquipmentVisualService"))
 local heldRemote=Instance.new("RemoteEvent")
 heldRemote.Name="SMHeldAction"
+local Profiles=require(RS:WaitForChild("WeaponDefinitions"))
+local Damage=require(script.Parent:WaitForChild("DamageService"))
+local fireRemote=Instance.new("RemoteEvent")
+fireRemote.Name="SMWeaponFire"
 local stanceRemote=Instance.new("RemoteEvent")
 stanceRemote.Name="SMWeaponStance"
 local function bagContainer(inv)
@@ -685,6 +689,41 @@ RunService.Heartbeat:Connect(function(dt)
 	elapsed=0
 	for _,inv in pairs(inventories) do reconcileHeld(inv);publishArmor(inv);inv.stance=publishStance(inv,inv.stance) end
 end)
+fireRemote.OnServerEvent:Connect(function(player,id,target)
+	local inv=inventories[player]
+	if not inv or inv.busy or type(id)~="string" or id~=inv.held or typeof(target)~="Vector3" then return end
+	if target.X~=target.X or target.Y~=target.Y or target.Z~=target.Z or target.Magnitude>1000000 then return end
+	local now=os.clock()
+	if now-(inv.lastFireRequest or -math.huge)<.035 then return end
+	inv.lastFireRequest=now
+	local d=carriedHoldable(inv,id)
+	local profile=d and Profiles[d.WeaponProfile]
+	local char=player.Character
+	local h=char and char:FindFirstChildOfClass("Humanoid")
+	local root=char and char:FindFirstChild("HumanoidRootPart")
+	if not profile or not root or not Held.CanDraw(char) or not h or h.FloorMaterial==Enum.Material.Air or inv.stance~="Aiming" then return end
+	if (h:GetAttribute("SMHardLandingUntil") or 0)>now then return end
+	local model=char:FindFirstChild("SMHeldItem")
+	local muzzle=model and model:FindFirstChild("Muzzle",true)
+	if not muzzle or not muzzle:IsA("Attachment") or model:GetAttribute("WeaponProfile")~=d.WeaponProfile then return end
+	if now<(inv.nextFireAt or 0) then return end
+	local origin=muzzle.WorldPosition
+	local delta=target-origin
+	if delta.Magnitude<.1 or delta.Unit:Dot(root.CFrame.LookVector)<.15 then return end
+	inv.nextFireAt=now+profile.FireInterval
+	local params=RaycastParams.new()
+	params.FilterType=Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances={char}
+	local hit=workspace:Raycast(origin,delta.Unit*math.min(delta.Magnitude,300),params)
+	local endpoint=hit and hit.Position or origin+delta.Unit*math.min(delta.Magnitude,300)
+	if hit then
+		local ancestor=hit.Instance:FindFirstAncestorOfClass("Model")
+		local victim=ancestor and ancestor:FindFirstChildOfClass("Humanoid")
+		if victim then Damage.Apply(victim,profile.Damage,"Firearm") end
+	end
+	fireRemote:FireAllClients(player,id,d.WeaponProfile,origin,endpoint,hit~=nil)
+end)
+fireRemote.Parent=RS
 stanceRemote.Parent=RS
 heldRemote.Parent=RS
 remote.Parent=RS

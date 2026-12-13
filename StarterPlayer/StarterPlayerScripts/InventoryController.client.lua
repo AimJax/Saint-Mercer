@@ -31,6 +31,16 @@ local scale=new("UIScale",panel,{Scale=1})
 local close=button(panel,"X",UDim2.fromOffset(454,6),UDim2.fromOffset(32,26))
 local status=new("TextLabel",panel,{Position=UDim2.fromOffset(6,6),Size=UDim2.fromOffset(440,26),BackgroundTransparency=1,Text="",TextColor3=Theme.Muted,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left})
 local scroll=new("ScrollingFrame",panel,{Position=UDim2.fromOffset(6,36),Size=UDim2.fromOffset(480,360),BackgroundTransparency=1,BorderSizePixel=0,CanvasSize=UDim2.fromOffset(0,360),ScrollBarThickness=4,ScrollingDirection=Enum.ScrollingDirection.Y,ScrollingEnabled=false,ClipsDescendants=true})
+local hotbar=new("Frame",panel,{Name="QuickAccess",BackgroundTransparency=1,Size=UDim2.fromOffset(480,84)})
+local hotTitle=new("TextLabel",hotbar,{Text="QUICK ACCESS",Size=UDim2.fromOffset(480,20),BackgroundTransparency=1,TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
+local hotSlots={}
+for i=1,5 do
+	local b=button(hotbar,tostring(i).."\n+",UDim2.fromOffset((i-1)*97,22),UDim2.fromOffset(92,58))
+	b.Name="QuickSlot"..i;b.TextWrapped=true;b.TextSize=12;b.AutoButtonColor=false
+	new("UICorner",b,{CornerRadius=UDim.new(0,3)})
+	new("UIStroke",b,{Color=Theme.Line,Transparency=.4,Thickness=1})
+	hotSlots[i]=b
+end
 local grid=new("Frame",scroll,{Position=UDim2.fromOffset(0,0),Size=UDim2.fromOffset(480,360),BackgroundColor3=Theme.Cell,BorderSizePixel=0,Active=true,ClipsDescendants=true})
 local info=new("TextLabel",panel,{Position=UDim2.fromOffset(6,398),Size=UDim2.fromOffset(390,26),BackgroundTransparency=1,Text="",TextSize=12,TextTruncate=Enum.TextTruncate.AtEnd,TextColor3=Theme.Muted,TextXAlignment=Enum.TextXAlignment.Left})
 local rotate=button(panel,"Rotate [R]",UDim2.fromOffset(454,398),UDim2.fromOffset(32,26))
@@ -54,6 +64,7 @@ local slotAction=new("BindableEvent",gui,{Name="ClothingSlotAction"})
 local data,selected,drag,busy=nil,nil,nil,false
 local bagGrid
 local function multiple() return data and (data.Backpack or data.Inspected) end
+local function canScroll() return data~=nil and scroll.AbsoluteCanvasSize.Y>scroll.AbsoluteWindowSize.Y+1 end
 local function refreshTouchControls()
 	quick.BackgroundColor3=quickMode and Theme.Active or Theme.Button
 	quick.Visible=mobile()
@@ -122,9 +133,14 @@ local function layout()
 		local header=touch and (44/factor+6) or 36
 		local footer=touch and (44/factor+6) or 34
 		local control=touch and 44/factor or 32
-		local panelHeight=header+360+footer
+		local quickHeight=touch and math.max(84,44/factor+28) or 84
+		local storageHeight=math.max(100,360-quickHeight)
+		local panelHeight=header+quickHeight+storageHeight+footer
 		panel.Size=UDim2.fromOffset(492,panelHeight)
-		scroll.Position=UDim2.fromOffset(6,header)
+		hotbar.Position=UDim2.fromOffset(6,header)
+		hotbar.Size=UDim2.fromOffset(480,quickHeight)
+		for _,b in ipairs(hotSlots) do b.Size=UDim2.fromOffset(92,quickHeight-26) end
+		scroll.Position=UDim2.fromOffset(6,header+quickHeight)
 		close.Size=UDim2.fromOffset(control,touch and control or 26)
 		close.Position=UDim2.fromOffset(486-control,3)
 		status.Position=UDim2.fromOffset(6,3)
@@ -138,7 +154,7 @@ local function layout()
 		quick.Size=close.Size
 		quick.Position=UDim2.fromOffset(474-3*control,header+362)
 		info.Size=UDim2.fromOffset(math.max(40,468-(touch and 3 or 2)*control),footer-4)
-		scroll.Size=UDim2.fromOffset(480,360)
+		scroll.Size=UDim2.fromOffset(480,storageHeight)
 		cellW=60
 		grid.Size=UDim2.fromOffset(8*cellW,360)
 		local left,top,width,height
@@ -235,7 +251,7 @@ local function inside(object,p)
 end
 local function stopSweep()
 	sweep=nil
-	if not drag then scroll.ScrollingEnabled=multiple()~=nil end
+	if not drag then scroll.ScrollingEnabled=canScroll() end
 end
 local function shiftHeld()
 	return UIS:IsKeyDown(Enum.KeyCode.LeftShift) or UIS:IsKeyDown(Enum.KeyCode.RightShift)
@@ -266,14 +282,52 @@ local function startSweep(p)
 	queueSweep(p)
 end
 local function hotbarTarget(p)
-	local hud=pg:FindFirstChild("SMHeldControls")
-	if hud and hud.Enabled then
-		for i=1,5 do
-			local b=hud:FindFirstChild("HotbarSlot"..i)
-			if b and b.Visible and inside(b,p) then return i end
-		end
+	for i,b in ipairs(hotSlots) do
+		if inside(b,p) then return i end
 	end
 end
+local hotGesture
+local function refreshHotbar()
+	for i,b in ipairs(hotSlots) do
+		local id=data and data.Hotbar and data.Hotbar[tostring(i)]
+		local item=id and find(id)
+		b.Text=tostring(i).."\n"..(item and definitions[item.DefinitionId].Name or "+")
+		b.BackgroundColor3=item and (data.HeldItem==id and Theme.Active or Theme.Tile) or Theme.Button
+	end
+end
+for i,b in ipairs(hotSlots) do
+	b.InputBegan:Connect(function(input)
+		if busy or drag or dialog or context or hotGesture then return end
+		local id=data and data.Hotbar and data.Hotbar[tostring(i)]
+		if input.UserInputType==Enum.UserInputType.MouseButton2 then
+			if id and id~="" then request("ClearHotbar",{Slot=i}) end
+		elseif input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+			hotGesture={Input=input,Slot=i,Start=point(input),Time=os.clock()}
+		end
+	end)
+end
+UIS.InputEnded:Connect(function(input)
+	local g=hotGesture
+	if not g or input~=g.Input then return end
+	hotGesture=nil
+	if not gui.Enabled or busy or input.UserInputState==Enum.UserInputState.Cancel then return end
+	local p=point(input)
+	local target=hotbarTarget(p)
+	local id=data and data.Hotbar and data.Hotbar[tostring(g.Slot)]
+	if target and target~=g.Slot and (p-g.Start).Magnitude>8 then
+		request("SwapHotbar",{Slot=g.Slot,Target=target})
+	elseif target==g.Slot and input.UserInputType==Enum.UserInputType.Touch and os.clock()-g.Time>=.45 and id and id~="" then
+		request("ClearHotbar",{Slot=g.Slot})
+	elseif target==g.Slot and (p-g.Start).Magnitude<=8 then
+		local item,source=find(selected)
+		if item and definitions[item.DefinitionId].HoldType and (source==data or source==data.Backpack) then
+			request("AssignHotbar",{Slot=g.Slot,Id=item.Id})
+		elseif id and id~="" then
+			local assigned=find(id)
+			if assigned then choose(assigned);info.Text="Slot "..g.Slot.." | Right-click or hold to clear" end
+		end
+	end
+end)
 local function worldDropTarget(p)
 	if hotbarTarget(p) then return false end
 	if not inside(shade,p) or inside(panel,p) then return false end
@@ -337,7 +391,7 @@ end
 local function clearDrag(pending)
 	resetShading()
 	if drag and drag.Ghost then drag.Ghost:Destroy() end
-	scroll.ScrollingEnabled=multiple()~=nil
+	scroll.ScrollingEnabled=canScroll()
 	if drag and drag.Tile and drag.Tile.Parent then
 		local tile=drag.Tile
 		tile.AnchorPoint=Vector2.zero
@@ -491,6 +545,11 @@ local function drawSection(targetGrid,section)
 		tile.ZIndex=3;tile.TextWrapped=true;tile.TextSize=12;tile.BackgroundColor3=Theme.Tile
 		new("UICorner",tile,{CornerRadius=UDim.new(0,3)})
 		new("UIStroke",tile,{Color=Theme.Line,Thickness=1,Transparency=.35,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+		for i=1,5 do
+			if data.Hotbar and data.Hotbar[tostring(i)]==item.Id then
+				new("TextLabel",tile,{Text=tostring(i),Position=UDim2.new(1,-18,0,2),Size=UDim2.fromOffset(16,16),BackgroundColor3=Theme.Active,TextColor3=Theme.Text,TextSize=10,ZIndex=4})
+			end
+		end
 		tile.InputBegan:Connect(function(input)
 			if input.UserInputType==Enum.UserInputType.MouseButton1 and (UIS:IsKeyDown(Enum.KeyCode.LeftShift) or UIS:IsKeyDown(Enum.KeyCode.RightShift)) then
 				-- Global input handler owns the gesture; never depend on tile lifetime.
@@ -543,9 +602,10 @@ render=function()
 		drawSection(g,inspected)
 		total+=inspectHeader+inspected.Height*cellH
 	end
-	if not hasSections then scroll.CanvasPosition=Vector2.zero end
 	scroll.CanvasSize=UDim2.fromOffset(0,total)
-	scroll.ScrollingEnabled=hasSections~=nil and not (sweep and sweep.Touch and not sweep.Released)
+	scroll.ScrollingEnabled=true
+	if sweep and sweep.Touch and not sweep.Released then scroll.ScrollingEnabled=false end
+	refreshHotbar()
 	refreshTouchControls()
 	if not find(selected) then selected=nil end
 	if data.Error then info.Text=data.Error elseif selected then choose(find(selected)) else info.Text="Select or drag an item" end
@@ -559,7 +619,7 @@ UIS.InputChanged:Connect(function(input)
 		return
 	end
 	if not drag then return end
-	if input.UserInputType==Enum.UserInputType.MouseWheel and gui.Enabled and drag.Active and multiple() then
+	if input.UserInputType==Enum.UserInputType.MouseWheel and gui.Enabled and drag.Active and canScroll() then
 		local old=scroll.CanvasPosition
 		local maxY=math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y)
 		scroll.CanvasPosition=Vector2.new(old.X,math.clamp(old.Y-input.Position.Z*120*scale.Scale,0,maxY))
@@ -570,7 +630,7 @@ UIS.InputChanged:Connect(function(input)
 		drag.Position=point(input)
 		local delta=drag.Position-drag.Start
 		if drag.Touch and not drag.Active then
-			if drag.Scrolling or (multiple() and not drag.Held and math.abs(delta.Y)>=8 and math.abs(delta.Y)>=math.abs(delta.X)) then
+			if drag.Scrolling or (canScroll() and not drag.Held and math.abs(delta.Y)>=8 and math.abs(delta.Y)>=math.abs(delta.X)) then
 				drag.Scrolling=true
 				scroll.ScrollingEnabled=false
 				local maxY=math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y)
@@ -586,8 +646,8 @@ UIS.InputChanged:Connect(function(input)
 	end
 end)
 UIS.InputEnded:Connect(function(input)
-	if touchPan and input==touchPan.Input then touchPan=nil;scroll.ScrollingEnabled=multiple()~=nil end
-	if sweep and input==sweep.Touch then sweep.Released=true;scroll.ScrollingEnabled=multiple()~=nil end
+	if touchPan and input==touchPan.Input then touchPan=nil;scroll.ScrollingEnabled=canScroll() end
+	if sweep and input==sweep.Touch then sweep.Released=true;scroll.ScrollingEnabled=canScroll() end
 	if (not sweep or not sweep.Touch) and (input.UserInputType==Enum.UserInputType.MouseButton1 or ((input.KeyCode==Enum.KeyCode.LeftShift or input.KeyCode==Enum.KeyCode.RightShift) and not shiftHeld())) then
 		if sweep then sweep.Released=true end
 	end
@@ -655,7 +715,7 @@ RunService.RenderStepped:Connect(function(dt)
 	if sweep and not sweep.Released and not sweep.Touch then
 		if shiftHeld() and UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then queueSweep(cursorPoint()) else sweep.Released=true end
 	end
-	if not gui.Enabled or not drag or not drag.Active or not multiple() then return end
+	if not gui.Enabled or not drag or not drag.Active or not canScroll() then return end
 	local p=drag.Position
 	local a,b=scroll.AbsolutePosition,scroll.AbsolutePosition+scroll.AbsoluteSize
 	if p.X<a.X or p.X>b.X then return end
@@ -693,7 +753,7 @@ task.spawn(function()
 		end
 	end
 end)
-UIS.WindowFocusReleased:Connect(function() touchPan=nil;stopSweep();clearDrag() end)
+UIS.WindowFocusReleased:Connect(function() hotGesture=nil;touchPan=nil;stopSweep();clearDrag() end)
 local function rotateItem()
 	if dialog or busy then return end
 	if drag then drag.Rotated=not drag.Rotated;drag.Key=nil;updateDrag();return end
@@ -709,7 +769,7 @@ quick.Activated:Connect(function()
 end)
 local previewCamera
 local function setOpen(open,initial)
-	touchPan=nil;stopSweep();quickMode=false;refreshTouchControls()
+	hotGesture=nil;touchPan=nil;stopSweep();quickMode=false;refreshTouchControls()
 	if open and not canOpen() then warn("[Inventory] Open blocked: character unavailable, seated or ragdolled"); return end
 	clearDrag()
 	clearMenus()
@@ -760,7 +820,7 @@ CAS:BindActionAtPriority("SMInventoryToggle",function(_,state)
 	return Enum.ContextActionResult.Sink
 end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.Tab)
 UIS.InputBegan:Connect(function(input,processed)
-	if gui.Enabled and input.UserInputType==Enum.UserInputType.Touch and not drag and not touchPan and not dialog and not context and multiple() and inside(scroll,point(input)) then
+	if gui.Enabled and input.UserInputType==Enum.UserInputType.Touch and not drag and not touchPan and not dialog and not context and canScroll() and inside(scroll,point(input)) then
 		local p=point(input)
 		local overItem=false
 		for _,tile in pairs(tiles) do if tile.Visible and inside(tile,p) then overItem=true;break end end

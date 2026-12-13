@@ -56,13 +56,18 @@ local function holster(inv)
 	Held.Clear(inv.player.Character)
 	publishHeld(inv)
 end
+local function assigned(inv,id)
+	if not id then return false end
+	for i=1,5 do if inv.hotbar[i]==id then return true end end
+	return false
+end
 local function reconcileHeld(inv)
 	local changed=false
 	for slot=1,5 do
 		if inv.hotbar[slot] and not carriedHoldable(inv,inv.hotbar[slot]) then inv.hotbar[slot]=nil;changed=true end
 	end
 	if changed then publishHeld(inv) end
-	if inv.ready and not carriedHoldable(inv,inv.ready) then
+	if inv.ready and (not carriedHoldable(inv,inv.ready) or not assigned(inv,inv.ready)) then
 		inv.ready=nil
 		holster(inv)
 	elseif inv.held and (inv.held~=inv.ready or not Held.CanDraw(inv.player.Character) or not inv.player.Character:FindFirstChild("SMHeldItem")) then
@@ -74,21 +79,28 @@ local function assignSlot(inv,slot,id)
 	if id~=nil and not carriedHoldable(inv,id) then return false end
 	if id then for i=1,5 do if inv.hotbar[i]==id then inv.hotbar[i]=nil end end end
 	inv.hotbar[slot]=id
-	publishHeld(inv)
+	-- Clear or replace the active shortcut without leaving an orphaned held item.
+	-- Moving the same item between slots preserves its drawn state.
+	if inv.ready and not assigned(inv,inv.ready) then
+		inv.ready=nil
+		holster(inv)
+	else
+		publishHeld(inv)
+	end
 	return true
 end
 local function drawHeld(inv,id)
 	local d=carriedHoldable(inv,id)
 	if not d or not Held.CanDraw(inv.player.Character) then return false end
 	if inv.held==id then holster(inv);return true end
-	if not Held.Attach(inv.player.Character,d.HoldType) then return false end
-	local assigned=false
-	for i=1,5 do if inv.hotbar[i]==id then assigned=true end end
-	if not assigned then
+	local alreadyAssigned=false
+	for i=1,5 do if inv.hotbar[i]==id then alreadyAssigned=true end end
+	if not alreadyAssigned then
 		local slot=1
 		for i=1,5 do if not inv.hotbar[i] then slot=i;break end end
 		assignSlot(inv,slot,id)
 	end
+	if not Held.Attach(inv.player.Character,d.HoldType) then return false end
 	inv.ready=id
 	inv.held=id
 	publishHeld(inv)

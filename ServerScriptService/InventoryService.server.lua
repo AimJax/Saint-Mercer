@@ -800,11 +800,21 @@ fireRemote.OnServerEvent:Connect(function(player,id,target)
 	local params=RaycastParams.new()
 	params.FilterType=Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances={char}
-	local hit=workspace:Raycast(origin,delta.Unit*math.min(delta.Magnitude,300),params)
-	local endpoint=hit and hit.Position or origin+delta.Unit*math.min(delta.Magnitude,300)
+	-- Camera targeting returns a surface point. Extend slightly past that point
+	-- so floating-point and replication differences cannot truncate the ray at the surface.
+	-- Keep the original range cap and first-obstruction collision.
+	local rayLength=math.min(delta.Magnitude+.25,300)
+	local hit=workspace:Raycast(origin,delta.Unit*rayLength,params)
+	local endpoint=hit and hit.Position or origin+delta.Unit*rayLength
+	local dealt,region=0,nil
 	if hit then
-		local victim,region=Damage.ResolveHit(hit.Instance)
-		if victim then Damage.ApplyFirearm(victim,profile.Damage,region) end
+		local victim,resolvedRegion=Damage.ResolveHit(hit.Instance)
+		region=resolvedRegion
+		if victim then dealt=Damage.ApplyFirearm(victim,profile.Damage,region) end
+	end
+	if RunService:IsStudio() then
+		player:SetAttribute("SMShotResult",not hit and "Miss" or region and (region.." | "..string.format("%.1f",dealt)) or ("Surface | "..hit.Instance.Name))
+		player:SetAttribute("SMShotSerial",(player:GetAttribute("SMShotSerial") or 0)+1)
 	end
 	fireRemote:FireAllClients(player,id,d.WeaponProfile,origin,endpoint,hit~=nil,hit and hit.Normal or Vector3.zero,hit and hit.Material or Enum.Material.Air)
 end)

@@ -8,6 +8,7 @@ local Input=require(script.Parent:WaitForChild("InputController"))
 local CharacterState=require(script.Parent:WaitForChild("CharacterState"))
 local Weapon=require(script.Parent:WaitForChild("WeaponState"))
 local Theme=require(script.Parent:WaitForChild("UITheme"))
+local Layout=require(script.Parent:WaitForChild("MobileHUDLayout"))
 local remote=RS:WaitForChild("SMWeaponStance")
 local gui=Instance.new("ScreenGui")
 gui.Name="SMWeaponControls";gui.ResetOnSpawn=false;gui.DisplayOrder=6;gui.Parent=player:WaitForChild("PlayerGui")
@@ -16,6 +17,11 @@ aim.Name="Aim";aim.AnchorPoint=Vector2.new(1,1);aim.Position=UDim2.new(1,-24, .4
 aim.Size=UDim2.fromOffset(64,52);aim.BackgroundColor3=Theme.Button;aim.BackgroundTransparency=.15
 aim.TextColor3=Theme.Text;aim.TextSize=13;aim.Font=Enum.Font.GothamMedium;aim.Text="AIM";aim.AutoButtonColor=false;aim.Visible=false;aim.Parent=gui
 local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(0,4);corner.Parent=aim
+gui.ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets
+gui.ClipToDeviceSafeArea=true
+local function layout() Layout.Place(gui,aim,"Aim");Layout.Style(aim,false) end
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+layout()
 local requested=false
 local lastId,lastState,lastCharacter
 local lastSend=0
@@ -54,7 +60,8 @@ RunService:BindToRenderStep("SMWeaponHandling",Enum.RenderPriority.Camera.Value-
 	Weapon.Set(state)
 	aim.Visible=valid and grounded and Input.IsTouch() and not sprint and not transitioning
 	aim.BackgroundColor3=state=="Aiming" and Theme.Active or Theme.Button
-	aim.Text=state=="Aiming" and "AIMING" or "AIM"
+	aim.Text=state=="Aiming" and "ADS" or "AIM"
+	aim.BackgroundTransparency=state=="Aiming" and .28 or .60
 	local now=os.clock()
 	if valid and not transitioning and (state~=lastState or id~=lastId or char~=lastCharacter or now-lastSend>.5) then
 		if state~="Holstered" then remote:FireServer(id,state) end

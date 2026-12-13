@@ -267,7 +267,69 @@ RunService.Heartbeat:Connect(function()
 	stanceRemote:FireServer(id,"AimPose",math.asin(math.clamp(camera.CFrame.LookVector.Y,-1,1)))
 end)
 Players.PlayerRemoving:Connect(function(shooter) impulses[shooter]=nil;poseStates[shooter]=nil end)
-remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,material)
+-- Cosmetic hit feedback is independent of movement, aim and damage authority.
+local hitOverlay=Instance.new("Frame")
+hitOverlay.Name="HitFeedback";hitOverlay.Size=UDim2.fromScale(1,1);hitOverlay.BackgroundColor3=Color3.fromRGB(105,24,24)
+hitOverlay.BackgroundTransparency=1;hitOverlay.BorderSizePixel=0;hitOverlay.ZIndex=0;hitOverlay.Parent=gui
+local hitTween
+local flinches=setmetatable({},{__mode="k"})
+local flinchOffsets={}
+RunService.PreAnimation:Connect(function()
+	for joint,offset in pairs(flinchOffsets) do
+		if joint.Parent then joint.Transform=joint.Transform*offset:Inverse() end
+	end
+	table.clear(flinchOffsets)
+end)
+RunService.PreSimulation:Connect(function()
+	for char,state in pairs(flinches) do
+		local h=char:FindFirstChildOfClass("Humanoid")
+		local age=os.clock()-state.start
+		if not h or h.Health<=0 or h:GetAttribute("SMRagdolled") or age>=.24 or not char.Parent then
+			flinches[char]=nil;continue
+		end
+		local envelope=math.sin(math.pi*math.clamp(age/.24,0,1))*(1-age/.24)
+		for _,joint in ipairs(state.joints) do
+			if joint.Parent and joint.Enabled then
+				local offset=CFrame.Angles(math.rad(-state.strength*envelope),0,math.rad(state.side*state.strength*.4*envelope))
+				joint.Transform=joint.Transform*offset
+				flinchOffsets[joint]=offset
+			end
+		end
+	end
+end)
+local function victimFeedback(victim,region,dealt,direction)
+	if not victim or not victim:IsA("Model") or type(dealt)~="number" or dealt<=0 then return end
+	if victim==player.Character then
+		if hitTween then hitTween:Cancel() end
+		hitOverlay.BackgroundTransparency=math.clamp(.86-dealt*.002,.72,.86)
+		hitTween=TweenService:Create(hitOverlay,TweenInfo.new(.28,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{BackgroundTransparency=1})
+		hitTween:Play()
+	end
+	local h=victim:FindFirstChildOfClass("Humanoid")
+	if not h or h.Health<=0 or h:GetAttribute("SMRagdolled") then return end
+	local root=victim:FindFirstChild("HumanoidRootPart")
+	local side=root and root.CFrame.RightVector:Dot(direction) or 0
+	local names=region=="Head" and {Neck=true} or {Waist=true}
+	-- Avoid changing the firing-arm joint layer or lower-body locomotion.
+	local joints={}
+	for _,joint in ipairs(victim:GetDescendants()) do
+		if names[joint.Name] and (joint:IsA("Motor6D") or joint:IsA("AnimationConstraint")) then table.insert(joints,joint) end
+	end
+	flinches[victim]={start=os.clock(),strength=math.clamp(3+dealt*.08,3,9),side=side,joints=joints}
+end
+local function characterImpact(position,direction,distant)
+	local holder=visualPart(Vector3.one*.05,Color3.new(1,1,1),CFrame.lookAt(position,position+direction),.45)
+	holder.Transparency=1
+	local e=Instance.new("ParticleEmitter")
+	e.Texture="rbxasset://textures/particles/sparkles_main.dds"
+	e.Rate=0;e.EmissionDirection=Enum.NormalId.Front;e.SpreadAngle=Vector2.new(30,30)
+	e.Color=ColorSequence.new(Color3.fromRGB(120,30,30),Color3.fromRGB(70,18,18))
+	e.Lifetime=NumberRange.new(.09,.18);e.Speed=NumberRange.new(2,5)
+	e.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.07),NumberSequenceKeypoint.new(1,0)})
+	e.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.28),NumberSequenceKeypoint.new(1,1)})
+	e.LightEmission=0;e.Acceleration=Vector3.new(0,-7,0);e.Parent=holder;e:Emit(distant and 2 or 5)
+end
+remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,material,victim,region,dealt)
 	local profile=Profiles[key]
 	if not profile then return end
 	if shooter~=player then playRemoteGunshot(profile,origin) end
@@ -283,6 +345,11 @@ remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,
 	local delta=endpoint-origin
 	if delta.Magnitude<.01 then return end
 	local direction=delta.Unit
+	if victim then victimFeedback(victim,region,dealt,direction) end
+	local function impact(position,surfaceNormal,impactDistant)
+		if victim and type(dealt)=="number" and dealt>0 then characterImpact(position,surfaceNormal,impactDistant)
+		else particles(position,surfaceNormal,material,impactDistant) end
+	end
 	local size=profile.FlashScale
 	local camera=workspace.CurrentCamera
 	local distant=camera and (camera.CFrame.Position-origin).Magnitude>100
@@ -343,7 +410,7 @@ remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,
 	local visualOrigin=anchor.WorldPosition
 	local travel=endpoint-visualOrigin
 	if travel.Magnitude<.05 then
-		if hit then particles(endpoint,(normal and normal.Magnitude>.1) and normal or -direction,material,false) end
+		if hit then impact(endpoint,(normal and normal.Magnitude>.1) and normal or -direction,false) end
 		return
 	end
 	-- A single continuous beam grows with the visual projectile, then fades.
@@ -390,7 +457,7 @@ remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,
 			if hit then
 				local surfaceNormal=(normal and normal.Magnitude>.1) and normal or -direction
 				local impactDistant=camera and (camera.CFrame.Position-endpoint).Magnitude>100
-				particles(endpoint+surfaceNormal*.025,surfaceNormal,material,impactDistant)
+				impact(endpoint+surfaceNormal*.025,surfaceNormal,impactDistant)
 			end
 		end
 		if arrived then

@@ -31,9 +31,9 @@ end
 local function refresh()
 	local held=player:GetAttribute("SMHeldId") or ""
 	local kind=player:GetAttribute("SMHeldKind") or ""
-	gui.Enabled=true
 	local editing=inventory.Enabled
-	gui.DisplayOrder=editing and 17 or 5
+	gui.Enabled=not editing
+	gui.DisplayOrder=5
 	local width=math.min(68,math.max(44,(gui.AbsoluteSize.X-40)/5-4))
 	for i,b in ipairs(slots) do
 		local id=player:GetAttribute("SMHotbarId"..i) or ""

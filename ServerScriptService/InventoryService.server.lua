@@ -806,17 +806,20 @@ fireRemote.OnServerEvent:Connect(function(player,id,target)
 	local rayLength=math.min(delta.Magnitude+.25,300)
 	local hit=workspace:Raycast(origin,delta.Unit*rayLength,params)
 	local endpoint=hit and hit.Position or origin+delta.Unit*rayLength
-	local dealt,region=0,nil
+	local dealt,region,victimModel=0,nil,nil
 	if hit then
 		local victim,resolvedRegion=Damage.ResolveHit(hit.Instance)
 		region=resolvedRegion
-		if victim then dealt=Damage.ApplyFirearm(victim,profile.Damage,region) end
+		if victim then
+			dealt=Damage.ApplyFirearm(victim,profile.Damage,region)
+			if dealt>0 then victimModel=victim.Parent end
+		end
 	end
 	if RunService:IsStudio() then
 		player:SetAttribute("SMShotResult",not hit and "Miss" or region and (region.." | "..string.format("%.1f",dealt)) or ("Surface | "..hit.Instance.Name))
 		player:SetAttribute("SMShotSerial",(player:GetAttribute("SMShotSerial") or 0)+1)
 	end
-	fireRemote:FireAllClients(player,id,d.WeaponProfile,origin,endpoint,hit~=nil,hit and hit.Normal or Vector3.zero,hit and hit.Material or Enum.Material.Air)
+	fireRemote:FireAllClients(player,id,d.WeaponProfile,origin,endpoint,hit~=nil,hit and hit.Normal or Vector3.zero,hit and hit.Material or Enum.Material.Air,victimModel,region,dealt)
 end)
 fireRemote.Parent=RS
 stanceRemote.Parent=RS

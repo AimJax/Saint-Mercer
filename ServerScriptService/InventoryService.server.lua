@@ -29,6 +29,27 @@ end
 local function armorContainer(inv)
 	return inv.equipped.Armor and Bags.Get(inv.equipped.Armor)
 end
+local function publishArmor(inv)
+	local storage=armorContainer(inv)
+	local contents=storage and Containers.Snapshot(storage)
+	local capacity=contents and math.floor(contents.Width/2) or 0
+	local total,maximum=0,0
+	local ids={}
+	for _,plate in ipairs(contents and contents.Items or {}) do
+		total+=plate.Condition
+		maximum+=Definitions[plate.DefinitionId].MaxCondition
+		table.insert(ids,plate.Id)
+	end
+	table.sort(ids)
+	local signature=table.concat(ids,",")
+	local ratio=maximum>0 and math.clamp(total/maximum,0,1) or 0
+	-- Replicate state atomically as one attribute; revision changes on plate exchange.
+	if inv.armorSignature~=signature then
+		inv.armorSignature=signature
+		inv.armorSerial=(inv.armorSerial or 0)+1
+	end
+	inv.player:SetAttribute("SMArmorHUD",string.format("%d|%d|%.6f|%d",capacity,#ids,ratio,inv.armorSerial or 0))
+end
 local function carriedHoldable(inv,id)
 	if type(id)~="string" then return nil end
 	local item=Items.Get(id)
@@ -177,6 +198,7 @@ end
 local QA = RunService:IsStudio() or game.PlaceId == 133351465612805
 local function integer(v) return type(v) == "number" and v >= 1 and v <= 120 and v % 1 == 0 end
 local function snapshot(inv, reason)
+	publishArmor(inv)
 	reconcileHeld(inv)
 	local result=Containers.Snapshot(inv.container)
 	local equipped={}
@@ -219,6 +241,7 @@ local function setup(player)
 	if inventories[player] then return end
 	local inv = {player=player,container=assert(Containers.Create("Personal",player.UserId)),equipped={},hotbar={},revision=0,last=0,busy=false}
 	inventories[player] = inv
+	publishArmor(inv)
 	publishHeld(inv)
 	local function attach(character)
 		inv.held=nil
@@ -632,7 +655,7 @@ RunService.Heartbeat:Connect(function(dt)
 	elapsed+=dt
 	if elapsed<.1 then return end
 	elapsed=0
-	for _,inv in pairs(inventories) do reconcileHeld(inv) end
+	for _,inv in pairs(inventories) do reconcileHeld(inv);publishArmor(inv) end
 end)
 heldRemote.Parent=RS
 remote.Parent=RS

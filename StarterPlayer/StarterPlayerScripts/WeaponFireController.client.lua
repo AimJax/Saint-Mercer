@@ -206,9 +206,48 @@ RunService.Heartbeat:Connect(function()
 	stanceRemote:FireServer(id,"AimPose",math.asin(math.clamp(camera.CFrame.LookVector.Y,-1,1)))
 end)
 Players.PlayerRemoving:Connect(function(shooter) impulses[shooter]=nil;poseStates[shooter]=nil end)
+-- Each confirmed shot gets an independent spatial voice at its original muzzle position.
+local audioRandom=Random.new()
+local function playGunshot(profile,origin)
+	if not profile.GunshotSoundId then return end
+	local camera=workspace.CurrentCamera
+	if camera and (camera.CFrame.Position-origin).Magnitude>profile.GunshotMaxDistance+10 then return end
+	local holder=Instance.new("Part")
+	holder.Name="SMGunshotAudio";holder.Size=Vector3.one*.05;holder.CFrame=CFrame.new(origin)
+	holder.Transparency=1;holder.Anchored=true;holder.CanCollide=false;holder.CanTouch=false;holder.CanQuery=false;holder.CastShadow=false
+	holder.Parent=workspace
+	local sound=Instance.new("Sound")
+	sound.Name="Gunshot";sound.SoundId="rbxassetid://"..profile.GunshotSoundId
+	sound.Volume=profile.GunshotVolume
+	sound.RollOffMode=Enum.RollOffMode.InverseTapered
+	sound.RollOffMinDistance=profile.GunshotMinDistance
+	sound.RollOffMaxDistance=profile.GunshotMaxDistance
+	sound.PlaybackSpeed=audioRandom:NextNumber(.97,1.03)
+	sound.Looped=false;sound.Parent=holder
+	sound.Ended:Connect(function() holder:Destroy() end)
+	Debris:AddItem(holder,8)
+	sound:Play()
+end
+
+-- Warm the cache without delaying weapon controls or shot effects.
+task.spawn(function()
+	local assets={}
+	for _,profile in pairs(Profiles) do
+		if profile.GunshotSoundId then
+			local sound=Instance.new("Sound")
+			sound.SoundId="rbxassetid://"..profile.GunshotSoundId
+			table.insert(assets,sound)
+		end
+	end
+	local ok,err=pcall(function() game:GetService("ContentProvider"):PreloadAsync(assets) end)
+	for _,sound in ipairs(assets) do sound:Destroy() end
+	if not ok then warn("[WeaponAudio] Preload failed:",err) end
+end)
+
 remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,material)
 	local profile=Profiles[key]
 	if not profile then return end
+	playGunshot(profile,origin)
 	local char=shooter.Character
 	if char and shooter:GetAttribute("SMHeldId")==id then
 		local recoil=impulses[shooter]

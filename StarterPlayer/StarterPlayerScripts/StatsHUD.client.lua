@@ -32,6 +32,16 @@ healthTrack.Name = "Health"
 healthTrack.Parent = gui
 local healthFill = healthTrack:FindFirstChildOfClass("Frame")
 healthFill.BackgroundColor3 = Theme.Health
+local armorTrack=track:Clone()
+armorTrack.Name="Armor"
+armorTrack.Parent=gui
+local armorFill=armorTrack:FindFirstChildOfClass("Frame")
+armorFill.BackgroundColor3=Color3.fromRGB(76,145,216)
+local armorSizeTween,armorFadeTween,armorTrackTween
+local armorShown=false
+local lastArmorRatio,lastArmorSerial,lastArmorCount
+local armorUntil=0
+local armorTimer=0
 local healthSizeTween, healthFadeTween, healthTrackTween
 local healthShown = false
 local lastHealthRatio
@@ -44,9 +54,46 @@ local function layout()
 	track.Position = UDim2.new(0, 28, Input.IsTouch() and 0.36 or 0.65, 0)
 	track.Size = UDim2.fromOffset(Input.IsTouch() and 8 or 9, Input.IsTouch() and 82 or 112)
 	healthTrack.Size = track.Size
+	armorTrack.Size=track.Size
+	armorTrack.Position=UDim2.new(0,42,Input.IsTouch() and 0.36 or 0.65,0)
 end
 
+local function refreshArmor()
+	local capacity,count,ratio,serial=string.match(player:GetAttribute("SMArmorHUD") or "", "^(%d+)|(%d+)|([%d.]+)|(%d+)$")
+	capacity,count,ratio,serial=tonumber(capacity) or 0,tonumber(count) or 0,tonumber(ratio) or 0,tonumber(serial) or 0
+	ratio=math.clamp(ratio,0,1)
+	local previous=lastArmorRatio
+	local changed=serial~=lastArmorSerial or count~=lastArmorCount
+	if count==0 then
+		armorUntil=0
+		armorTimer+=1
+	elseif changed or (previous and previous<1 and ratio>=1) then
+		armorUntil=os.clock()+3
+		armorTimer+=1
+		local token=armorTimer
+		task.delay(3.05,function()
+			if token==armorTimer then refreshArmor() end
+		end)
+	end
+	lastArmorSerial,lastArmorCount=serial,count
+	if previous~=ratio then
+		lastArmorRatio=ratio
+		if armorSizeTween then armorSizeTween:Cancel() end
+		armorSizeTween=TweenService:Create(armorFill,TweenInfo.new(.15),{Size=UDim2.fromScale(1,ratio)})
+		armorSizeTween:Play()
+	end
+	local visible=humanoid~=nil and humanoid.Health>0 and capacity>0 and count>0 and (ratio<1 or os.clock()<armorUntil) and not Input.IsWardrobeOpen() and not Input.IsInventoryOpen()
+	if visible~=armorShown then
+		armorShown=visible
+		if armorFadeTween then armorFadeTween:Cancel() end
+		if armorTrackTween then armorTrackTween:Cancel() end
+		armorFadeTween=TweenService:Create(armorFill,TweenInfo.new(.25),{BackgroundTransparency=visible and .15 or 1})
+		armorTrackTween=TweenService:Create(armorTrack,TweenInfo.new(.25),{BackgroundTransparency=visible and .18 or 1})
+		armorFadeTween:Play();armorTrackTween:Play()
+	end
+end
 local function refresh()
+	refreshArmor()
 	local ratio = humanoid and math.clamp(humanoid.Health / math.max(1, humanoid.MaxHealth), 0, 1) or 1
 	local healthVisible = humanoid ~= nil and ratio < 1 and ratio > 0 and not Input.IsWardrobeOpen() and not Input.IsInventoryOpen()
 	if ratio ~= lastHealthRatio then
@@ -116,6 +163,7 @@ local function bindWardrobe()
 end
 playerGui.ChildAdded:Connect(function(child) if child.Name == "SMInventoryUI" then bindWardrobe() end end)
 playerGui.ChildRemoved:Connect(function(child) if child.Name == "SMInventoryUI" then bindWardrobe() end end)
+player:GetAttributeChangedSignal("SMArmorHUD"):Connect(refreshArmor)
 Input.Changed:Connect(layout)
 player.CharacterAdded:Connect(bind)
 player.CharacterRemoving:Connect(clear)

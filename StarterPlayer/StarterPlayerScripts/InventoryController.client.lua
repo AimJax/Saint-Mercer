@@ -73,10 +73,10 @@ end
 
 local sections={}
 local equipmentButtons={}
-local equipmentOrder={"Armor","Holster","Sling","Backpack"}
+local equipmentOrder={"Armor","Holster","Sling"}
 local function wearableSlot(item)
 	local d=definitions[item.DefinitionId]
-	return d.EquipmentSlot or d.ClothingSlot
+	return d.EquipmentSlot or d.ClothingSlot or (d.ContainerType=="StandardBackpack" and "Backpack")
 end
 local context,dialog
 local clothingOverlay
@@ -601,7 +601,7 @@ render=function()
 	new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+gap),Size=UDim2.fromOffset(480,22),BackgroundTransparency=1,Text="EQUIPMENT",TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
 	for i,slot in ipairs(equipmentOrder) do
 		local equipped=data.Equipped and data.Equipped[slot]
-		local b=button(scroll,"",UDim2.fromOffset((i-1)*121,total+gap+22+gap),UDim2.fromOffset(117,height))
+		local b=button(scroll,"",UDim2.fromOffset((i-1)*161,total+gap+22+gap),UDim2.fromOffset(157,height))
 		b.Name="EquipmentSlot_"..slot
 		b.AutoButtonColor=false
 		b.BackgroundColor3=equipped and Theme.Tile or Theme.Cell

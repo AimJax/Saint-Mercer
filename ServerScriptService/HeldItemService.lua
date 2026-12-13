@@ -34,6 +34,11 @@ function Service.Attach(character,kind)
 		piece("Grip",Vector3.new(.24,.45,.26),CFrame.new(0,-.10,-.10),dark)
 		piece("Body",Vector3.new(.29,.25,.72),CFrame.new(0,.16,-.32),dark,Enum.Material.Metal)
 		piece("Slide",Vector3.new(.30,.14,.76),CFrame.new(0,.34,-.32),Color3.fromRGB(72,77,79),Enum.Material.Metal)
+	elseif kind=="Rifle" then
+		piece("Grip",Vector3.new(.23,.4,.24),CFrame.new(0,-.08,-.08),dark)
+		piece("Receiver",Vector3.new(.30,.32,1.45),CFrame.new(0,.25,-.35),dark,Enum.Material.Metal)
+		piece("Stock",Vector3.new(.27,.27,.68),CFrame.new(0,.25,.68),dark)
+		piece("Front",Vector3.new(.20,.20,.66),CFrame.new(0,.25,-1.38),dark,Enum.Material.Metal)
 	elseif kind=="Flashlight" then
 		piece("Handle",Vector3.new(.26,.26,.66),CFrame.new(0,0,-.26),dark)
 		local head=piece("Lens",Vector3.new(.34,.34,.18),CFrame.new(0,0,-.65),Color3.fromRGB(110,116,105),Enum.Material.Metal)

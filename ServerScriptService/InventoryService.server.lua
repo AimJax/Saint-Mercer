@@ -220,7 +220,7 @@ local function setup(player)
 		if item then inv.equipped[slot]=item.Id end
 	end
 	if QA then
-		for _, entry in ipairs({{"armor_carrier",1},{"backpack",1},{"pistol_holster",1},{"weapon_sling",1},{"test_pistol",1},{"flashlight",1},{"bandage",5},{"bandage",2},{"test_magazine",1},{"test_ammunition",40},{"alternate_bottom",1},{"medkit",1},{"water_bottle",1},{"test_ammunition",20}}) do
+		for _, entry in ipairs({{"armor_carrier",1},{"backpack",1},{"pistol_holster",1},{"weapon_sling",1},{"test_pistol",1},{"test_pistol",1},{"flashlight",1},{"bandage",5},{"bandage",2},{"test_magazine",1},{"test_ammunition",40},{"alternate_bottom",1},{"medkit",1},{"water_bottle",1},{"test_ammunition",20}}) do
 			local item = Items.Create(entry[1],entry[2])
 			local positions=Containers.GetPositions(inv.container)
 			local p=Containers.FindFree(inv.container,item)

@@ -80,4 +80,23 @@ function Service.Refresh(character,equipped)
 		model.Parent=character
 	end
 end
+function Service.SetSidearm(character,definitionId)
+	if not character then return end
+	local existing=character:FindFirstChild("SMHolsteredSidearm")
+	local holster=character:FindFirstChild("SMEquipment_Holster")
+	local anchor=character:FindFirstChild("LowerTorso")
+	if not definitionId or not holster or not anchor then
+		if existing then existing:Destroy() end
+		return
+	end
+	if existing and existing:GetAttribute("DefinitionId")==definitionId then return end
+	if existing then existing:Destroy() end
+	local model=Instance.new("Model");model.Name="SMHolsteredSidearm"
+	model:SetAttribute("DefinitionId",definitionId)
+	local w,h=anchor.Size.X,anchor.Size.Y
+	local offset=CFrame.new(w*.57,-h*.36,-.06)
+	piece(model,anchor,"Grip",Vector3.new(.24,.33,.28),offset*CFrame.new(0,.37,.08),dark)
+	piece(model,anchor,"Slide",Vector3.new(.25,.45,.18),offset*CFrame.new(0,.04,-.09),Color3.fromRGB(72,77,79))
+	model.Parent=character
+end
 return table.freeze(Service)

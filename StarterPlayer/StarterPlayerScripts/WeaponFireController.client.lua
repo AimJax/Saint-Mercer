@@ -263,10 +263,10 @@ remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,
 		-- Thin exhaust-like wisps, not a dense expanding cloud.
 		local heavy=key=="revolver_heavy"
 		local smoke=burst("smoke_main.dds",ColorSequence.new(Color3.fromRGB(155,153,148),Color3.fromRGB(115,115,115)),
-			NumberSequence.new({NumberSequenceKeypoint.new(0,.07),NumberSequenceKeypoint.new(.4,heavy and .19 or .15),NumberSequenceKeypoint.new(1,heavy and .27 or .22)}),
-			heavy and NumberRange.new(.42,.65) or NumberRange.new(.3,.48),
-			NumberRange.new(1.5,2.5),5,heavy and 4 or 3,false,0)
-		smoke.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.86),NumberSequenceKeypoint.new(.12,.65),NumberSequenceKeypoint.new(.5,.8),NumberSequenceKeypoint.new(1,1)})
+			NumberSequence.new({NumberSequenceKeypoint.new(0,.11),NumberSequenceKeypoint.new(.4,heavy and .30 or .24),NumberSequenceKeypoint.new(1,heavy and .42 or .34)}),
+			heavy and NumberRange.new(.55,.8) or NumberRange.new(.42,.62),
+			NumberRange.new(1.5,2.5),5,heavy and 5 or 4,false,0)
+		smoke.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.65),NumberSequenceKeypoint.new(.12,.38),NumberSequenceKeypoint.new(.5,.62),NumberSequenceKeypoint.new(1,1)})
 		smoke.Acceleration=Vector3.new(0,2.8,0)
 		smoke.Drag=1.5
 		smoke.RotSpeed=NumberRange.new(-18,18)

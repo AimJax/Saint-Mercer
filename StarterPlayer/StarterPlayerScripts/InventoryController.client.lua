@@ -579,16 +579,11 @@ render=function()
 	if not data then return end
 	local bag=data.Backpack
 	local inspected=data.Inspected
-	local hasSections=bag or inspected
-	status.Text=string.format("CAPACITY   |   %.2f kg   |   %d x %d",data.CarriedWeight or data.Weight,data.Width,data.Height)
-	grid.Position=UDim2.fromOffset(0,hasSections and 30 or 0)
+	status.Text="PERSONAL STORAGE"
+	grid.Position=UDim2.fromOffset(0,0)
 	grid.Size=UDim2.fromOffset(data.Width*cellW,data.Height*cellH)
 	drawSection(grid,data)
 	local total=data.Height*cellH
-	if hasSections then
-		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,0),Size=UDim2.fromOffset(470,22),BackgroundTransparency=1,Text="PERSONAL STORAGE",TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
-		total+=30
-	end
 	if bag then
 		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(470,26),BackgroundTransparency=1,Text=string.format("BACKPACK   |   %.2f kg   |   %d x %d",bag.Weight,bag.Width,bag.Height),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
 		bagGrid=new("Frame",scroll,{Position=UDim2.fromOffset(0,total+44),Size=UDim2.fromOffset(bag.Width*cellW,bag.Height*cellH),BackgroundColor3=Theme.Cell,BorderSizePixel=0,ClipsDescendants=true,Active=true})

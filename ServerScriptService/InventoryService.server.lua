@@ -86,12 +86,14 @@ local function mitigateArmor(humanoid,region,base,position)
 	end
 	return base,0
 end
+-- Spare plates may be assigned only while in personal or equipped backpack storage.
 local function carriedHoldable(inv,id)
 	if type(id)~="string" then return nil end
 	local item=Items.Get(id)
 	local location=Containers.GetLocation(id)
 	if not item or not location or (location~=inv.container and location~=bagContainer(inv) and location~=holsterContainer(inv) and location~=slingContainer(inv)) then return nil end
 	local d=Definitions[item.DefinitionId]
+	if d and d.HoldType=="ArmorPlate" and location~=inv.container and location~=bagContainer(inv) then return nil end
 	if d and d.HoldType then return d end
 end
 local function sidearmId(inv)
@@ -317,6 +319,64 @@ local function changed(inv,source,dest)
 			if c and (c==source or c==dest) then other.revision+=1 end
 		end
 	end
+end
+-- Exchange one installed plate with the held spare in its exact former grid space.
+-- All layout checks precede mutation; no yielding occurs during the transaction.
+local function usePlate(inv)
+	local id=inv.held
+	local item=Items.Get(id)
+	local source=Containers.GetLocation(id)
+	local dest=armorContainer(inv)
+	local char=inv.player.Character
+	local h=char and char:FindFirstChildOfClass("Humanoid")
+	if not item or not Definitions[item.DefinitionId].PlateType or item.Condition<=0
+		or not source or (source~=inv.container and source~=bagContainer(inv)) or not dest
+		or not Held.CanDraw(char) or not h or h.FloorMaterial==Enum.Material.Air then return false end
+	local root=char:FindFirstChild("HumanoidRootPart")
+	if not root then return false end
+	local velocity=root.AssemblyLinearVelocity
+	if Vector3.new(velocity.X,0,velocity.Z).Magnitude>8 then return false end
+	local spareLayout=Containers.GetPositions(source)
+	local plateLayout=Containers.GetPositions(dest)
+	local previousSpare=spareLayout[id]
+	if not previousSpare or not plateLayout then return false end
+	local placement=Containers.FindFree(dest,item)
+	if placement then
+		if not Containers.Transfer(source,dest,id,placement.X,placement.Y,placement.Rotated) then return false end
+	else
+		local oldId,oldPlacement,oldItem
+		for installedId,p in pairs(plateLayout) do
+			local installed=Items.Get(installedId)
+			if installed and (not oldItem or installed.Condition<oldItem.Condition) then
+				oldId,oldPlacement,oldItem=installedId,p,installed
+			end
+		end
+		if not oldItem or item.Condition<=oldItem.Condition then return false end
+		local newSource=table.clone(spareLayout)
+		local newDest=table.clone(plateLayout)
+		newSource[id]=nil
+		newDest[oldId]=nil
+		if not Containers.Fits(source,oldItem,previousSpare.X,previousSpare.Y,previousSpare.Rotated,nil,newSource)
+			or not Containers.Fits(dest,item,oldPlacement.X,oldPlacement.Y,oldPlacement.Rotated,nil,newDest) then return false end
+		-- Release both original items before assigning their new locations.
+		if not Containers.Replace(source,newSource) then return false end
+		if not Containers.Replace(dest,newDest) then Containers.Replace(source,spareLayout);return false end
+		newSource[oldId]=previousSpare
+		newDest[id]=oldPlacement
+		if not Containers.Replace(source,newSource) then
+			Containers.Replace(dest,plateLayout);Containers.Replace(source,spareLayout);return false
+		end
+		if not Containers.Replace(dest,newDest) then
+			newSource[oldId]=nil
+			Containers.Replace(source,newSource);Containers.Replace(dest,plateLayout);Containers.Replace(source,spareLayout);return false
+		end
+	end
+	changed(inv,source,dest)
+	inv.ready=nil
+	holster(inv)
+	reconcileHeld(inv)
+	publishArmor(inv)
+	return true
 end
 local QA = RunService:IsStudio() or game.PlaceId == 133351465612805
 local function integer(v) return type(v) == "number" and v >= 1 and v <= 120 and v % 1 == 0 end
@@ -790,7 +850,8 @@ heldRemote.OnServerEvent:Connect(function(player,action,slot)
 		if id then drawHeld(inv,id) end
 	elseif action=="Use" and inv.held then
 		local d=carriedHoldable(inv,inv.held)
-		if d then Held.Use(player.Character,d.HoldType) end
+		if d and d.HoldType=="ArmorPlate" then usePlate(inv)
+		elseif d then Held.Use(player.Character,d.HoldType) end
 	end
 end)
 -- Cancel held state when incapacitated or ownership changes, even while the UI is closed.

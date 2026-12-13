@@ -23,7 +23,7 @@ end
 local slots={}
 local keys={Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four,Enum.KeyCode.Five}
 local use=button("Use",UDim2.fromOffset(88,44),UDim2.new(.5,0,1,-80))
-local sidearm=button("Sidearm",UDim2.fromOffset(136,48),UDim2.new(.5,0,1,-76))
+local sidearm=button("Sidearm",UDim2.fromOffset(120,32),UDim2.new(.5,0,1,-72))
 local function touch() return UIS.TouchEnabled and UIS.PreferredInput==Enum.PreferredInput.Touch end
 local function action(name,slot)
 	if inventory.Enabled or UIS:GetFocusedTextBox() then return end
@@ -51,9 +51,12 @@ local function refresh()
 	local pistolName=player:GetAttribute("SMSidearmName") or ""
 	sidearm.Visible=not editing and pistol~=""
 	sidearm.BackgroundColor3=pistol~="" and pistol==held and Theme.Active or Theme.Button
-	sidearm.Text=(touch() and "" or "[Q] ").."SIDEARM\n"..pistolName..(pistol==held and " · Drawn" or " · Holstered")
+	sidearm.Size=UDim2.fromOffset(math.max(112,width*2+4),touch() and 44 or 32)
+	sidearm.TextSize=11
+	sidearm.Text=(touch() and "SIDEARM" or "Q  |  SIDEARM").."\n"..pistolName
+	-- Match hotbar active tint: highlighted means drawn.
 	sidearm.Active=not editing
-	use.Position=UDim2.new(.5,0,1,sidearm.Visible and -132 or -80)
+	use.Position=UDim2.new(.5,0,1,sidearm.Visible and (touch() and -120 or -108) or -80)
 	use.Visible=not editing and kind=="Flashlight"
 	use.Text=touch() and "Toggle light" or "[L] Light"
 end

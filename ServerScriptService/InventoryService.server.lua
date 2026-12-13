@@ -14,6 +14,7 @@ drops.Parent = workspace
 local Containers = require(script.Parent:WaitForChild("ContainerService"))
 local Bags=require(script.Parent:WaitForChild("BackpackService"))
 local Held=require(script.Parent:WaitForChild("HeldItemService"))
+local GearVisuals=require(script.Parent:WaitForChild("EquipmentVisualService"))
 local heldRemote=Instance.new("RemoteEvent")
 heldRemote.Name="SMHeldAction"
 local function bagContainer(inv)
@@ -164,7 +165,13 @@ local function setup(player)
 		publishHeld(inv)
 		character:WaitForChild("UpperTorso",10)
 		if inventories[player]~=inv or player.Character~=character then return end
-		local function refresh() if character:GetAttribute("WardrobeReady") then Bags.Attach(character,inv.equipped.Backpack) end end
+		local function refresh()
+			if inventories[player]~=inv or player.Character~=character then return end
+			if character:GetAttribute("WardrobeReady") then
+				Bags.Attach(character,inv.equipped.Backpack)
+				GearVisuals.Refresh(character,inv.equipped)
+			end
+		end
 		character:GetAttributeChangedSignal("WardrobeReady"):Connect(refresh)
 		refresh()
 	end
@@ -276,6 +283,8 @@ remote.OnServerInvoke = function(player, action, request)
 			if incoming then Bags.Get(incoming.Id) end
 			player:SetAttribute("Clothing_Backpack",incoming and incoming.DefinitionId or "")
 			Bags.Attach(player.Character,inv.equipped.Backpack)
+		else
+			GearVisuals.Refresh(player.Character,inv.equipped)
 		end
 		inv.revision+=1
 		return snapshot(inv)
@@ -306,6 +315,7 @@ remote.OnServerInvoke = function(player, action, request)
 		assert(Containers.Replace(inv.container,positions),"Equipment layout invariant failed")
 		inv.equipped[slot]=newItem and newItem.Id or nil
 		Bags.Attach(player.Character,inv.equipped.Backpack)
+		GearVisuals.Refresh(player.Character,inv.equipped)
 		inv.revision+=1
 		return snapshot(inv)
 	end

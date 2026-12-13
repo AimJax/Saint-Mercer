@@ -53,6 +53,15 @@ actions.Visible=mobile()
 quick.Visible=mobile()
 local shortcut=new("ScreenGui",pg,{Name="SMInventoryShortcut",ResetOnSpawn=false,DisplayOrder=4})
 local toggle=button(shortcut,"INV",UDim2.new(1,-62,0,60),UDim2.fromOffset(44,44))
+local MobileLayout=require(script.Parent:WaitForChild("MobileHUDLayout"))
+shortcut.ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets
+shortcut.ClipToDeviceSafeArea=true
+local function layoutShortcut()
+	MobileLayout.Place(shortcut,toggle,"Inventory")
+	MobileLayout.Style(toggle,false)
+end
+shortcut:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutShortcut)
+layoutShortcut()
 Theme.Icon(close,"Close")
 Theme.Icon(rotate,"Rotate")
 Theme.Icon(actions,"Utility")

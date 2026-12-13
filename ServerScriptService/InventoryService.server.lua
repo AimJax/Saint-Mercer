@@ -20,13 +20,22 @@ heldRemote.Name="SMHeldAction"
 local function bagContainer(inv)
 	return inv.equipped.Backpack and Bags.Get(inv.equipped.Backpack)
 end
+local function holsterContainer(inv)
+	return inv.equipped.Holster and Bags.Get(inv.equipped.Holster)
+end
 local function carriedHoldable(inv,id)
 	if type(id)~="string" then return nil end
 	local item=Items.Get(id)
 	local location=Containers.GetLocation(id)
-	if not item or not location or (location~=inv.container and location~=bagContainer(inv)) then return nil end
+	if not item or not location or (location~=inv.container and location~=bagContainer(inv) and location~=holsterContainer(inv)) then return nil end
 	local d=Definitions[item.DefinitionId]
 	if d and d.HoldType then return d end
+end
+local function refreshSidearm(inv)
+	local storage=holsterContainer(inv)
+	local contents=storage and Containers.Snapshot(storage)
+	local pistol=contents and contents.Items[1]
+	GearVisuals.SetSidearm(inv.player.Character,pistol and pistol.Id~=inv.held and pistol.DefinitionId or nil)
 end
 local function publishHeld(inv)
 	local d=carriedHoldable(inv,inv.ready)
@@ -40,6 +49,7 @@ local function publishHeld(inv)
 	inv.player:SetAttribute("SMReadyItem",d and d.Name or "")
 	inv.player:SetAttribute("SMHeldItem",inv.held and d and d.Name or "")
 	inv.player:SetAttribute("SMHeldKind",inv.held and d and d.HoldType or "")
+	refreshSidearm(inv)
 end
 local function holster(inv)
 	inv.held=nil
@@ -110,7 +120,7 @@ local function inspected(inv)
 	inv.inspect=nil
 end
 local function accessible(inv,id)
-	return id~=nil and (id==inv.container or id==bagContainer(inv) or id==inspected(inv))
+	return id~=nil and (id==inv.container or id==bagContainer(inv) or id==holsterContainer(inv) or id==inspected(inv))
 end
 local function changed(inv,source,dest)
 	inv.revision+=1
@@ -142,6 +152,8 @@ local function snapshot(inv, reason)
 	end
 	local bag=bagContainer(inv)
 	if bag then result.Backpack=Containers.Snapshot(bag) end
+	local holsterStorage=holsterContainer(inv)
+	if holsterStorage then result.Holster=Containers.Snapshot(holsterStorage) end
 	local carried=result.Weight
 	for _,item in ipairs(result.Items) do
 		local storage=Bags.Get(item.Id)
@@ -149,6 +161,7 @@ local function snapshot(inv, reason)
 	end
 	for _,item in pairs(equipped) do carried+=Items.GetWeight(item.Id) end
 	if result.Backpack then carried+=result.Backpack.Weight end
+	if result.Holster then carried+=result.Holster.Weight end
 	result.CarriedWeight=carried
 	result.Revision=inv.revision
 	result.Error=reason
@@ -170,6 +183,7 @@ local function setup(player)
 			if character:GetAttribute("WardrobeReady") then
 				Bags.Attach(character,inv.equipped.Backpack)
 				GearVisuals.Refresh(character,inv.equipped)
+				refreshSidearm(inv)
 			end
 		end
 		character:GetAttributeChangedSignal("WardrobeReady"):Connect(refresh)
@@ -276,7 +290,7 @@ remote.OnServerInvoke = function(player, action, request)
 		end
 		if not Containers.Replace(inv.container,positions) then return snapshot(inv,"Invalid placement") end
 		if slot=="Backpack" and old==inv.inspect then inv.inspect=nil end
-		if slot=="Backpack" and incoming and incoming.Id==inv.inspect then inv.inspect=nil end
+		if incoming and incoming.Id==inv.inspect then inv.inspect=nil end
 		inv.equipped[slot]=incoming and incoming.Id or nil
 		player:SetAttribute("Equipment_"..slot,incoming and incoming.DefinitionId or "")
 		if slot=="Backpack" then
@@ -285,6 +299,7 @@ remote.OnServerInvoke = function(player, action, request)
 			Bags.Attach(player.Character,inv.equipped.Backpack)
 		else
 			GearVisuals.Refresh(player.Character,inv.equipped)
+			refreshSidearm(inv)
 		end
 		inv.revision+=1
 		return snapshot(inv)
@@ -316,6 +331,7 @@ remote.OnServerInvoke = function(player, action, request)
 		inv.equipped[slot]=newItem and newItem.Id or nil
 		Bags.Attach(player.Character,inv.equipped.Backpack)
 		GearVisuals.Refresh(player.Character,inv.equipped)
+		refreshSidearm(inv)
 		inv.revision+=1
 		return snapshot(inv)
 	end
@@ -326,7 +342,15 @@ remote.OnServerInvoke = function(player, action, request)
 	local item=Items.Get(id)
 	if not item then return snapshot(inv,"Missing item") end
 	local affectedDest
-	if action=="QuickTransfer" then
+	if action=="StoreInHolster" then
+		local dest=holsterContainer(inv)
+		if not dest then return snapshot(inv,"Equip a holster first") end
+		if source==dest then return snapshot(inv) end
+		local p=Containers.FindFree(dest,item)
+		if not p or not Containers.Transfer(source,dest,id,p.X,p.Y,p.Rotated) then return snapshot(inv,"Holster occupied or incompatible item") end
+		affectedDest=dest
+		if inv.held==id then holster(inv) end
+	elseif action=="QuickTransfer" then
 		local bag,inspect=bagContainer(inv),inspected(inv)
 		local destinations={}
 		if source==inv.container then
@@ -408,7 +432,7 @@ remote.OnServerInvoke = function(player, action, request)
 		part.Anchored = true
 		part.CanCollide = false
 		part.Position = floor.Position + Vector3.new(0,0.18,0)
-		if Definitions[item.DefinitionId].ContainerType then
+		if Definitions[item.DefinitionId].ContainerType=="StandardBackpack" then
 			local torso=player.Character:FindFirstChild("UpperTorso")
 			local size=torso and torso.Size or Vector3.new(2,1.6,1)
 			part.CFrame=CFrame.new(floor.Position+Vector3.new(0,.36,0))*CFrame.Angles(math.rad(90),0,0)
@@ -489,6 +513,7 @@ remote.OnServerInvoke = function(player, action, request)
 		end
 	else return snapshot(inv,"Unknown action") end
 	changed(inv,source,affectedDest)
+	refreshSidearm(inv)
 	return snapshot(inv)
 end
 heldRemote.OnServerEvent:Connect(function(player,action,slot)

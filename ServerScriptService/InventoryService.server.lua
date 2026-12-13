@@ -57,6 +57,35 @@ local function publishArmor(inv)
 	end
 	inv.player:SetAttribute("SMArmorHUD",string.format("%d|%d|%.6f|%d",capacity,#ids,ratio,inv.armorSerial or 0))
 end
+-- Fictional game balance: installed front plate absorbs up to 80% of
+-- upper-torso damage, limited by its remaining condition.
+local function mitigateArmor(humanoid,region,base,position)
+	if region~="UpperTorso" or humanoid.Health<=0 then return base,0 end
+	local char=humanoid.Parent
+	if not char or char:FindFirstChildOfClass("ForceField") then return base,0 end
+	local targetPlayer=Players:GetPlayerFromCharacter(char)
+	local targetInv=targetPlayer and inventories[targetPlayer]
+	local torso=char:FindFirstChild("UpperTorso")
+	if not targetInv or not torso then return base,0 end
+	-- Basic carrier has front coverage only; use the impact point in torso space.
+	if torso.CFrame:PointToObjectSpace(position).Z>-.05 then return base,0 end
+	local storage=armorContainer(targetInv)
+	local contents=storage and Containers.Snapshot(storage)
+	if not contents then return base,0 end
+	for _,plate in ipairs(contents.Items) do
+		local def=Definitions[plate.DefinitionId]
+		if def and def.PlateType and plate.Condition>0 and Containers.GetLocation(plate.Id)==storage then
+			local absorbed=math.min(base*.8,plate.Condition)
+			if Items.SetCondition(plate.Id,math.max(0,plate.Condition-absorbed)) then
+				targetInv.revision+=1
+				publishArmor(targetInv)
+				humanoid:SetAttribute("SMLastArmorAbsorbed",absorbed)
+				return base-absorbed,absorbed
+			end
+		end
+	end
+	return base,0
+end
 local function carriedHoldable(inv,id)
 	if type(id)~="string" then return nil end
 	local item=Items.Get(id)
@@ -806,20 +835,22 @@ fireRemote.OnServerEvent:Connect(function(player,id,target)
 	local rayLength=math.min(delta.Magnitude+.25,300)
 	local hit=workspace:Raycast(origin,delta.Unit*rayLength,params)
 	local endpoint=hit and hit.Position or origin+delta.Unit*rayLength
-	local dealt,region,victimModel=0,nil,nil
+	local dealt,region,victimModel,absorbed=0,nil,nil,0
 	if hit then
 		local victim,resolvedRegion=Damage.ResolveHit(hit.Instance)
 		region=resolvedRegion
 		if victim then
-			dealt=Damage.ApplyFirearm(victim,profile.Damage,region)
+			local remaining
+			remaining,absorbed=mitigateArmor(victim,region,profile.Damage,hit.Position)
+			dealt=Damage.ApplyFirearm(victim,remaining,region)
 			if dealt>0 then victimModel=victim.Parent end
 		end
 	end
 	if RunService:IsStudio() then
-		player:SetAttribute("SMShotResult",not hit and "Miss" or region and (region.." | "..string.format("%.1f",dealt)) or ("Surface | "..hit.Instance.Name))
+		player:SetAttribute("SMShotResult",not hit and "Miss" or region and (region.." | "..string.format("%.1f",dealt)..(absorbed>0 and (" | Armor "..string.format("%.1f",absorbed)) or "")) or ("Surface | "..hit.Instance.Name))
 		player:SetAttribute("SMShotSerial",(player:GetAttribute("SMShotSerial") or 0)+1)
 	end
-	fireRemote:FireAllClients(player,id,d.WeaponProfile,origin,endpoint,hit~=nil,hit and hit.Normal or Vector3.zero,hit and hit.Material or Enum.Material.Air,victimModel,region,dealt)
+	fireRemote:FireAllClients(player,id,d.WeaponProfile,origin,endpoint,hit~=nil,hit and hit.Normal or Vector3.zero,hit and hit.Material or Enum.Material.Air,victimModel,region,dealt,absorbed)
 end)
 fireRemote.Parent=RS
 stanceRemote.Parent=RS

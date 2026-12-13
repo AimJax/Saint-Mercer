@@ -72,9 +72,11 @@ local function particles(position,direction,material)
 	emitter.LightEmission=metal and 1 or 0
 	emitter.Parent=anchor;emitter:Emit(metal and 9 or 5)
 end
--- Apply additive shoulder motion after the Animator, without touching the waist or legs.
+-- Aim and recoil share one additive layer, preserving the authored arm pose.
 local impulses={}
 local applied={}
+local aimAngle=0
+local aimCharacter
 local function removeOffsets()
 	for joint,offset in pairs(applied) do
 		if joint.Parent then joint.Transform=joint.Transform*offset:Inverse() end
@@ -82,24 +84,85 @@ local function removeOffsets()
 	table.clear(applied)
 end
 RunService.PreAnimation:Connect(removeOffsets)
+local function jointWorld(joint)
+	return joint.Part0.CFrame*joint.C0*joint.Transform
+end
+local function childFrame(parent,joint)
+	return parent*joint.C0*joint.Transform*joint.C1:Inverse()
+end
+local function motor(char,name)
+	local j=char:FindFirstChild(name,true)
+	return j and j:IsA("Motor6D") and j.Part0 and j.Part1 and j or nil
+end
+local function apply(joint,rotation)
+	local base=jointWorld(joint)
+	local offset=base:ToObjectSpace(rotation*base)
+	joint.Transform*=offset
+	applied[joint]=offset
+end
 RunService.PreSimulation:Connect(function(dt)
 	for shooter,recoil in pairs(impulses) do
 		local char=shooter.Character
 		local h=char and char:FindFirstChildOfClass("Humanoid")
 		if char~=recoil.character or not h or h.Health<=0 or h:GetAttribute("SMRagdolled") or shooter:GetAttribute("SMHeldId")~=recoil.id or shooter:GetAttribute("SMWeaponState")~="Aiming" then
 			impulses[shooter]=nil
-			continue
-		end
-		recoil.amount*=math.exp(-dt*recoil.decay)
-		if recoil.amount<.05 then impulses[shooter]=nil;continue end
-		for _,joint in ipairs(recoil.joints) do
-			if joint.Parent then
-				local offset=CFrame.Angles(math.rad(-recoil.amount),0,0)
-				joint.Transform*=offset
-				applied[joint]=offset
-			end
+		else
+			recoil.amount*=math.exp(-dt*recoil.decay)
+			if recoil.amount<.05 then impulses[shooter]=nil end
 		end
 	end
+	for _,shooter in ipairs(Players:GetPlayers()) do
+		local char=shooter.Character
+		local h=char and char:FindFirstChildOfClass("Humanoid")
+		local root=char and char:FindFirstChild("HumanoidRootPart")
+		local localPlayer=shooter==player
+		local aiming=localPlayer and Weapon.IsAiming() and Input.CanLook() or not localPlayer and shooter:GetAttribute("SMWeaponState")=="Aiming"
+		if localPlayer and aimCharacter~=char then aimCharacter=char;aimAngle=0 end
+		if not aiming or not root or not h or h.Health<=0 or h:GetAttribute("SMRagdolled") or shooter:GetAttribute("SMHeldKind")~="Pistol" then
+			if localPlayer then aimAngle=0 end
+			continue
+		end
+		local right=motor(char,"RightShoulder")
+		local left=motor(char,"LeftShoulder")
+		local elbow=motor(char,"RightElbow")
+		local wrist=motor(char,"RightWrist")
+		if not right or not left or not elbow or not wrist then continue end
+		local hand=childFrame(childFrame(childFrame(right.Part0.CFrame,right),elbow),wrist)
+		local forward=hand:VectorToWorldSpace(Vector3.new(0,-1,0))
+		local axis=root.CFrame.RightVector
+		local basePitch=math.atan2(forward:Dot(root.CFrame.UpVector),forward:Dot(root.CFrame.LookVector))
+		local desired=0
+		if localPlayer then
+			local camera=workspace.CurrentCamera
+			if not camera then continue end
+			local dir=camera.CFrame.LookVector
+			desired=math.atan2(dir:Dot(root.CFrame.UpVector),dir:Dot(root.CFrame.LookVector))
+		else
+			desired=shooter:GetAttribute("SMAimPitch") or 0
+		end
+		local angle=math.clamp(desired-basePitch,-math.rad(75),math.rad(75))
+		if localPlayer then
+			aimAngle+=(angle-aimAngle)*(1-math.exp(-28*dt))
+			angle=aimAngle
+		end
+		local recoil=impulses[shooter]
+		angle+=math.rad(recoil and recoil.amount or 0)
+		local pivot=(jointWorld(right).Position+jointWorld(left).Position)*.5
+		local rotation=CFrame.new(pivot)*CFrame.fromAxisAngle(axis,angle)*CFrame.new(-pivot)
+		apply(right,rotation)
+		apply(left,rotation)
+	end
+end)
+-- Replicate only the cosmetic pitch, never use it to authorize damage.
+local stanceRemote=RS:WaitForChild("SMWeaponStance")
+local lastPose=0
+RunService.Heartbeat:Connect(function()
+	if not Weapon.IsAiming() or not Input.CanLook() or os.clock()-lastPose<.1 then return end
+	local camera=workspace.CurrentCamera
+	local id=player:GetAttribute("SMHeldId")
+	if not camera or not id or id=="" then return end
+	lastPose=os.clock()
+	stanceRemote:FireServer(id,"AimPose",math.asin(math.clamp(camera.CFrame.LookVector.Y,-1,1)))
 end)
 Players.PlayerRemoving:Connect(function(shooter) impulses[shooter]=nil end)
 remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,material)
@@ -109,11 +172,7 @@ remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,
 	if char and shooter:GetAttribute("SMHeldId")==id then
 		local recoil=impulses[shooter]
 		if not recoil or recoil.character~=char or recoil.id~=id then
-			local joints={}
-			for _,joint in ipairs(char:GetDescendants()) do
-				if (joint.Name=="RightShoulder" or joint.Name=="LeftShoulder") and joint:IsA("Motor6D") then table.insert(joints,joint) end
-			end
-			recoil={character=char,id=id,amount=0,joints=joints,decay=3/profile.AimRecovery}
+			recoil={character=char,id=id,amount=0,decay=3/profile.AimRecovery}
 			impulses[shooter]=recoil
 		end
 		recoil.amount=math.min(recoil.amount+profile.Recoil*3,16)

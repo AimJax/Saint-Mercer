@@ -26,6 +26,9 @@ end
 local function slingContainer(inv)
 	return inv.equipped.Sling and Bags.Get(inv.equipped.Sling)
 end
+local function armorContainer(inv)
+	return inv.equipped.Armor and Bags.Get(inv.equipped.Armor)
+end
 local function carriedHoldable(inv,id)
 	if type(id)~="string" then return nil end
 	local item=Items.Get(id)
@@ -159,7 +162,7 @@ local function inspected(inv)
 	inv.inspect=nil
 end
 local function accessible(inv,id)
-	return id~=nil and (id==inv.container or id==bagContainer(inv) or id==holsterContainer(inv) or id==slingContainer(inv) or id==inspected(inv))
+	return id~=nil and (id==inv.container or id==bagContainer(inv) or id==holsterContainer(inv) or id==slingContainer(inv) or id==armorContainer(inv) or id==inspected(inv))
 end
 local function changed(inv,source,dest)
 	inv.revision+=1
@@ -195,6 +198,8 @@ local function snapshot(inv, reason)
 	if holsterStorage then result.Holster=Containers.Snapshot(holsterStorage) end
 	local slingStorage=slingContainer(inv)
 	if slingStorage then result.Sling=Containers.Snapshot(slingStorage) end
+	local armorStorage=armorContainer(inv)
+	if armorStorage then result.Armor=Containers.Snapshot(armorStorage) end
 	local carried=result.Weight
 	for _,item in ipairs(result.Items) do
 		local storage=Bags.Get(item.Id)
@@ -204,6 +209,7 @@ local function snapshot(inv, reason)
 	if result.Backpack then carried+=result.Backpack.Weight end
 	if result.Holster then carried+=result.Holster.Weight end
 	if result.Sling then carried+=result.Sling.Weight end
+	if result.Armor then carried+=result.Armor.Weight end
 	result.CarriedWeight=carried
 	result.Revision=inv.revision
 	result.Error=reason
@@ -238,12 +244,19 @@ local function setup(player)
 		if item then inv.equipped[slot]=item.Id end
 	end
 	if QA then
-		for _, entry in ipairs({{"test_rifle",1},{"weapon_sling",1},{"pistol_holster",1},{"test_pistol",1},{"test_pistol",1},{"flashlight",1},{"armor_carrier",1},{"backpack",1},{"bandage",5},{"bandage",2},{"test_magazine",1},{"test_ammunition",40},{"alternate_bottom",1},{"medkit",1},{"water_bottle",1},{"test_ammunition",20}}) do
+		local qaBag
+		for _, entry in ipairs({{"test_rifle",1},{"weapon_sling",1},{"pistol_holster",1},{"test_pistol",1},{"test_pistol",1},{"flashlight",1},{"armor_carrier",1},{"backpack",1},{"armor_plate",1},{"armor_plate",1},{"bandage",5},{"bandage",2},{"test_magazine",1},{"test_ammunition",40},{"alternate_bottom",1},{"medkit",1},{"water_bottle",1},{"test_ammunition",20}}) do
 			local item = Items.Create(entry[1],entry[2])
-			local positions=Containers.GetPositions(inv.container)
-			local p=Containers.FindFree(inv.container,item)
+			if not item then continue end
+			local dest=inv.container
+			local p=Containers.FindFree(dest,item)
+			if not p and qaBag and entry[1]=="armor_plate" then
+				dest=Bags.Get(qaBag);p=Containers.FindFree(dest,item)
+			end
+			local positions=Containers.GetPositions(dest)
 			if p then positions[item.Id]=p end
-			if not p or not Containers.Replace(inv.container,positions) then Items.Destroy(item.Id) end
+			if not p or not Containers.Replace(dest,positions) then Items.Destroy(item.Id)
+			elseif entry[1]=="backpack" then qaBag=item.Id end
 		end
 	end
 end
@@ -388,7 +401,19 @@ remote.OnServerInvoke = function(player, action, request)
 	local item=Items.Get(id)
 	if not item then return snapshot(inv,"Missing item") end
 	local affectedDest
-	if action=="RemoveFromHolster" or action=="RemoveFromSling" then
+	if action=="RemovePlate" then
+		if source~=armorContainer(inv) then return snapshot(inv,"Plate is not in equipped carrier") end
+		local p=Containers.FindFree(inv.container,item)
+		if not p or not Containers.Transfer(source,inv.container,id,p.X,p.Y,p.Rotated) then return snapshot(inv,"No room in personal storage") end
+		affectedDest=inv.container
+	elseif action=="InstallPlate" then
+		local dest=armorContainer(inv)
+		if not dest then return snapshot(inv,"Equip an armor carrier first") end
+		if source==dest then return snapshot(inv) end
+		local p=Containers.FindFree(dest,item)
+		if not p or not Containers.Transfer(source,dest,id,p.X,p.Y,p.Rotated) then return snapshot(inv,"Carrier full or incompatible plate") end
+		affectedDest=dest
+	elseif action=="RemoveFromHolster" or action=="RemoveFromSling" then
 		local storage=action=="RemoveFromSling" and slingContainer(inv) or nil
 		if action=="RemoveFromHolster" then storage=holsterContainer(inv) end
 		if source~=storage then return snapshot(inv,"Item is not in equipped weapon storage") end

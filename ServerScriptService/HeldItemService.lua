@@ -70,6 +70,8 @@ function Service.Attach(character,kind,profile)
 		piece("Receiver",Vector3.new(.30,.32,1.45),CFrame.new(0,.25,-.35),dark,Enum.Material.Metal)
 		piece("Stock",Vector3.new(.27,.27,.68),CFrame.new(0,.25,.68),dark)
 		piece("Front",Vector3.new(.20,.20,.66),CFrame.new(0,.25,-1.38),dark,Enum.Material.Metal)
+	elseif kind=="ArmorPlate" then
+		model.PrimaryPart=piece("Plate",Vector3.new(.85,1.05,.13),CFrame.new(0,-.3,-.13),Color3.fromRGB(65,71,66))
 	elseif kind=="Flashlight" then
 		piece("Handle",Vector3.new(.26,.26,.66),CFrame.new(0,0,-.26),dark)
 		local head=piece("Lens",Vector3.new(.34,.34,.18),CFrame.new(0,0,-.65),Color3.fromRGB(110,116,105),Enum.Material.Metal)

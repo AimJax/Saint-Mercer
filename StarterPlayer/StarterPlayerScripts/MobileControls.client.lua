@@ -2,6 +2,7 @@ local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local Theme = require(script.Parent:WaitForChild("UITheme"))
 local Input = require(script.Parent:WaitForChild("InputController"))
+local Layout=require(script.Parent:WaitForChild("MobileHUDLayout"))
 
 local player = Players.LocalPlayer
 local gui = Instance.new("ScreenGui")
@@ -103,19 +104,10 @@ local function refresh()
 end
 
 local function layout()
-	local width, height = gui.AbsoluteSize.X, gui.AbsoluteSize.Y
-	local shortSide = math.min(width, height)
-	local size = math.clamp(math.floor(shortSide * 0.13), 44, 76)
-	local edge = math.clamp(math.floor(shortSide * 0.045), 12, 28)
-	local jumpReserve = math.max(size * 2 + edge, math.floor(height * 0.30))
-	local gap = math.max(8, math.floor(size * 0.18))
-	walk.Size = UDim2.fromOffset(size, size)
-	walk.AnchorPoint = Vector2.new(0.5, 1)
-	walk.Position = UDim2.new(0, math.max(76, size+edge), 1, -math.max(size*2.6, height * 0.46))
-	crouch.Size = UDim2.fromOffset(size, size)
-	crouch.Position = UDim2.new(1, -edge - size - gap, 1, -jumpReserve)
-	sprint.Size = UDim2.fromOffset(size, size)
-	sprint.Position = UDim2.new(1, -edge, 1, -jumpReserve)
+	Layout.Place(gui,walk,"Walk")
+	Layout.Place(gui,crouch,"Crouch")
+	Layout.Place(gui,sprint,"Sprint")
+	for _,button in ipairs({walk,crouch,sprint}) do Layout.Style(button,false) end
 end
 
 local function positionThumbstick()
@@ -124,15 +116,15 @@ local function positionThumbstick()
 	if not scale then
 		scale = Instance.new("UIScale")
 		scale.Name = "SMJoystickScale"
-		scale.Scale = 1.45
+		scale.Scale = 1.15
 		scale.Parent = stick
-	elseif scale.Scale ~= 1.45 then
-		scale.Scale = 1.45
+	elseif scale.Scale ~= 1.15 then
+		scale.Scale = 1.15
 	end
 	local anchor = Vector2.new(0.5, 0.5)
 	if stick.AnchorPoint ~= anchor then stick.AnchorPoint = anchor end
 	local radius = stick.AbsoluteSize.X / 2
-	local position = UDim2.new(0, math.max(76, radius + 24), 1, -math.max(frame.AbsoluteSize.Y * 0.28, radius + 24))
+	local position = UDim2.new(0, math.max(76, radius + 24), 1, -math.max(frame.AbsoluteSize.Y * 0.22, radius + 24))
 	if stick.Position ~= position then stick.Position = position end
 end
 

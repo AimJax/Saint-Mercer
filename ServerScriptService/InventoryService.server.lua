@@ -212,6 +212,14 @@ remote.OnServerInvoke = function(player, action, request)
 		if not assignSlot(inv,request.Slot,request.Id) then return snapshot(inv,"Invalid hotbar assignment") end
 		inv.revision+=1
 		return snapshot(inv)
+	elseif action=="SwapHotbar" then
+		local a,b=request.Slot,request.Target
+		local function valid(v) return type(v)=="number" and v>=1 and v<=5 and v%1==0 end
+		if not valid(a) or not valid(b) then return snapshot(inv,"Invalid hotbar slot") end
+		inv.hotbar[a],inv.hotbar[b]=inv.hotbar[b],inv.hotbar[a]
+		publishHeld(inv)
+		inv.revision+=1
+		return snapshot(inv)
 	elseif action=="ClearHotbar" then
 		if not assignSlot(inv,request.Slot,nil) then return snapshot(inv,"Invalid hotbar slot") end
 		inv.revision+=1

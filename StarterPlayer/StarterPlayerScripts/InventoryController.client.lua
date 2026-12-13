@@ -74,9 +74,10 @@ end
 local sections={}
 local equipmentButtons={}
 local equipmentOrder={"Armor","Holster","Sling"}
+local legacyGearSlots={armor_carrier="Armor",pistol_holster="Holster",weapon_sling="Sling",backpack="Backpack"}
 local function wearableSlot(item)
 	local d=definitions[item.DefinitionId]
-	return d.EquipmentSlot or d.ClothingSlot or (d.ContainerType=="StandardBackpack" and "Backpack")
+	return d.EquipmentSlot or legacyGearSlots[item.DefinitionId] or d.ClothingSlot or (d.ContainerType=="StandardBackpack" and "Backpack")
 end
 local context,dialog
 local clothingOverlay
@@ -681,7 +682,7 @@ UIS.InputChanged:Connect(function(input)
 			-- Ignore small finger jitter; holding still arms vertical item dragging.
 			if not drag.Held and delta.Magnitude<14 then return end
 		end
-		if drag.Active or delta.Magnitude>(drag.Touch and 8 or 2) then updateDrag() end
+		if drag.Active or delta.Magnitude>(drag.Touch and 8 or 6) then updateDrag() end
 	end
 end)
 UIS.InputEnded:Connect(function(input)
@@ -694,10 +695,9 @@ UIS.InputEnded:Connect(function(input)
 	drag.Position=point(input)
 	local d=drag
 	if input.UserInputState==Enum.UserInputState.Cancel or d.Scrolling then clearDrag();return end
-	local action,x,y,_,_,target,dest=candidate()
 	if not gui.Enabled or not d.Active then
 		local item,source=find(d.Id)
-		if gui.Enabled and item and inside(d.Tile,d.Position) and (d.Position-d.Start).Magnitude<=(d.Touch and 10 or 2) then
+		if gui.Enabled and item and (d.Position-d.Start).Magnitude<=(d.Touch and 10 or 6) then
 			local slot=wearableSlot(item)
 			if input.UserInputType==Enum.UserInputType.Touch and os.clock()-d.StartedAt>=.45 then
 				clearDrag()
@@ -717,6 +717,7 @@ UIS.InputEnded:Connect(function(input)
 		clearDrag()
 		return
 	end
+	local action,x,y,_,_,target,dest=candidate()
 	local item=find(d.Id)
 	local hotSlot=hotbarTarget(d.Position)
 	if hotSlot then

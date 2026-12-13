@@ -29,7 +29,7 @@ local function configureVoice(sound,profile,localShot)
 	sound.Volume=localShot and profile.LocalGunshotVolume or profile.GunshotVolume
 	sound.Looped=false
 	local eq=Instance.new("EqualizerSoundEffect")
-	eq.LowGain=profile.GunshotBass;eq.MidGain=-1;eq.HighGain=0;eq.Parent=sound
+	eq.LowGain=profile.GunshotBass;eq.MidGain=profile.GunshotMid or 0;eq.HighGain=profile.GunshotHigh or 0;eq.Parent=sound
 end
 for key,profile in pairs(Profiles) do
 	if profile.GunshotSoundId then

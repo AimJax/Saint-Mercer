@@ -19,12 +19,20 @@ function Service.Attach(character,kind,profile)
 	local model=Instance.new("Model")
 	model.Name="SMHeldItem"
 	model:SetAttribute("WeaponProfile",profile or "")
+	-- Place the actual grip center at the palm, with the barrel along the hand’s distal axis.
+	local mount=CFrame.identity
+	if kind=="Pistol" then
+		local attachment=hand:FindFirstChild("RightGripAttachment")
+		local palm=attachment and attachment:IsA("Attachment") and attachment.Position or Vector3.new(0,-hand.Size.Y*.25,0)
+		local gripCenter=profile=="revolver_heavy" and Vector3.new(0,-.10,-.06) or Vector3.new(0,-.10,-.10)
+		mount=CFrame.new(palm)*CFrame.Angles(-math.pi/2,0,0)*CFrame.new(-gripCenter)
+	end
 	local function piece(name,size,offset,color,material,shape)
 		local part=Instance.new("Part")
 		part.Name=name;part.Size=size;part.Color=color;part.Material=material or Enum.Material.SmoothPlastic
 		if shape then part.Shape=shape end
 		part.CanCollide=false;part.CanTouch=false;part.CanQuery=false;part.Massless=true
-		part.CFrame=hand.CFrame*offset
+		part.CFrame=hand.CFrame*mount*offset
 		part.Parent=model
 		local weld=Instance.new("WeldConstraint")
 		weld.Part0=hand;weld.Part1=part;weld.Parent=part
@@ -35,7 +43,7 @@ function Service.Attach(character,kind,profile)
 		local metal=Enum.Material.Metal
 		local steel=Color3.fromRGB(87,91,96)
 		if profile=="revolver_heavy" then
-			piece("Grip",Vector3.new(.29,.48,.32),CFrame.new(0,-.10,-.06)*CFrame.Angles(math.rad(-12),0,0),Color3.fromRGB(69,46,33))
+			model.PrimaryPart=piece("Grip",Vector3.new(.29,.48,.32),CFrame.new(0,-.10,-.06)*CFrame.Angles(math.rad(-12),0,0),Color3.fromRGB(69,46,33))
 			piece("Frame",Vector3.new(.30,.31,.48),CFrame.new(0,.19,-.20),steel,metal)
 			piece("Cylinder",Vector3.new(.34,.40,.40),CFrame.new(0,.23,-.35)*CFrame.Angles(0,math.pi/2,0),steel,metal,Enum.PartType.Cylinder)
 			piece("Barrel",Vector3.new(.24,.24,.76),CFrame.new(0,.29,-.88),steel,metal)
@@ -43,7 +51,7 @@ function Service.Attach(character,kind,profile)
 			piece("FrontSight",Vector3.new(.09,.08,.08),CFrame.new(0,.51,-1.22),dark,metal)
 			piece("Hammer",Vector3.new(.12,.16,.13),CFrame.new(0,.40,.04),dark,metal)
 		else
-			piece("Grip",Vector3.new(.24,.45,.29),CFrame.new(0,-.10,-.10)*CFrame.Angles(math.rad(-10),0,0),dark)
+			model.PrimaryPart=piece("Grip",Vector3.new(.24,.45,.29),CFrame.new(0,-.10,-.10)*CFrame.Angles(math.rad(-10),0,0),dark)
 			piece("Frame",Vector3.new(.28,.21,.72),CFrame.new(0,.16,-.32),dark)
 			piece("Slide",Vector3.new(.30,.19,.78),CFrame.new(0,.35,-.32),steel,metal)
 			piece("MagazineBase",Vector3.new(.28,.07,.32),CFrame.new(0,-.34,-.06),dark)

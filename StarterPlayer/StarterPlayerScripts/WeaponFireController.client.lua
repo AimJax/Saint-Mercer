@@ -224,25 +224,51 @@ remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,
 	local size=profile.FlashScale
 	local camera=workspace.CurrentCamera
 	local distant=camera and (camera.CFrame.Position-origin).Magnitude>100
-	-- Use the rendered muzzle for the flash when close to the confirmed origin.
-	-- The confirmed ray and impact remain unchanged.
-	local flashOrigin=origin
+	-- The flash is barrel-local, not aligned to the camera's converging shot ray.
 	local model=char and char:FindFirstChild("SMHeldItem")
 	local muzzle=model and model:FindFirstChild("Muzzle",true)
-	if muzzle and muzzle:IsA("Attachment") and shooter:GetAttribute("SMHeldId")==id and (muzzle.WorldPosition-origin).Magnitude<3 then
-		flashOrigin=muzzle.WorldPosition
+	local cf=CFrame.lookAt(origin,origin+direction)
+	local barrel
+	if muzzle and muzzle:IsA("Attachment") and muzzle.Parent:IsA("BasePart")
+		and shooter:GetAttribute("SMHeldId")==id and model:GetAttribute("WeaponProfile")==key then
+		barrel=muzzle.Parent
+		cf=barrel:GetRenderCFrame()*muzzle.CFrame
 	end
-	local cf=CFrame.lookAt(flashOrigin,flashOrigin+direction)
-	local variation=fxRandom:NextNumber(.85,1.15)
-	size*=variation
-	local flash=visualPart(Vector3.new(.11*size,.11*size,.55*size),Color3.fromRGB(255,225,130),cf*CFrame.new(0,0,-.22*size),.045)
-	if not distant then
-		local phase=fxRandom:NextNumber(0,math.pi)
-		for i=1,3 do
-			visualPart(Vector3.new(.06*size,.32*size,.22*size),Color3.fromRGB(255,170,55),cf*CFrame.Angles(0,0,phase+i*math.pi/3)*CFrame.new(0,0,-.12*size),.04)
+	size*=fxRandom:NextNumber(1.8,2.2)
+	local phase=fxRandom:NextNumber(0,2*math.pi)
+	-- Weld visual geometry to the barrel so it stays centered during recoil.
+	local function flame(shape,dimensions,offset,color,lifetime,fade)
+		local p=Instance.new("Part")
+		p.Name="SMShotEffect";p.Shape=shape;p.Size=dimensions
+		p.Material=Enum.Material.Neon;p.Color=color;p.CastShadow=false
+		p.CanCollide=false;p.CanTouch=false;p.CanQuery=false;p.Massless=true
+		p.Anchored=not barrel
+		p.CFrame=barrel and barrel.CFrame*muzzle.CFrame*offset or cf*offset
+		if barrel then
+			local weld=Instance.new("WeldConstraint")
+			weld.Part0=barrel;weld.Part1=p;weld.Parent=p
 		end
-		local light=Instance.new("PointLight");light.Color=flash.Color;light.Range=7*size;light.Brightness=2;light.Parent=flash
-		TweenService:Create(light,TweenInfo.new(.04),{Brightness=0}):Play()
+		p.Parent=workspace
+		Debris:AddItem(p,lifetime)
+		TweenService:Create(p,TweenInfo.new(fade,Enum.EasingStyle.Quad,Enum.EasingDirection.In),{Transparency=1}):Play()
+		return p
+	end
+	-- All layers start at local Z=0, with the plume extending along barrel -Z.
+	local core=flame(Enum.PartType.Ball,Vector3.new(.24,.24,.64)*size,CFrame.new(0,0,-.32*size),Color3.fromRGB(255,246,204),.055,.045)
+	if not distant then
+		local outer=flame(Enum.PartType.Ball,Vector3.new(.42,.42,.85)*size,CFrame.new(0,0,-.425*size),Color3.fromRGB(255,146,36),.07,.06)
+		outer.Transparency=.28
+		for i=1,5 do
+			local spin=phase+i*2*math.pi/5
+			local reach=fxRandom:NextNumber(.32,.52)*size
+			local lobe=flame(Enum.PartType.Ball,Vector3.new(.09*size,reach,.30*size),
+				CFrame.Angles(0,0,spin)*CFrame.new(0,reach*.32,-.19*size)*CFrame.Angles(-.32,0,0),
+				Color3.fromRGB(255,188,65),.06,.05)
+			lobe.Transparency=.12
+		end
+		local light=Instance.new("PointLight");light.Color=Color3.fromRGB(255,187,94)
+		light.Range=8*size;light.Brightness=3;light.Parent=core
+		TweenService:Create(light,TweenInfo.new(.045),{Brightness=0}):Play()
 	end
 	local length=math.min(delta.Magnitude,6)
 	if length>.2 then

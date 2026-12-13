@@ -38,16 +38,30 @@ local aimBlend=0
 local RS=game:GetService("ReplicatedStorage")
 local Profiles=require(RS:WaitForChild("WeaponDefinitions"))
 local fireRemote=RS:WaitForChild("SMWeaponFire")
-local pendingPitch=0
-local pendingYaw=0
+local impulses={}
 local random=Random.new()
+local function clearRecoil()
+	table.clear(impulses)
+end
 fireRemote.OnClientEvent:Connect(function(shooter,id,key)
 	if shooter~=player or player:GetAttribute("SMHeldId")~=id or not Input.CanLook() or not Weapon.IsAiming() then return end
 	local profile=Profiles[key]
 	if not profile then return end
-	pendingPitch+=math.rad(profile.CameraKick or 3)
-	pendingYaw+=math.rad(random:NextNumber(-1,1)*(profile.CameraSideKick or .5))
+	local heavy=key=="revolver_heavy"
+	table.insert(impulses,{
+		age=0, duration=heavy and .13 or .085,
+		pitch=math.rad(profile.CameraKick or 3),
+		yaw=math.rad(random:NextNumber(-1,1)*(profile.CameraSideKick or .5)),
+		settle=heavy and .30 or .17,
+		roll=math.rad(random:NextNumber(-1,1)*(heavy and .85 or .35)),
+		back=heavy and .13 or .055,
+	})
 end)
+-- Integral of a smooth impulse: exact final displacement regardless of frame rate.
+local function curve(t)
+	t=math.clamp(t,0,1)
+	return t*t*(3-2*t)
+end
 
 local function wardrobeOpen()
 	local gui = playerGui:FindFirstChild("Wardrobe")
@@ -99,7 +113,7 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 		gaitPhase = 0
 		fov = BASE_FOV
 		aimBlend=0
-		pendingPitch=0;pendingYaw=0
+		clearRecoil()
 		releaseMouse()
 		return
 	end
@@ -111,7 +125,7 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	end
 	local target = (ragdolled and anchor:GetRenderCFrame().Position or anchor.Position) + Vector3.new(0, ragdolled and 0.35 or crouched and 0.65 or 1.3, 0)
 	if cameraRef ~= camera or characterRef ~= character then
-		pendingPitch=0;pendingYaw=0
+		clearRecoil()
 		cameraRef = camera
 		characterRef = character
 		wasRagdolled = false
@@ -170,16 +184,25 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	end
 
 	local aiming=capture and not ragdolled and Weapon.IsAiming()
-	-- Transfer kick into the actual view angles, not a temporary returning offset.
+	local recoilRoll,recoilBack=0,0
 	if aiming then
-		local fraction=1-math.exp(-38*dt)
-		local dp=pendingPitch*fraction
-		local dy=pendingYaw*fraction
-		pitch=math.clamp(pitch-dp,math.rad(-35),math.rad(65))
-		yaw+=dy
-		pendingPitch-=dp;pendingYaw-=dy
+		for i=#impulses,1,-1 do
+			local shot=impulses[i]
+			local old=curve(shot.age/shot.duration)
+			shot.age+=dt
+			local progress=curve(shot.age/shot.duration)
+			local increment=progress-old
+			pitch=math.clamp(pitch-shot.pitch*increment,math.rad(-35),math.rad(65))
+			yaw+=shot.yaw*increment
+			-- Small secondary physical motion settles without undoing the aim displacement.
+			local t=math.clamp(shot.age/shot.settle,0,1)
+			local pulse=math.sin(math.pi*t)*(1-t)
+			recoilRoll+=shot.roll*pulse
+			recoilBack+=shot.back*pulse
+			if t>=1 then table.remove(impulses,i) end
+		end
 	else
-		pendingPitch=0;pendingYaw=0
+		clearRecoil()
 	end
 	aimBlend+=((aiming and 1 or 0)-aimBlend)*(1-math.exp(-12*dt))
 	local targetFov = BASE_FOV
@@ -284,6 +307,7 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 		local step = math.sin(gaitPhase * 2)
 		view *= CFrame.Angles(math.rad(step * gaitAmplitude * 0.12), 0, 0)
 	end
+	view *= CFrame.new(0,0,recoilBack)*CFrame.Angles(0,0,recoilRoll)
 	camera.CFrame = view
 	camera.Focus = CFrame.new(focus)
 end)

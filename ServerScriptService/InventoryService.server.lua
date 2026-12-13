@@ -17,6 +17,8 @@ local Held=require(script.Parent:WaitForChild("HeldItemService"))
 local GearVisuals=require(script.Parent:WaitForChild("EquipmentVisualService"))
 local heldRemote=Instance.new("RemoteEvent")
 heldRemote.Name="SMHeldAction"
+local stanceRemote=Instance.new("RemoteEvent")
+stanceRemote.Name="SMWeaponStance"
 local function bagContainer(inv)
 	return inv.equipped.Backpack and Bags.Get(inv.equipped.Backpack)
 end
@@ -88,6 +90,19 @@ local function refreshSidearm(inv)
 	inv.player:SetAttribute("SMPrimaryName",rifle and Definitions[rifle.DefinitionId].Name or "")
 	GearVisuals.SetPrimary(inv.player.Character,rifle and rifle.Id~=inv.held and rifle.DefinitionId or nil)
 end
+local function publishStance(inv,requested)
+	local character=inv.player.Character
+	local h=character and character:FindFirstChildOfClass("Humanoid")
+	local d=carriedHoldable(inv,inv.held)
+	local state="Holstered"
+	if d and (d.HoldType=="Pistol" or d.HoldType=="Rifle") and Held.CanDraw(character) then
+		state="LowReady"
+		if requested=="Sprint" and h and not h:GetAttribute("SMCrouched") then state="Sprint"
+		elseif requested=="Aiming" and h and h.FloorMaterial~=Enum.Material.Air then state="Aiming" end
+	end
+	inv.player:SetAttribute("SMWeaponState",state)
+	return state
+end
 local function publishHeld(inv)
 	local d=carriedHoldable(inv,inv.ready)
 	for slot=1,5 do
@@ -101,9 +116,11 @@ local function publishHeld(inv)
 	inv.player:SetAttribute("SMHeldItem",inv.held and d and d.Name or "")
 	inv.player:SetAttribute("SMHeldKind",inv.held and d and d.HoldType or "")
 	refreshSidearm(inv)
+	publishStance(inv,inv.stance)
 end
 local function holster(inv)
 	inv.held=nil
+	inv.stance=nil
 	Held.Clear(inv.player.Character)
 	publishHeld(inv)
 end
@@ -154,6 +171,7 @@ local function drawHeld(inv,id)
 	if not Held.Attach(inv.player.Character,d.HoldType) then return false end
 	inv.ready=id
 	inv.held=id
+	inv.stance=nil
 	publishHeld(inv)
 	return true
 end
@@ -627,6 +645,15 @@ remote.OnServerInvoke = function(player, action, request)
 	refreshSidearm(inv)
 	return snapshot(inv)
 end
+stanceRemote.OnServerEvent:Connect(function(player,id,state)
+	local inv=inventories[player]
+	if not inv or type(id)~="string" or id~=inv.held then return end
+	if state~="LowReady" and state~="Aiming" and state~="Sprint" then return end
+	local now=os.clock()
+	if now-(inv.lastStance or 0)<.04 and state~="LowReady" then return end
+	inv.lastStance=now
+	inv.stance=publishStance(inv,state)
+end)
 heldRemote.OnServerEvent:Connect(function(player,action,slot)
 	local inv=inventories[player]
 	if not inv or inv.busy or type(action)~="string" then return end
@@ -655,7 +682,8 @@ RunService.Heartbeat:Connect(function(dt)
 	elapsed+=dt
 	if elapsed<.1 then return end
 	elapsed=0
-	for _,inv in pairs(inventories) do reconcileHeld(inv);publishArmor(inv) end
+	for _,inv in pairs(inventories) do reconcileHeld(inv);publishArmor(inv);inv.stance=publishStance(inv,inv.stance) end
 end)
+stanceRemote.Parent=RS
 heldRemote.Parent=RS
 remote.Parent=RS

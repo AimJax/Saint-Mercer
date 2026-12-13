@@ -137,14 +137,19 @@ local function layout()
 		local storageHeight=math.max(100,360-quickHeight)
 		local panelHeight=header+quickHeight+storageHeight+footer
 		panel.Size=UDim2.fromOffset(492,panelHeight)
-		hotbar.Position=UDim2.fromOffset(6,header)
-		hotbar.Size=UDim2.fromOffset(480,quickHeight)
-		for _,b in ipairs(hotSlots) do b.Size=UDim2.fromOffset(92,quickHeight-26) end
+		hotbar.Position=UDim2.fromOffset(6,0)
+		hotbar.Size=UDim2.fromOffset(480,quickHeight+header-26)
+		hotTitle.Position=UDim2.fromOffset(0,3)
+		hotTitle.Size=UDim2.fromOffset(474-control,header-6)
+		for i,b in ipairs(hotSlots) do
+			b.Position=UDim2.fromOffset((i-1)*97,header)
+			b.Size=UDim2.fromOffset(92,quickHeight-26)
+		end
 		scroll.Position=UDim2.fromOffset(6,header+quickHeight)
 		close.Size=UDim2.fromOffset(control,touch and control or 26)
 		close.Position=UDim2.fromOffset(486-control,3)
-		status.Position=UDim2.fromOffset(6,3)
-		status.Size=UDim2.fromOffset(474-control,header-6)
+		status.Position=UDim2.fromOffset(6,header+quickHeight-24)
+		status.Size=UDim2.fromOffset(480,22)
 		status.TextTruncate=Enum.TextTruncate.AtEnd
 		rotate.Size=close.Size
 		actions.Size=close.Size
@@ -319,12 +324,14 @@ UIS.InputEnded:Connect(function(input)
 	elseif target==g.Slot and input.UserInputType==Enum.UserInputType.Touch and os.clock()-g.Time>=.45 and id and id~="" then
 		request("ClearHotbar",{Slot=g.Slot})
 	elseif target==g.Slot and (p-g.Start).Magnitude<=8 then
-		local item,source=find(selected)
-		if item and definitions[item.DefinitionId].HoldType and (source==data or source==data.Backpack) then
-			request("AssignHotbar",{Slot=g.Slot,Id=item.Id})
-		elseif id and id~="" then
-			local assigned=find(id)
-			if assigned then choose(assigned);info.Text="Slot "..g.Slot.." | Right-click or hold to clear" end
+		if id and id~="" then
+			selected=nil
+			request("ClearHotbar",{Slot=g.Slot})
+		else
+			local item,source=find(selected)
+			if item and definitions[item.DefinitionId].HoldType and (source==data or source==data.Backpack) then
+				request("AssignHotbar",{Slot=g.Slot,Id=item.Id})
+			end
 		end
 	end
 end)

@@ -6,6 +6,7 @@ local GuiService = game:GetService("GuiService")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local Input = require(script.Parent:WaitForChild("InputController"))
+local Weapon = require(script.Parent:WaitForChild("WeaponState"))
 local SENSITIVITY = 0.003
 local TOUCH_SENSITIVITY = 0.004
 local MIN_DISTANCE = 6
@@ -33,6 +34,7 @@ local gaitAmplitude = 0
 local ragdollOffset = Vector3.zero
 local wasRagdolled = false
 local recoveryOffset = Vector3.zero
+local aimBlend=0
 
 local function wardrobeOpen()
 	local gui = playerGui:FindFirstChild("Wardrobe")
@@ -83,6 +85,7 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 		gaitAmplitude = 0
 		gaitPhase = 0
 		fov = BASE_FOV
+		aimBlend=0
 		releaseMouse()
 		return
 	end
@@ -151,6 +154,8 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 		releaseMouse()
 	end
 
+	local aiming=capture and not ragdolled and Weapon.IsAiming()
+	aimBlend+=((aiming and 1 or 0)-aimBlend)*(1-math.exp(-12*dt))
 	local targetFov = BASE_FOV
 	local state = humanoid:GetState()
 	local gaitSpeed = 0
@@ -184,6 +189,8 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 			cadence = 2.6 + 0.65 * alpha
 		end
 	end
+	targetFov=targetFov+(58-targetFov)*aimBlend
+	gaitTarget*=1-.8*aimBlend
 	gaitAmplitude += (gaitTarget - gaitAmplitude) * (1 - math.exp(-10 * dt))
 	if not capture or ragdolled then gaitAmplitude = 0 end
 	if gaitAmplitude > 0.001 then
@@ -220,14 +227,15 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	end
 	wasRagdolled = ragdolled
 	local rotation = CFrame.fromOrientation(-pitch, yaw, 0)
-	local offset = rotation:VectorToWorldSpace(Vector3.new(0, 0, distance))
+	local offset = rotation:VectorToWorldSpace(Vector3.new(1.65*aimBlend,.15*aimBlend,distance+(5.5-distance)*aimBlend))
+	local desiredDistance=offset.Magnitude
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = {character}
 	params.RespectCanCollide = true
 	local hit = workspace:Spherecast(focus, 0.35, offset, params)
-	local allowed = hit and math.max(0.2, hit.Distance - 0.15) or distance
+	local allowed = hit and math.max(0.2, hit.Distance - 0.15) or desiredDistance
 	if allowed < actualDistance then
 		actualDistance = allowed
 	else
@@ -235,7 +243,7 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	end
 
 	local position = focus + offset.Unit * actualDistance
-	local view = CFrame.lookAt(position, focus)
+	local view = CFrame.lookAt(position, position+rotation.LookVector)
 	if landingStrength > 0 then
 		local t = (now - landingStart) / landingDuration
 		if t >= 1 then

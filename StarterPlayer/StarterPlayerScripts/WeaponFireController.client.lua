@@ -284,41 +284,43 @@ remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,
 		if hit then particles(endpoint,(normal and normal.Magnitude>.1) and normal or -direction,material,false) end
 		return
 	end
+	-- A single continuous beam grows with the visual projectile, then fades.
+	-- No frame-sampled Trail segments or separate muzzle streak.
 	local heading=travel.Unit
-	local duration=math.clamp(travel.Magnitude/400,.065,.75)
-	local projectile=visualPart(Vector3.new(.085,.085,.24),Color3.fromRGB(255,230,175),CFrame.lookAt(visualOrigin,endpoint),duration+.32)
-	local front=Instance.new("Attachment");front.Position=Vector3.new(-.085,0,0);front.Parent=projectile
-	local rear=Instance.new("Attachment");rear.Position=Vector3.new(.085,0,0);rear.Parent=projectile
-	local trail=Instance.new("Trail")
-	trail.Attachment0=front;trail.Attachment1=rear
-	trail.FaceCamera=true;trail.Lifetime=.26;trail.MinLength=.02
-	trail.LightEmission=.85;trail.LightInfluence=0
-	trail.Color=ColorSequence.new(Color3.fromRGB(255,237,203),Color3.fromRGB(184,184,180))
-	trail.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.03),NumberSequenceKeypoint.new(.3,.18),NumberSequenceKeypoint.new(1,1)})
-	trail.WidthScale=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(1,.25)})
-	trail.Parent=projectile
-	-- A short initial streak remains visible even when a nearby shot completes in one frame.
-	local streakLength=math.min(travel.Magnitude,5)
-	local streak=visualPart(Vector3.new(.075,.075,streakLength),Color3.fromRGB(255,240,210),CFrame.lookAt(visualOrigin+heading*streakLength/2,endpoint),.16)
-	streak.Transparency=.18
-	TweenService:Create(streak,TweenInfo.new(.14),{Transparency=1}):Play()
+	local duration=math.clamp(travel.Magnitude/650,.035,.46)
+	local fadeTime=.18
+	local holder=visualPart(Vector3.one*.01,Color3.new(1,1,1),CFrame.new(visualOrigin),duration+fadeTime+.2)
+	holder.Transparency=1
+	local startPoint=Instance.new("Attachment");startPoint.Parent=holder
+	local endPoint=Instance.new("Attachment");endPoint.Position=heading*.01;endPoint.Parent=holder
+	local beam=Instance.new("Beam")
+	beam.Attachment0=startPoint;beam.Attachment1=endPoint
+	beam.FaceCamera=true;beam.Segments=1
+	beam.Width0=.035;beam.Width1=.055
+	beam.Color=ColorSequence.new(Color3.fromRGB(186,184,174),Color3.fromRGB(224,221,209))
+	beam.LightEmission=.15;beam.LightInfluence=.35
+	beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.7),NumberSequenceKeypoint.new(1,.4)})
+	beam.Parent=holder
 	local elapsed=0
+	local arrived=false
 	local connection
 	connection=RunService.RenderStepped:Connect(function(dt)
-		if not projectile.Parent then connection:Disconnect();return end
+		if not holder.Parent then connection:Disconnect();return end
 		elapsed+=dt
 		local progress=math.min(elapsed/duration,1)
-		local position=visualOrigin:Lerp(endpoint,progress)
-		projectile.CFrame=CFrame.lookAt(position,position+heading)
-		if progress>=1 then
-			connection:Disconnect()
-			projectile.Transparency=1
-			trail.Enabled=false
+		endPoint.Position=travel*progress
+		if progress>=1 and not arrived then
+			arrived=true
 			if hit then
 				local surfaceNormal=(normal and normal.Magnitude>.1) and normal or -direction
 				local impactDistant=camera and (camera.CFrame.Position-endpoint).Magnitude>100
 				particles(endpoint+surfaceNormal*.025,surfaceNormal,material,impactDistant)
 			end
+		end
+		if arrived then
+			local fade=math.clamp((elapsed-duration)/fadeTime,0,1)
+			beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.7+.3*fade),NumberSequenceKeypoint.new(1,.4+.6*fade)})
+			if fade>=1 then connection:Disconnect();holder:Destroy() end
 		end
 	end)
 end)

@@ -148,7 +148,13 @@ local function assigned(inv,id)
 end
 local function reconcileHeld(inv)
 	local transfer=inv.transfer
-	if transfer and (inv.player.Character~=transfer.character or not Held.CanDraw(transfer.character) or sidearmId(inv)~=transfer.id) then cancelTransfer(inv) end
+	if transfer then
+		local h=transfer.character:FindFirstChildOfClass("Humanoid")
+		if inv.player.Character~=transfer.character or not Held.CanDraw(transfer.character) or sidearmId(inv)~=transfer.id
+			or not h or h:GetAttribute("SMCrouched") or h.FloorMaterial==Enum.Material.Air or h.MoveDirection.Magnitude>.05 then
+			cancelTransfer(inv)
+		end
+	end
 	local changed=false
 	for slot=1,5 do
 		if inv.hotbar[slot] and not shortcutHoldable(inv,inv.hotbar[slot]) then inv.hotbar[slot]=nil;changed=true end
@@ -242,8 +248,8 @@ local function animateSidearm(inv,id)
 	transfer.stopped=track.Stopped:Connect(finish)
 	track:Play(.12,1,1)
 	-- Fallback for missing markers or an unavailable asset; never trust a client marker.
-	task.delay(drawing and .28 or .52,apply)
-	task.delay(drawing and 1.0 or 1.08,finish)
+	-- A missing marker is handled at completion; the watchdog also covers load failure.
+	task.delay(2,finish)
 end
 local worldBags={}
 local opened=Instance.new("RemoteEvent")
@@ -779,6 +785,9 @@ fireRemote.OnServerEvent:Connect(function(player,id,target)
 	local h=char and char:FindFirstChildOfClass("Humanoid")
 	local root=char and char:FindFirstChild("HumanoidRootPart")
 	if not profile or not root or not Held.CanDraw(char) or not h or h.FloorMaterial==Enum.Material.Air or inv.stance~="Aiming" then return end
+	-- Do not accept a shot while the character is still decelerating from a run.
+	local velocity=root.AssemblyLinearVelocity
+	if Vector3.new(velocity.X,0,velocity.Z).Magnitude>8 then return end
 	if (h:GetAttribute("SMHardLandingUntil") or 0)>now then return end
 	local model=char:FindFirstChild("SMHeldItem")
 	local muzzle=model and model:FindFirstChild("Muzzle",true)

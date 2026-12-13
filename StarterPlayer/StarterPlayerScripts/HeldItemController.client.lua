@@ -77,15 +77,24 @@ local function refresh()
 	use.Visible=not editing and (kind=="Flashlight" or kind=="ArmorPlate")
 	use.Text=kind=="ArmorPlate" and (touch() and "PLATE" or "[LMB] Plate") or (touch() and "LIGHT" or "[L] Light")
 	if mobile then
-		sidearm.Size=UDim2.fromOffset(unit*1.4,unit)
-		primary.Size=sidearm.Size
-		sidearm.Text="SIDEARM";primary.Text="PRIMARY"
-		sidearm.TextSize=10;primary.TextSize=10
-		sidearm.BackgroundTransparency=pistol==held and .28 or .65
-		primary.BackgroundTransparency=rifle==held and .28 or .65
-		local offset=(unit*1.4+4)/2
-		sidearm.Position=UDim2.new(.5,both and -offset or 0,1,-unit-16)
-		primary.Position=UDim2.new(.5,both and offset or 0,1,-unit-16)
+		-- One row, only occupied shortcuts. Inventory is the editor for empty slots.
+		local visible={}
+		if sidearm.Visible then table.insert(visible,{button=sidearm,id=pistol,label="SIDE"}) end
+		if primary.Visible then table.insert(visible,{button=primary,id=rifle,label="RIFLE"}) end
+		for i,b in ipairs(slots) do
+			local id=player:GetAttribute("SMHotbarId"..i) or ""
+			b.Visible=id~=""
+			if b.Visible then table.insert(visible,{button=b,id=id,label=nil}) end
+		end
+		local w=math.min(unit,math.max(28,math.floor((gui.AbsoluteSize.X*.48)/math.max(1,#visible))-5))
+		for i,entry in ipairs(visible) do
+			local b=entry.button
+			b.Size=UDim2.fromOffset(w,unit)
+			b.Position=UDim2.new(.5,(i-(#visible+1)/2)*(w+5),1,-gap)
+			b.BackgroundTransparency=entry.id==held and .28 or .78
+			b.TextSize=10
+			if entry.label then b.Text=entry.label end
+		end
 		Layout.Place(gui,use,"Use");Layout.Style(use,false);use.TextSize=10
 	else
 		use.AnchorPoint=Vector2.new(.5,1);use.Size=UDim2.fromOffset(88,44);use.BackgroundTransparency=.15

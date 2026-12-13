@@ -31,10 +31,10 @@ local function bind(model)
 	local animator=h and h:WaitForChild("Animator",10)
 	if token~=generation or player.Character~=model or not animator then return end
 	humanoid=h
-	-- Only use a published arms-only clip, never a full-body animation at Action priority.
-	local entry=Config.PistolAimUpperBody
+	-- PistolAim is confirmed by the developer to contain upper-body tracks only.
+	local entry=Config.PistolAim
 	if not entry then
-		warn("[WeaponAnimation] Waiting for published upper-body pistol aim asset")
+		warn("[WeaponAnimation] Pistol aim configuration missing")
 		return
 	end
 	local animation=Instance.new("Animation")
@@ -53,7 +53,7 @@ local function bind(model)
 		warn("[WeaponAnimation] Pistol aim asset unavailable:",entry.Id)
 		result:Destroy();track=nil
 	else
-		print("[WeaponAnimation] Pistol upper-body layer ready")
+		print("[WeaponAnimation] Pistol aim layer ready")
 	end
 end
 

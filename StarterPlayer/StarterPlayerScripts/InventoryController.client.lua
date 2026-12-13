@@ -265,7 +265,17 @@ local function startSweep(p)
 	sweep={Seen={},Queue={}}
 	queueSweep(p)
 end
+local function hotbarTarget(p)
+	local hud=pg:FindFirstChild("SMHeldControls")
+	if hud and hud.Enabled then
+		for i=1,5 do
+			local b=hud:FindFirstChild("HotbarSlot"..i)
+			if b and b.Visible and inside(b,p) then return i end
+		end
+	end
+end
 local function worldDropTarget(p)
+	if hotbarTarget(p) then return false end
 	if not inside(shade,p) or inside(panel,p) then return false end
 	local overlay=pg:FindFirstChild("SMClothingOverlay")
 	if overlay and overlay.Enabled then
@@ -364,7 +374,10 @@ local function updateDrag()
 		local half=ghost.AbsoluteSize/2
 		ghost.Position=UDim2.fromOffset(math.clamp(p.X,half.X,math.max(half.X,shade.AbsoluteSize.X-half.X)),math.clamp(p.Y,half.Y,math.max(half.Y,shade.AbsoluteSize.Y-half.Y)))
 	end
-	if clothingTarget(item,drag.Position) then
+	local hotSlot=hotbarTarget(drag.Position)
+	if hotSlot then
+		info.Text=definitions[item.DefinitionId].HoldType and ("Assign to slot "..hotSlot) or "Item cannot be assigned"
+	elseif clothingTarget(item,drag.Position) then
 		info.Text="Release to equip "..definitions[item.DefinitionId].Name
 	elseif action=="Drop" then
 		info.Text="Release to drop on ground"
@@ -417,7 +430,7 @@ local function openMenu(item,pos)
 	local step=mobile() and 48 or 36
 	local menuWidth=mobile() and 184 or 148
 	local holdable=definitions[item.DefinitionId].HoldType~=nil
-	local menuHeight=4+step*((isBag or holdable) and 4 or 3)
+	local menuHeight=4+step*(holdable and 5 or (isBag and 4 or 3))
 	pos=pos-shade.AbsolutePosition
 	if mobile() then pos=pos-Vector2.new(menuWidth/2,menuHeight/2) end
 	context=new("Frame",gui,{Position=UDim2.fromOffset(math.clamp(pos.X,0,math.max(0,viewport.X-menuWidth)),math.clamp(pos.Y,0,math.max(0,viewport.Y-menuHeight))),Size=UDim2.fromOffset(menuWidth,menuHeight),BackgroundColor3=Theme.Panel,BorderSizePixel=0,ZIndex=41,Active=true})
@@ -429,6 +442,18 @@ local function openMenu(item,pos)
 	if holdable then
 		local draw=menuButton(context,data.HeldItem==item.Id and "Holster" or "Hold",4+step*3,true)
 		draw.Activated:Connect(function() clearMenus();request("Draw",{Id=item.Id}) end)
+		local assign=menuButton(context,"Assign hotbar",4+step*4,true)
+		assign.Activated:Connect(function()
+			clearMenus();showClothing(false)
+			dialog=new("Frame",gui,{Size=UDim2.fromScale(1,1),BackgroundTransparency=.5,BackgroundColor3=Color3.new(0,0,0),Active=true,ZIndex=50})
+			local card=new("Frame",dialog,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(280,144),BackgroundColor3=Theme.Panel,ZIndex=51})
+			new("TextLabel",card,{Text="Assign "..definitions[item.DefinitionId].Name,Size=UDim2.new(1,0,0,36),BackgroundTransparency=1,TextColor3=Theme.Text,TextSize=14,ZIndex=52})
+			for i=1,5 do
+				local b=button(card,tostring(i),UDim2.fromOffset(8+(i-1)*54,40),UDim2.fromOffset(48,44));b.ZIndex=52
+				b.Activated:Connect(function() clearMenus();request("AssignHotbar",{Id=item.Id,Slot=i}) end)
+			end
+			local cancel=button(card,"Cancel",UDim2.fromOffset(8,92),UDim2.fromOffset(264,44));cancel.ZIndex=52;cancel.Activated:Connect(clearMenus)
+		end)
 	end
 	if isBag then
 		local inspect=menuButton(context,"Open",4+step*3,true)
@@ -594,6 +619,12 @@ UIS.InputEnded:Connect(function(input)
 		return
 	end
 	local item=find(d.Id)
+	local hotSlot=hotbarTarget(d.Position)
+	if hotSlot then
+		clearDrag()
+		if item and definitions[item.DefinitionId].HoldType then request("AssignHotbar",{Id=d.Id,Slot=hotSlot}) else info.Text="Item cannot be assigned" end
+		return
+	end
 	local slot=item and clothingTarget(item,d.Position)
 	if slot then
 		clearDrag(true)

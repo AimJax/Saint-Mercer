@@ -63,7 +63,7 @@ new("UICorner",toggle,{CornerRadius=UDim.new(0,4)})
 local slotAction=new("BindableEvent",gui,{Name="ClothingSlotAction"})
 local data,selected,drag,busy=nil,nil,nil,false
 local bagGrid
-local function multiple() return data and (data.Backpack or data.Inspected) end
+local function multiple() return data and (data.Backpack or data.Inspected or data.Holster) end
 local function canScroll() return data~=nil and scroll.AbsoluteCanvasSize.Y>scroll.AbsoluteWindowSize.Y+1 end
 local function refreshTouchControls()
 	quick.BackgroundColor3=quickMode and Theme.Active or Theme.Button
@@ -197,6 +197,7 @@ end
 local function find(id)
 	for _,item in ipairs(data and data.Items or {}) do if item.Id==id then return item,data end end
 	for _,item in ipairs(data and data.Backpack and data.Backpack.Items or {}) do if item.Id==id then return item,data.Backpack end end
+	for _,item in ipairs(data and data.Holster and data.Holster.Items or {}) do if item.Id==id then return item,data.Holster end end
 	for _,item in ipairs(data and data.Inspected and data.Inspected.Items or {}) do if item.Id==id then return item,data.Inspected end end
 end
 local function render() end
@@ -344,7 +345,7 @@ UIS.InputEnded:Connect(function(input)
 			request("ClearHotbar",{Slot=g.Slot})
 		else
 			local item,source=find(selected)
-			if item and definitions[item.DefinitionId].HoldType and (source==data or source==data.Backpack) then
+			if item and definitions[item.DefinitionId].HoldType and (source==data or source==data.Backpack or source==data.Holster) then
 				request("AssignHotbar",{Slot=g.Slot,Id=item.Id})
 			end
 		end
@@ -360,6 +361,10 @@ local function worldDropTarget(p)
 		end
 	end
 	return true
+end
+local function holsterTarget(p)
+	local b=equipmentButtons.Holster
+	return data and data.Holster and b and inside(scroll,p) and inside(b,p)
 end
 local function candidate()
 	local item=find(drag.Id)
@@ -453,6 +458,8 @@ local function updateDrag()
 	local hotSlot=hotbarTarget(drag.Position)
 	if hotSlot then
 		info.Text=definitions[item.DefinitionId].HoldType and ("Assign to slot "..hotSlot) or "Item cannot be assigned"
+	elseif holsterTarget(drag.Position) and definitions[item.DefinitionId].HoldType=="Pistol" then
+		info.Text="Release to store sidearm"
 	elseif clothingTarget(item,drag.Position) then
 		info.Text="Release to equip "..definitions[item.DefinitionId].Name
 	elseif action=="Drop" then
@@ -613,13 +620,25 @@ render=function()
 		equipmentButtons[slot]=b
 		b.Activated:Connect(function()
 			if busy or drag or dialog or context then return end
-			if equipped then selected=nil;request("Unequip",{Slot=slot});return end
+			if equipped then
+				local item=find(selected)
+				if slot=="Holster" and item and definitions[item.DefinitionId].HoldType=="Pistol" and not (data.Holster and data.Holster.Items[1]) then request("StoreInHolster",{Id=item.Id});return end
+				selected=nil;request("Unequip",{Slot=slot});return
+			end
 			local item,source=find(selected)
 			if item and source==data and wearableSlot(item)==slot then request("Equip",{Id=item.Id,Slot=slot})
 			else info.Text="Select matching equipment or drag it here" end
 		end)
 	end
 	total+=gap+22+gap+height+gap
+	if data.Holster then
+		local storage=data.Holster
+		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(470,26),BackgroundTransparency=1,Text="HOLSTER STORAGE   |   "..(storage.Items[1] and "OCCUPIED" or "EMPTY"),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
+		local g=new("Frame",scroll,{Position=UDim2.fromOffset(0,total+44),Size=UDim2.fromOffset(storage.Width*cellW,storage.Height*cellH),BackgroundColor3=Theme.Cell,BorderSizePixel=0,Active=true,ClipsDescendants=true})
+		g:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() resizeGridLines(g) end)
+		drawSection(g,storage)
+		total+=44+storage.Height*cellH
+	end
 	if bag then
 		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(470,26),BackgroundTransparency=1,Text=string.format("BACKPACK   |   %.2f kg   |   %d x %d",bag.Weight,bag.Width,bag.Height),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
 		bagGrid=new("Frame",scroll,{Position=UDim2.fromOffset(0,total+44),Size=UDim2.fromOffset(bag.Width*cellW,bag.Height*cellH),BackgroundColor3=Theme.Cell,BorderSizePixel=0,ClipsDescendants=true,Active=true})
@@ -630,7 +649,7 @@ render=function()
 		bagGrid=nil
 	end
 	if inspected then
-		local title=inspected.Ground and "GROUND BAG" or "OPEN BAG"
+		local title=inspected.Kind=="PistolHolster" and "OPEN HOLSTER" or (inspected.Ground and "GROUND BAG" or "OPEN BAG")
 		local inspectHeader=mobile() and math.max(44,44/scale.Scale+20) or 44
 		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(math.max(80,data.Width*cellW-(mobile() and 44/scale.Scale or 32)-8),26),BackgroundTransparency=1,Text=string.format("%s   |   %.2f kg   |   %d x %d",title,inspected.Weight,inspected.Width,inspected.Height),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
 		local dismissWidth=mobile() and 44/scale.Scale or 32
@@ -724,6 +743,9 @@ UIS.InputEnded:Connect(function(input)
 		clearDrag()
 		if item and definitions[item.DefinitionId].HoldType then request("AssignHotbar",{Id=d.Id,Slot=hotSlot}) else info.Text="Item cannot be assigned" end
 		return
+	end
+	if item and holsterTarget(d.Position) and definitions[item.DefinitionId].HoldType=="Pistol" then
+		clearDrag();request("StoreInHolster",{Id=d.Id});return
 	end
 	local slot=item and clothingTarget(item,d.Position)
 	if slot then

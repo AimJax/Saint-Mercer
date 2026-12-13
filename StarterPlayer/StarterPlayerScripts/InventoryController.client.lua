@@ -63,7 +63,7 @@ new("UICorner",toggle,{CornerRadius=UDim.new(0,4)})
 local slotAction=new("BindableEvent",gui,{Name="ClothingSlotAction"})
 local data,selected,drag,busy=nil,nil,nil,false
 local bagGrid
-local function multiple() return data and (data.Backpack or data.Inspected or data.Holster) end
+local function multiple() return data and (data.Backpack or data.Inspected or data.Holster or data.Sling) end
 local function canScroll() return data~=nil and scroll.AbsoluteCanvasSize.Y>scroll.AbsoluteWindowSize.Y+1 end
 local function refreshTouchControls()
 	quick.BackgroundColor3=quickMode and Theme.Active or Theme.Button
@@ -197,6 +197,7 @@ end
 local function find(id)
 	for _,item in ipairs(data and data.Items or {}) do if item.Id==id then return item,data end end
 	for _,item in ipairs(data and data.Backpack and data.Backpack.Items or {}) do if item.Id==id then return item,data.Backpack end end
+	for _,item in ipairs(data and data.Sling and data.Sling.Items or {}) do if item.Id==id then return item,data.Sling end end
 	for _,item in ipairs(data and data.Holster and data.Holster.Items or {}) do if item.Id==id then return item,data.Holster end end
 	for _,item in ipairs(data and data.Inspected and data.Inspected.Items or {}) do if item.Id==id then return item,data.Inspected end end
 end
@@ -366,6 +367,10 @@ local function holsterTarget(p)
 	local b=equipmentButtons.Holster
 	return data and data.Holster and b and inside(scroll,p) and inside(b,p)
 end
+local function slingTarget(p)
+	local b=equipmentButtons.Sling
+	return data and data.Sling and b and inside(scroll,p) and inside(b,p)
+end
 local function candidate()
 	local item=find(drag.Id)
 	local w,h=dimensions(item,drag.Rotated)
@@ -458,7 +463,9 @@ local function updateDrag()
 	local hotSlot=hotbarTarget(drag.Position)
 	if hotSlot then
 		local _,source=find(item.Id)
-		info.Text=source==data.Holster and "Use dedicated sidearm control" or (definitions[item.DefinitionId].HoldType and ("Assign to slot "..hotSlot) or "Item cannot be assigned")
+		info.Text=(source==data.Holster or source==data.Sling) and "Use dedicated weapon control" or (definitions[item.DefinitionId].HoldType and ("Assign to slot "..hotSlot) or "Item cannot be assigned")
+	elseif slingTarget(drag.Position) and definitions[item.DefinitionId].HoldType=="Rifle" then
+		info.Text="Release to store primary"
 	elseif holsterTarget(drag.Position) and definitions[item.DefinitionId].HoldType=="Pistol" then
 		info.Text="Release to store sidearm"
 	elseif clothingTarget(item,drag.Position) then
@@ -515,7 +522,7 @@ local function openMenu(item,pos)
 	local menuWidth=mobile() and 184 or 148
 	local _,source=find(item.Id)
 	local holdable=definitions[item.DefinitionId].HoldType~=nil
-	local dedicated=source==data.Holster
+	local dedicated=source==data.Holster or source==data.Sling
 	local menuHeight=4+step*(holdable and (dedicated and 4 or 5) or (isBag and 4 or 3))
 	pos=pos-shade.AbsolutePosition
 	if mobile() then pos=pos-Vector2.new(menuWidth/2,menuHeight/2) end
@@ -627,6 +634,7 @@ render=function()
 			if busy or drag or dialog or context then return end
 			if equipped then
 				local item=find(selected)
+				if slot=="Sling" and item and definitions[item.DefinitionId].HoldType=="Rifle" and not (data.Sling and data.Sling.Items[1]) then request("StoreInSling",{Id=item.Id});return end
 				if slot=="Holster" and item and definitions[item.DefinitionId].HoldType=="Pistol" and not (data.Holster and data.Holster.Items[1]) then request("StoreInHolster",{Id=item.Id});return end
 				selected=nil;request("Unequip",{Slot=slot});return
 			end
@@ -644,6 +652,14 @@ render=function()
 		drawSection(g,storage)
 		total+=44+storage.Height*cellH
 	end
+	if data.Sling then
+		local storage=data.Sling
+		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(470,26),BackgroundTransparency=1,Text="SLING STORAGE   |   "..(storage.Items[1] and "PRIMARY READY" or "EMPTY"),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
+		local g=new("Frame",scroll,{Position=UDim2.fromOffset(0,total+44),Size=UDim2.fromOffset(storage.Width*cellW,storage.Height*cellH),BackgroundColor3=Theme.Cell,BorderSizePixel=0,Active=true,ClipsDescendants=true})
+		g:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() resizeGridLines(g) end)
+		drawSection(g,storage)
+		total+=44+storage.Height*cellH
+	end
 	if bag then
 		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(470,26),BackgroundTransparency=1,Text=string.format("BACKPACK   |   %.2f kg   |   %d x %d",bag.Weight,bag.Width,bag.Height),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
 		bagGrid=new("Frame",scroll,{Position=UDim2.fromOffset(0,total+44),Size=UDim2.fromOffset(bag.Width*cellW,bag.Height*cellH),BackgroundColor3=Theme.Cell,BorderSizePixel=0,ClipsDescendants=true,Active=true})
@@ -654,7 +670,7 @@ render=function()
 		bagGrid=nil
 	end
 	if inspected then
-		local title=inspected.Kind=="PistolHolster" and "OPEN HOLSTER" or (inspected.Ground and "GROUND BAG" or "OPEN BAG")
+		local title=inspected.Kind=="RifleSling" and "OPEN SLING" or inspected.Kind=="PistolHolster" and "OPEN HOLSTER" or (inspected.Ground and "GROUND BAG" or "OPEN BAG")
 		local inspectHeader=mobile() and math.max(44,44/scale.Scale+20) or 44
 		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(math.max(80,data.Width*cellW-(mobile() and 44/scale.Scale or 32)-8),26),BackgroundTransparency=1,Text=string.format("%s   |   %.2f kg   |   %d x %d",title,inspected.Weight,inspected.Width,inspected.Height),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
 		local dismissWidth=mobile() and 44/scale.Scale or 32
@@ -728,6 +744,11 @@ UIS.InputEnded:Connect(function(input)
 				openMenu(item,d.Position)
 				return
 			end
+			if data.Sling and source==data.Sling then
+				clearDrag()
+				request("RemoveFromSling",{Id=d.Id})
+				return
+			end
 			if data.Holster and source==data.Holster then
 				clearDrag()
 				request("RemoveFromHolster",{Id=d.Id})
@@ -735,6 +756,11 @@ UIS.InputEnded:Connect(function(input)
 			end
 			-- A simple tap/click stores compatible carried sidearms in an empty equipped holster.
 			-- A full holster leaves normal item selection and quick access assignment intact.
+			if definitions[item.DefinitionId].HoldType=="Rifle" and data.Sling and not data.Sling.Items[1] and (source==data or source==data.Backpack) then
+				clearDrag()
+				request("StoreInSling",{Id=d.Id})
+				return
+			end
 			if definitions[item.DefinitionId].HoldType=="Pistol" and data.Holster and not data.Holster.Items[1] and (source==data or source==data.Backpack) then
 				clearDrag()
 				request("StoreInHolster",{Id=d.Id})
@@ -759,9 +785,12 @@ UIS.InputEnded:Connect(function(input)
 	if hotSlot then
 		clearDrag()
 		local _,source=find(d.Id)
-		if source==data.Holster then info.Text="Use dedicated sidearm control"
+		if source==data.Holster or source==data.Sling then info.Text="Use dedicated weapon control"
 		elseif item and definitions[item.DefinitionId].HoldType then request("AssignHotbar",{Id=d.Id,Slot=hotSlot}) else info.Text="Item cannot be assigned" end
 		return
+	end
+	if item and slingTarget(d.Position) and definitions[item.DefinitionId].HoldType=="Rifle" then
+		clearDrag();request("StoreInSling",{Id=d.Id});return
 	end
 	if item and holsterTarget(d.Position) and definitions[item.DefinitionId].HoldType=="Pistol" then
 		clearDrag();request("StoreInHolster",{Id=d.Id});return

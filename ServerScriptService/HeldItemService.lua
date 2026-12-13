@@ -13,11 +13,12 @@ function Service.CanDraw(character)
 	local state=h:GetState()
 	return state~=Enum.HumanoidStateType.Physics and state~=Enum.HumanoidStateType.Ragdoll and state~=Enum.HumanoidStateType.FallingDown and state~=Enum.HumanoidStateType.GettingUp and state~=Enum.HumanoidStateType.PlatformStanding and state~=Enum.HumanoidStateType.Swimming and state~=Enum.HumanoidStateType.Climbing
 end
-function Service.Attach(character,kind)
+function Service.Attach(character,kind,profile)
 	if not Service.CanDraw(character) then return false end
 	local hand=character.RightHand
 	local model=Instance.new("Model")
 	model.Name="SMHeldItem"
+	model:SetAttribute("WeaponProfile",profile or "")
 	local function piece(name,size,offset,color,material,shape)
 		local part=Instance.new("Part")
 		part.Name=name;part.Size=size;part.Color=color;part.Material=material or Enum.Material.SmoothPlastic
@@ -31,9 +32,31 @@ function Service.Attach(character,kind)
 	end
 	local dark=Color3.fromRGB(38,42,44)
 	if kind=="Pistol" then
-		piece("Grip",Vector3.new(.24,.45,.26),CFrame.new(0,-.10,-.10),dark)
-		piece("Body",Vector3.new(.29,.25,.72),CFrame.new(0,.16,-.32),dark,Enum.Material.Metal)
-		piece("Slide",Vector3.new(.30,.14,.76),CFrame.new(0,.34,-.32),Color3.fromRGB(72,77,79),Enum.Material.Metal)
+		local metal=Enum.Material.Metal
+		local steel=Color3.fromRGB(87,91,96)
+		if profile=="revolver_heavy" then
+			piece("Grip",Vector3.new(.29,.48,.32),CFrame.new(0,-.10,-.06)*CFrame.Angles(math.rad(-12),0,0),Color3.fromRGB(69,46,33))
+			piece("Frame",Vector3.new(.30,.31,.48),CFrame.new(0,.19,-.20),steel,metal)
+			piece("Cylinder",Vector3.new(.34,.40,.40),CFrame.new(0,.23,-.35)*CFrame.Angles(0,math.pi/2,0),steel,metal,Enum.PartType.Cylinder)
+			piece("Barrel",Vector3.new(.24,.24,.76),CFrame.new(0,.29,-.88),steel,metal)
+			piece("TopRib",Vector3.new(.14,.065,.80),CFrame.new(0,.44,-.87),dark,metal)
+			piece("FrontSight",Vector3.new(.09,.08,.08),CFrame.new(0,.51,-1.22),dark,metal)
+			piece("Hammer",Vector3.new(.12,.16,.13),CFrame.new(0,.40,.04),dark,metal)
+		else
+			piece("Grip",Vector3.new(.24,.45,.29),CFrame.new(0,-.10,-.10)*CFrame.Angles(math.rad(-10),0,0),dark)
+			piece("Frame",Vector3.new(.28,.21,.72),CFrame.new(0,.16,-.32),dark)
+			piece("Slide",Vector3.new(.30,.19,.78),CFrame.new(0,.35,-.32),steel,metal)
+			piece("MagazineBase",Vector3.new(.28,.07,.32),CFrame.new(0,-.34,-.06),dark)
+			piece("FrontSight",Vector3.new(.07,.06,.08),CFrame.new(0,.47,-.65),dark,metal)
+			piece("RearSight",Vector3.new(.18,.06,.08),CFrame.new(0,.47,.02),dark,metal)
+		end
+		piece("GuardBottom",Vector3.new(.10,.055,.31),CFrame.new(0,-.04,-.39),dark,metal)
+		piece("GuardFront",Vector3.new(.10,.21,.055),CFrame.new(0,.06,-.52),dark,metal)
+		local muzzle=Instance.new("Attachment")
+		muzzle.Name="Muzzle"
+		local barrel=model:FindFirstChild(profile=="revolver_heavy" and "Barrel" or "Slide")
+		muzzle.Position=Vector3.new(0,0,-barrel.Size.Z/2)
+		muzzle.Parent=barrel
 	elseif kind=="Rifle" then
 		piece("Grip",Vector3.new(.23,.4,.24),CFrame.new(0,-.08,-.08),dark)
 		piece("Receiver",Vector3.new(.30,.32,1.45),CFrame.new(0,.25,-.35),dark,Enum.Material.Metal)

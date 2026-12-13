@@ -19,11 +19,14 @@ local function copyPositions(positions)
 end
 local function fits(c,item,x,y,rotated,ignore,positions)
 	if not item or type(rotated)~="boolean" or not integer(x) or not integer(y) then return false end
-	if not c.AllowBags and Definitions[item.DefinitionId].Category=="Container" then return false end
+	local def=Definitions[item.DefinitionId]
+	if not c.AllowBags and (def.ContainerType or def.Category=="Container") then return false end
+	if c.HoldType and (def.HoldType~=c.HoldType or item.Quantity~=1) then return false end
 	local w,h=dimensions(item,rotated)
 	if x+w-1>c.Width or y+h-1>c.Height then return false end
 	for id,p in pairs(positions or c.positions) do
 		if id~=ignore then
+			if c.HoldType then return false end
 			local other=Items.Get(id)
 			if not other then return false end
 			local ow,oh=dimensions(other,p.Rotated)
@@ -36,7 +39,7 @@ function Service.Create(kind,owner)
 	local d=Types[kind]
 	if not d then return nil,"UnknownContainerType" end
 	local id=HttpService:GenerateGUID(false)
-	containers[id]={Id=id,Kind=kind,Owner=owner,Width=d.Width,Height=d.Height,AllowBags=d.AllowBags,positions={}}
+	containers[id]={Id=id,Kind=kind,Owner=owner,Width=d.Width,Height=d.Height,AllowBags=d.AllowBags,HoldType=d.HoldType,positions={}}
 	return id
 end
 function Service.GetLocation(id) return locations[id] end

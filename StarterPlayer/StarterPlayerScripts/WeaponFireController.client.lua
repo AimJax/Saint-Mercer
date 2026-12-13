@@ -224,51 +224,48 @@ remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,
 	local size=profile.FlashScale
 	local camera=workspace.CurrentCamera
 	local distant=camera and (camera.CFrame.Position-origin).Magnitude>100
-	-- The flash is barrel-local, not aligned to the camera's converging shot ray.
+	-- Emit textured VFX from the center of the actual rendered muzzle.
 	local model=char and char:FindFirstChild("SMHeldItem")
 	local muzzle=model and model:FindFirstChild("Muzzle",true)
-	local cf=CFrame.lookAt(origin,origin+direction)
-	local barrel
+	local anchor
 	if muzzle and muzzle:IsA("Attachment") and muzzle.Parent:IsA("BasePart")
 		and shooter:GetAttribute("SMHeldId")==id and model:GetAttribute("WeaponProfile")==key then
-		barrel=muzzle.Parent
-		cf=barrel:GetRenderCFrame()*muzzle.CFrame
+		anchor=Instance.new("Attachment")
+		anchor.CFrame=muzzle.CFrame
+		anchor.Parent=muzzle.Parent
+	else
+		local holder=visualPart(Vector3.one*.05,Color3.new(1,1,1),CFrame.lookAt(origin,origin+direction),.8)
+		holder.Transparency=1
+		anchor=Instance.new("Attachment");anchor.Parent=holder
 	end
-	size*=fxRandom:NextNumber(1.8,2.2)
-	local phase=fxRandom:NextNumber(0,2*math.pi)
-	-- Weld visual geometry to the barrel so it stays centered during recoil.
-	local function flame(shape,dimensions,offset,color,lifetime,fade)
-		local p=Instance.new("Part")
-		p.Name="SMShotEffect";p.Shape=shape;p.Size=dimensions
-		p.Material=Enum.Material.Neon;p.Color=color;p.CastShadow=false
-		p.CanCollide=false;p.CanTouch=false;p.CanQuery=false;p.Massless=true
-		p.Anchored=not barrel
-		p.CFrame=barrel and barrel.CFrame*muzzle.CFrame*offset or cf*offset
-		if barrel then
-			local weld=Instance.new("WeldConstraint")
-			weld.Part0=barrel;weld.Part1=p;weld.Parent=p
-		end
-		p.Parent=workspace
-		Debris:AddItem(p,lifetime)
-		TweenService:Create(p,TweenInfo.new(fade,Enum.EasingStyle.Quad,Enum.EasingDirection.In),{Transparency=1}):Play()
-		return p
+	Debris:AddItem(anchor,.8)
+	size*=fxRandom:NextNumber(.9,1.1)
+	local function burst(texture,color,scale,life,speed,spread,count,locked,emission)
+		local e=Instance.new("ParticleEmitter")
+		e.Texture="rbxasset://textures/particles/"..texture
+		e.Rate=0;e.EmissionDirection=Enum.NormalId.Front
+		e.Color=color;e.Lifetime=life;e.Speed=speed
+		e.SpreadAngle=Vector2.new(spread,spread)
+		e.Size=scale;e.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.45,.12),NumberSequenceKeypoint.new(1,1)})
+		e.Rotation=NumberRange.new(-180,180)
+		e.LightEmission=emission;e.LightInfluence=1-emission
+		e.LockedToPart=locked;e.Parent=anchor;e:Emit(count)
+		return e
 	end
-	-- All layers start at local Z=0, with the plume extending along barrel -Z.
-	local core=flame(Enum.PartType.Ball,Vector3.new(.24,.24,.64)*size,CFrame.new(0,0,-.32*size),Color3.fromRGB(255,246,204),.055,.045)
+	local function scale(a,b,c)
+		return NumberSequence.new({NumberSequenceKeypoint.new(0,a*size),NumberSequenceKeypoint.new(.25,b*size),NumberSequenceKeypoint.new(1,c*size)})
+	end
+	burst("fire_main.dds",ColorSequence.new(Color3.fromRGB(255,249,205),Color3.fromRGB(255,132,25)),scale(.5,1.65,.15),NumberRange.new(.055,.075),NumberRange.new(7,11),6,2,true,1)
 	if not distant then
-		local outer=flame(Enum.PartType.Ball,Vector3.new(.42,.42,.85)*size,CFrame.new(0,0,-.425*size),Color3.fromRGB(255,146,36),.07,.06)
-		outer.Transparency=.28
-		for i=1,5 do
-			local spin=phase+i*2*math.pi/5
-			local reach=fxRandom:NextNumber(.32,.52)*size
-			local lobe=flame(Enum.PartType.Ball,Vector3.new(.09*size,reach,.30*size),
-				CFrame.Angles(0,0,spin)*CFrame.new(0,reach*.32,-.19*size)*CFrame.Angles(-.32,0,0),
-				Color3.fromRGB(255,188,65),.06,.05)
-			lobe.Transparency=.12
-		end
+		burst("fire_main.dds",ColorSequence.new(Color3.fromRGB(255,209,95),Color3.fromRGB(230,76,12)),scale(.55,1.3,.2),NumberRange.new(.065,.095),NumberRange.new(9,16),24,3,false,1)
+		local sparks=burst("sparkles_main.dds",ColorSequence.new(Color3.fromRGB(255,232,150),Color3.fromRGB(255,105,20)),scale(.085,.06,0),NumberRange.new(.08,.17),NumberRange.new(9,18),22,5,false,1)
+		sparks.Drag=5
+		local smoke=burst("smoke_main.dds",ColorSequence.new(Color3.fromRGB(135,132,125),Color3.fromRGB(95,95,95)),scale(.18,.5,.85),NumberRange.new(.19,.35),NumberRange.new(2,4),13,1,false,0)
+		smoke.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.65),NumberSequenceKeypoint.new(.3,.78),NumberSequenceKeypoint.new(1,1)})
+		smoke.Acceleration=Vector3.new(0,2,0)
 		local light=Instance.new("PointLight");light.Color=Color3.fromRGB(255,187,94)
-		light.Range=8*size;light.Brightness=3;light.Parent=core
-		TweenService:Create(light,TweenInfo.new(.045),{Brightness=0}):Play()
+		light.Range=10*size;light.Brightness=3;light.Parent=anchor
+		TweenService:Create(light,TweenInfo.new(.055),{Brightness=0}):Play()
 	end
 	local length=math.min(delta.Magnitude,6)
 	if length>.2 then

@@ -244,7 +244,14 @@ remote.OnServerInvoke = function(player, action, request)
 		local slot=request.Slot
 		local old=inv.equipped[slot]
 		local incoming=action=="Equip" and type(request.Id)=="string" and Items.Get(request.Id) or nil
-		if action=="Equip" and (not incoming or Containers.GetLocation(incoming.Id)~=inv.container or Definitions[incoming.DefinitionId].EquipmentSlot~=slot) then return snapshot(inv,"Invalid equipment") end
+		if action=="Equip" then
+			local def=incoming and Definitions[incoming.DefinitionId]
+			if not def or Containers.GetLocation(incoming.Id)~=inv.container then return snapshot(inv,"Equipment must be in personal storage") end
+			-- Preserve the original backpack container contract, including legacy definitions.
+			if slot=="Backpack" then
+				if def.ContainerType~="StandardBackpack" then return snapshot(inv,"Invalid backpack") end
+			elseif def.EquipmentSlot~=slot then return snapshot(inv,"Invalid equipment") end
+		end
 		if action=="Unequip" and not old then return snapshot(inv,"Slot empty") end
 		local positions=Containers.GetPositions(inv.container)
 		if incoming then positions[incoming.Id]=nil end
@@ -254,6 +261,8 @@ remote.OnServerInvoke = function(player, action, request)
 			positions[old]=p
 		end
 		if not Containers.Replace(inv.container,positions) then return snapshot(inv,"Invalid placement") end
+		if slot=="Backpack" and old==inv.inspect then inv.inspect=nil end
+		if slot=="Backpack" and incoming and incoming.Id==inv.inspect then inv.inspect=nil end
 		inv.equipped[slot]=incoming and incoming.Id or nil
 		player:SetAttribute("Equipment_"..slot,incoming and incoming.DefinitionId or "")
 		if slot=="Backpack" then

@@ -5,11 +5,13 @@ local gui=script.Parent
 local toggle=Instance.new("TextButton")
 toggle.Name="DiagnosticsToggle"
 local function updateHint()
-	toggle.Text = input.PreferredInput == Enum.PreferredInput.KeyboardAndMouse and "Diagnostics  [J]" or "QA diagnostics"
+	local mobile=input.PreferredInput==Enum.PreferredInput.Touch
+	toggle.Text=mobile and "QA" or "Diagnostics  [J]"
+	toggle.Size=mobile and UDim2.fromOffset(36,30) or UDim2.fromOffset(148,48)
+	toggle.BackgroundTransparency=mobile and .65 or 0
 end
 updateHint()
 input:GetPropertyChangedSignal("PreferredInput"):Connect(updateHint)
-toggle.Size=UDim2.fromOffset(148,48)
 toggle.Position=UDim2.fromOffset(8,8)
 toggle.BackgroundColor3=Color3.fromRGB(40,50,55)
 toggle.TextColor3=Color3.new(1,1,1)

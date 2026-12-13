@@ -23,11 +23,14 @@ end
 local function holsterContainer(inv)
 	return inv.equipped.Holster and Bags.Get(inv.equipped.Holster)
 end
+local function slingContainer(inv)
+	return inv.equipped.Sling and Bags.Get(inv.equipped.Sling)
+end
 local function carriedHoldable(inv,id)
 	if type(id)~="string" then return nil end
 	local item=Items.Get(id)
 	local location=Containers.GetLocation(id)
-	if not item or not location or (location~=inv.container and location~=bagContainer(inv) and location~=holsterContainer(inv)) then return nil end
+	if not item or not location or (location~=inv.container and location~=bagContainer(inv) and location~=holsterContainer(inv) and location~=slingContainer(inv)) then return nil end
 	local d=Definitions[item.DefinitionId]
 	if d and d.HoldType then return d end
 end
@@ -37,8 +40,16 @@ local function sidearmId(inv)
 	local pistol=contents and contents.Items[1]
 	return pistol and pistol.Id
 end
+local function primaryId(inv)
+	local storage=slingContainer(inv)
+	local contents=storage and Containers.Snapshot(storage)
+	return contents and contents.Items[1] and contents.Items[1].Id
+end
+local function dedicated(inv,id)
+	return id~=nil and (id==sidearmId(inv) or id==primaryId(inv))
+end
 local function shortcutHoldable(inv,id)
-	if id==sidearmId(inv) then return nil end
+	if dedicated(inv,id) then return nil end
 	return carriedHoldable(inv,id)
 end
 local function refreshSidearm(inv)
@@ -48,6 +59,10 @@ local function refreshSidearm(inv)
 	inv.player:SetAttribute("SMSidearmId",pistol and pistol.Id or "")
 	inv.player:SetAttribute("SMSidearmName",pistol and Definitions[pistol.DefinitionId].Name or "")
 	GearVisuals.SetSidearm(inv.player.Character,pistol and pistol.Id~=inv.held and pistol.DefinitionId or nil)
+	local rifle=Items.Get(primaryId(inv))
+	inv.player:SetAttribute("SMPrimaryId",rifle and rifle.Id or "")
+	inv.player:SetAttribute("SMPrimaryName",rifle and Definitions[rifle.DefinitionId].Name or "")
+	GearVisuals.SetPrimary(inv.player.Character,rifle and rifle.Id~=inv.held and rifle.DefinitionId or nil)
 end
 local function publishHeld(inv)
 	local d=carriedHoldable(inv,inv.ready)
@@ -79,7 +94,7 @@ local function reconcileHeld(inv)
 		if inv.hotbar[slot] and not shortcutHoldable(inv,inv.hotbar[slot]) then inv.hotbar[slot]=nil;changed=true end
 	end
 	if changed then publishHeld(inv) end
-	if inv.ready and (not carriedHoldable(inv,inv.ready) or (inv.ready~=sidearmId(inv) and not assigned(inv,inv.ready))) then
+	if inv.ready and (not carriedHoldable(inv,inv.ready) or (not dedicated(inv,inv.ready) and not assigned(inv,inv.ready))) then
 		inv.ready=nil
 		holster(inv)
 	elseif inv.held and (inv.held~=inv.ready or not Held.CanDraw(inv.player.Character) or not inv.player.Character:FindFirstChild("SMHeldItem")) then
@@ -93,7 +108,7 @@ local function assignSlot(inv,slot,id)
 	inv.hotbar[slot]=id
 	-- Clear or replace the active shortcut without leaving an orphaned held item.
 	-- Moving the same item between slots preserves its drawn state.
-	if inv.ready and (inv.ready~=sidearmId(inv) and not assigned(inv,inv.ready)) then
+	if inv.ready and (not dedicated(inv,inv.ready) and not assigned(inv,inv.ready)) then
 		inv.ready=nil
 		holster(inv)
 	else
@@ -107,7 +122,7 @@ local function drawHeld(inv,id)
 	if inv.held==id then holster(inv);return true end
 	local alreadyAssigned=false
 	for i=1,5 do if inv.hotbar[i]==id then alreadyAssigned=true end end
-	if id~=sidearmId(inv) and not alreadyAssigned then
+	if not dedicated(inv,id) and not alreadyAssigned then
 		local slot=1
 		for i=1,5 do if not inv.hotbar[i] then slot=i;break end end
 		assignSlot(inv,slot,id)
@@ -144,7 +159,7 @@ local function inspected(inv)
 	inv.inspect=nil
 end
 local function accessible(inv,id)
-	return id~=nil and (id==inv.container or id==bagContainer(inv) or id==holsterContainer(inv) or id==inspected(inv))
+	return id~=nil and (id==inv.container or id==bagContainer(inv) or id==holsterContainer(inv) or id==slingContainer(inv) or id==inspected(inv))
 end
 local function changed(inv,source,dest)
 	inv.revision+=1
@@ -178,6 +193,8 @@ local function snapshot(inv, reason)
 	if bag then result.Backpack=Containers.Snapshot(bag) end
 	local holsterStorage=holsterContainer(inv)
 	if holsterStorage then result.Holster=Containers.Snapshot(holsterStorage) end
+	local slingStorage=slingContainer(inv)
+	if slingStorage then result.Sling=Containers.Snapshot(slingStorage) end
 	local carried=result.Weight
 	for _,item in ipairs(result.Items) do
 		local storage=Bags.Get(item.Id)
@@ -186,6 +203,7 @@ local function snapshot(inv, reason)
 	for _,item in pairs(equipped) do carried+=Items.GetWeight(item.Id) end
 	if result.Backpack then carried+=result.Backpack.Weight end
 	if result.Holster then carried+=result.Holster.Weight end
+	if result.Sling then carried+=result.Sling.Weight end
 	result.CarriedWeight=carried
 	result.Revision=inv.revision
 	result.Error=reason
@@ -220,7 +238,7 @@ local function setup(player)
 		if item then inv.equipped[slot]=item.Id end
 	end
 	if QA then
-		for _, entry in ipairs({{"armor_carrier",1},{"backpack",1},{"pistol_holster",1},{"weapon_sling",1},{"test_pistol",1},{"test_pistol",1},{"flashlight",1},{"bandage",5},{"bandage",2},{"test_magazine",1},{"test_ammunition",40},{"alternate_bottom",1},{"medkit",1},{"water_bottle",1},{"test_ammunition",20}}) do
+		for _, entry in ipairs({{"test_rifle",1},{"weapon_sling",1},{"pistol_holster",1},{"test_pistol",1},{"test_pistol",1},{"flashlight",1},{"armor_carrier",1},{"backpack",1},{"bandage",5},{"bandage",2},{"test_magazine",1},{"test_ammunition",40},{"alternate_bottom",1},{"medkit",1},{"water_bottle",1},{"test_ammunition",20}}) do
 			local item = Items.Create(entry[1],entry[2])
 			local positions=Containers.GetPositions(inv.container)
 			local p=Containers.FindFree(inv.container,item)
@@ -316,7 +334,7 @@ remote.OnServerInvoke = function(player, action, request)
 		if slot=="Backpack" and old==inv.inspect then inv.inspect=nil end
 		if incoming and incoming.Id==inv.inspect then inv.inspect=nil end
 		inv.equipped[slot]=incoming and incoming.Id or nil
-		if slot=="Holster" then
+		if slot=="Holster" or slot=="Sling" then
 			reconcileHeld(inv)
 			refreshSidearm(inv)
 		end
@@ -370,17 +388,20 @@ remote.OnServerInvoke = function(player, action, request)
 	local item=Items.Get(id)
 	if not item then return snapshot(inv,"Missing item") end
 	local affectedDest
-	if action=="RemoveFromHolster" then
-		if source~=holsterContainer(inv) then return snapshot(inv,"Item is not in equipped holster") end
+	if action=="RemoveFromHolster" or action=="RemoveFromSling" then
+		local storage=action=="RemoveFromSling" and slingContainer(inv) or nil
+		if action=="RemoveFromHolster" then storage=holsterContainer(inv) end
+		if source~=storage then return snapshot(inv,"Item is not in equipped weapon storage") end
 		local p=Containers.FindFree(inv.container,item)
 		if not p or not Containers.Transfer(source,inv.container,id,p.X,p.Y,p.Rotated) then return snapshot(inv,"No room in personal storage") end
 		affectedDest=inv.container
-	elseif action=="StoreInHolster" then
-		local dest=holsterContainer(inv)
-		if not dest then return snapshot(inv,"Equip a holster first") end
+	elseif action=="StoreInHolster" or action=="StoreInSling" then
+		local dest=action=="StoreInSling" and slingContainer(inv) or nil
+		if action=="StoreInHolster" then dest=holsterContainer(inv) end
+		if not dest then return snapshot(inv,"Equip matching weapon storage first") end
 		if source==dest then return snapshot(inv) end
 		local p=Containers.FindFree(dest,item)
-		if not p or not Containers.Transfer(source,dest,id,p.X,p.Y,p.Rotated) then return snapshot(inv,"Holster occupied or incompatible item") end
+		if not p or not Containers.Transfer(source,dest,id,p.X,p.Y,p.Rotated) then return snapshot(inv,"Weapon storage occupied or incompatible item") end
 		affectedDest=dest
 		if inv.held==id then holster(inv) end
 	elseif action=="QuickTransfer" then
@@ -546,12 +567,12 @@ remote.OnServerInvoke = function(player, action, request)
 		end
 	else return snapshot(inv,"Unknown action") end
 	changed(inv,source,affectedDest)
-	if source==holsterContainer(inv) and affectedDest~=source and inv.ready==id then
+	if (source==holsterContainer(inv) or source==slingContainer(inv)) and affectedDest~=source and inv.ready==id then
 		inv.ready=nil
 		holster(inv)
 	end
 	-- Remove legacy shortcuts when a pistol enters its dedicated equipment storage.
-	if affectedDest and affectedDest==holsterContainer(inv) and source~=affectedDest then
+	if affectedDest and (affectedDest==holsterContainer(inv) or affectedDest==slingContainer(inv)) and source~=affectedDest then
 		if inv.held==id then holster(inv) end
 		reconcileHeld(inv)
 	end
@@ -571,6 +592,9 @@ heldRemote.OnServerEvent:Connect(function(player,action,slot)
 		if id then drawHeld(inv,id) end
 	elseif action=="Sidearm" then
 		local id=sidearmId(inv)
+		if id then drawHeld(inv,id) end
+	elseif action=="Primary" then
+		local id=primaryId(inv)
 		if id then drawHeld(inv,id) end
 	elseif action=="Use" and inv.held then
 		local d=carriedHoldable(inv,inv.held)

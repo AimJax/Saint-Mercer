@@ -24,6 +24,7 @@ local slots={}
 local keys={Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four,Enum.KeyCode.Five}
 local use=button("Use",UDim2.fromOffset(88,44),UDim2.new(.5,0,1,-80))
 local sidearm=button("Sidearm",UDim2.fromOffset(120,32),UDim2.new(.5,0,1,-72))
+local primary=button("Primary",UDim2.fromOffset(120,32),UDim2.new(.5,0,1,-72))
 local function touch() return UIS.TouchEnabled and UIS.PreferredInput==Enum.PreferredInput.Touch end
 local function action(name,slot)
 	if inventory.Enabled or UIS:GetFocusedTextBox() then return end
@@ -56,7 +57,17 @@ local function refresh()
 	sidearm.Text=(touch() and "SIDEARM" or "Q  |  SIDEARM").."\n"..pistolName
 	-- Match hotbar active tint: highlighted means drawn.
 	sidearm.Active=not editing
-	use.Position=UDim2.new(.5,0,1,sidearm.Visible and (touch() and -120 or -108) or -80)
+	local rifle=player:GetAttribute("SMPrimaryId") or ""
+	primary.Visible=not editing and rifle~=""
+	primary.Size=sidearm.Size;primary.TextSize=11
+	primary.Text=(touch() and "PRIMARY" or "E  |  PRIMARY").."\n"..(player:GetAttribute("SMPrimaryName") or "")
+	primary.BackgroundColor3=rifle~="" and rifle==held and Theme.Active or Theme.Button
+	primary.Active=not editing
+	local both=sidearm.Visible and primary.Visible
+	local offset=(sidearm.Size.X.Offset+4)/2
+	sidearm.Position=UDim2.new(.5,both and -offset or 0,1,-72)
+	primary.Position=UDim2.new(.5,both and offset or 0,1,-72)
+	use.Position=UDim2.new(.5,0,1,(sidearm.Visible or primary.Visible) and (touch() and -120 or -108) or -80)
 	use.Visible=not editing and kind=="Flashlight"
 	use.Text=touch() and "Toggle light" or "[L] Light"
 end
@@ -79,13 +90,19 @@ CAS:BindActionAtPriority("SMHeldSidearm",function(_,state)
 	if state==Enum.UserInputState.Begin then action("Sidearm") end
 	return Enum.ContextActionResult.Sink
 end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.Q)
+primary.Activated:Connect(function() action("Primary") end)
+CAS:BindActionAtPriority("SMHeldPrimary",function(_,state)
+	if inventory.Enabled or UIS:GetFocusedTextBox() or (player:GetAttribute("SMPrimaryId") or "")=="" then return Enum.ContextActionResult.Pass end
+	if state==Enum.UserInputState.Begin then action("Primary") end
+	return Enum.ContextActionResult.Sink
+end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.E)
 use.Activated:Connect(function() action("Use") end)
 CAS:BindActionAtPriority("SMHeldUse",function(_,state)
 	if inventory.Enabled or UIS:GetFocusedTextBox() or player:GetAttribute("SMHeldKind")~="Flashlight" then return Enum.ContextActionResult.Pass end
 	if state==Enum.UserInputState.Begin then action("Use") end
 	return Enum.ContextActionResult.Sink
 end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.L)
-for _,attribute in ipairs({"SMHeldId","SMHeldKind","SMSidearmId","SMSidearmName"}) do player:GetAttributeChangedSignal(attribute):Connect(refresh) end
+for _,attribute in ipairs({"SMHeldId","SMHeldKind","SMSidearmId","SMSidearmName","SMPrimaryId","SMPrimaryName"}) do player:GetAttributeChangedSignal(attribute):Connect(refresh) end
 inventory:GetPropertyChangedSignal("Enabled"):Connect(refresh)
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(refresh)
 UIS:GetPropertyChangedSignal("PreferredInput"):Connect(refresh)

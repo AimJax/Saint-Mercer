@@ -20,37 +20,56 @@ local function button(name,size,position)
 	local stroke=Instance.new("UIStroke");stroke.Color=Theme.Line;stroke.Transparency=.4;stroke.Parent=b
 	return b
 end
-local ready=button("ReadyItem",UDim2.fromOffset(156,48),UDim2.new(.5,0,1,-18))
-local use=button("Use",UDim2.fromOffset(76,48),UDim2.new(.5,126,1,-18))
+local slots={}
+local keys={Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four,Enum.KeyCode.Five}
+local use=button("Use",UDim2.fromOffset(88,44),UDim2.new(.5,0,1,-80))
 local function touch() return UIS.TouchEnabled and UIS.PreferredInput==Enum.PreferredInput.Touch end
+local function action(name,slot)
+	if inventory.Enabled or UIS:GetFocusedTextBox() then return end
+	remote:FireServer(name,slot)
+end
 local function refresh()
-	local name=player:GetAttribute("SMReadyItem") or ""
-	local held=player:GetAttribute("SMHeldItem") or ""
+	local held=player:GetAttribute("SMHeldId") or ""
 	local kind=player:GetAttribute("SMHeldKind") or ""
-	gui.Enabled=not inventory.Enabled
-	ready.Visible=name~=""
-	ready.BackgroundColor3=held~="" and Theme.Active or Theme.Button
-	ready.Text=(touch() and "" or "[1] ")..name.."\n"..(held~="" and "Holster" or "Draw")
-	use.Visible=held~="" and kind=="Flashlight"
+	gui.Enabled=true
+	local editing=inventory.Enabled
+	gui.DisplayOrder=editing and 17 or 5
+	local width=math.min(68,math.max(44,(gui.AbsoluteSize.X-40)/5-4))
+	for i,b in ipairs(slots) do
+		local id=player:GetAttribute("SMHotbarId"..i) or ""
+		local name=player:GetAttribute("SMHotbarName"..i) or ""
+		b.Size=UDim2.fromOffset(width,56)
+		b.Position=UDim2.new(.5,(i-3)*(width+4),1,-12)
+		b.BackgroundColor3=id~="" and id==held and Theme.Active or Theme.Button
+		b.Text=tostring(i).."\n"..(name~="" and name or "+")
+		b.TextSize=11
+		b.Visible=true
+		b.Active=not editing
+	end
+	use.Visible=not editing and kind=="Flashlight"
 	use.Text=touch() and "Toggle light" or "[L] Light"
 end
-local function action(name)
-	if inventory.Enabled or UIS:GetFocusedTextBox() then return end
-	remote:FireServer(name)
+for i=1,5 do
+	local b=button("HotbarSlot"..i,UDim2.fromOffset(68,56),UDim2.new(.5,(i-3)*72,1,-12))
+	slots[i]=b
+	b.Activated:Connect(function() action("Slot",i) end)
+	CAS:BindActionAtPriority("SMHeldSlot"..i,function(_,state)
+		if inventory.Enabled or UIS:GetFocusedTextBox() then return Enum.ContextActionResult.Pass end
+		if state==Enum.UserInputState.Begin then action("Slot",i) end
+		return Enum.ContextActionResult.Sink
+	end,false,Enum.ContextActionPriority.High.Value+2,keys[i])
+	for _,prefix in ipairs({"SMHotbarId","SMHotbarName"}) do
+		player:GetAttributeChangedSignal(prefix..i):Connect(refresh)
+	end
 end
-ready.Activated:Connect(function() action("Toggle") end)
 use.Activated:Connect(function() action("Use") end)
-CAS:BindActionAtPriority("SMHeldToggle",function(_,state)
-	if inventory.Enabled or UIS:GetFocusedTextBox() or (player:GetAttribute("SMReadyItem") or "")=="" then return Enum.ContextActionResult.Pass end
-	if state==Enum.UserInputState.Begin then action("Toggle") end
-	return Enum.ContextActionResult.Sink
-end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.One)
 CAS:BindActionAtPriority("SMHeldUse",function(_,state)
 	if inventory.Enabled or UIS:GetFocusedTextBox() or player:GetAttribute("SMHeldKind")~="Flashlight" then return Enum.ContextActionResult.Pass end
 	if state==Enum.UserInputState.Begin then action("Use") end
 	return Enum.ContextActionResult.Sink
 end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.L)
-for _,attribute in ipairs({"SMReadyItem","SMHeldItem","SMHeldKind"}) do player:GetAttributeChangedSignal(attribute):Connect(refresh) end
+for _,attribute in ipairs({"SMHeldId","SMHeldKind"}) do player:GetAttributeChangedSignal(attribute):Connect(refresh) end
 inventory:GetPropertyChangedSignal("Enabled"):Connect(refresh)
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(refresh)
 UIS:GetPropertyChangedSignal("PreferredInput"):Connect(refresh)
 refresh()

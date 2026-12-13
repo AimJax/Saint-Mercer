@@ -6,12 +6,18 @@ local player = Players.LocalPlayer
 local config = require(ReplicatedStorage:WaitForChild("AnimationConfig"))
 local footsteps = require(script.Parent:WaitForChild("FootstepController"))
 local CharacterState = require(script.Parent:WaitForChild("CharacterState"))
+local Weapon = require(script.Parent:WaitForChild("WeaponState"))
+local Input = require(script.Parent:WaitForChild("InputController"))
 local muteConnection
 local markerConnections = {}
 local character
 local humanoid
 local root
 local tracks = {}
+local aimTracks = {}
+local aimWeights = {}
+local aimDominant
+local aimWasMoving = false
 local current
 local currentName
 local generation = 0
@@ -36,7 +42,22 @@ local groundedY
 local departureY
 local voluntaryJump = false
 
+local function stopAim(fade)
+	for name,track in pairs(aimTracks) do
+		if aimWeights[name] then
+			track:Stop(fade or config.FadeTime)
+			aimWeights[name]=nil
+		end
+	end
+	aimDominant=nil
+	aimWasMoving=false
+end
+
 local function cleanup(restoreDefault)
+	stopAim(0)
+	for _,track in pairs(aimTracks) do track:Destroy() end
+	table.clear(aimTracks)
+	table.clear(aimWeights)
 	ready = false
 	fallSpeed = 0
 	voluntaryJump = false
@@ -63,6 +84,7 @@ local function cleanup(restoreDefault)
 end
 
 local function play(name, rate)
+	if aimWasMoving then stopAim() end
 	if humanoid and humanoid:GetAttribute("SMRagdolled") == true then return end
 	local track = tracks[name]
 	if not track then return end
@@ -76,6 +98,117 @@ local function play(name, rate)
 	elseif track.Looped then
 		track:Play(config.FadeTime, 1, rate or 1)
 	end
+end
+
+local aimSources={
+	Forward="Walk", Backward="Walk",
+	Left="AimStrafeLeft", Right="AimStrafeRight",
+	CrouchForward="CrouchWalk", CrouchBackward="CrouchWalk",
+}
+local function loadAimTracks(animator,model)
+	for name,source in pairs(aimSources) do
+		local entry=config[source]
+		if not entry then continue end
+		local animation=Instance.new("Animation")
+		animation.AnimationId="rbxassetid://"..entry.Id
+		local ok,track=pcall(function() return animator:LoadAnimation(animation) end)
+		animation:Destroy()
+		if ok and track then
+			track.Looped=true
+			track.Priority=Enum.AnimationPriority.Movement
+			aimTracks[name]=track
+			local directionName=name
+			for _,foot in ipairs({"LeftFoot","RightFoot"}) do
+				local contactFoot=foot
+				table.insert(markerConnections,track:GetMarkerReachedSignal(contactFoot.."step"):Connect(function()
+					if not ready or not aimWasMoving or aimDominant~=directionName or not aimWeights[directionName] then return end
+					if not humanoid or humanoid.Health<=0 or humanoid:GetAttribute("SMRagdolled")==true or not Weapon.IsAiming() or not Input.CanLook() then return end
+					if humanoid.MoveDirection.Magnitude<=.05 or humanoid.FloorMaterial==Enum.Material.Air then return end
+					local now=os.clock()
+					if now-lastStepAt<.12 then return end
+					lastStepAt=now
+					footsteps.Play(model,contactFoot,false)
+				end))
+			end
+		else
+			warn("[AimLocomotion] Optional clip failed:",name)
+		end
+	end
+end
+
+local function aimTrackReady(name)
+	local track=aimTracks[name]
+	return track and track.Length>0
+end
+
+local function updateAim(dt,horizontal)
+	if not Weapon.IsAiming() or not Input.CanLook() or humanoid.MoveDirection.Magnitude<=.05 or horizontal<.35 then
+		return false
+	end
+	local direction=root.CFrame:VectorToObjectSpace(humanoid.MoveDirection)
+	local crouched=humanoid:GetAttribute("SMCrouched")==true
+	local forward=-direction.Z
+	local side=direction.X
+	local longitudinal=crouched and (forward<-.05 and "CrouchBackward" or "CrouchForward") or (forward<0 and "Backward" or "Forward")
+	if not aimTrackReady(longitudinal) then return false end
+	local weights={}
+	-- No crouch-strafe asset is installed yet; keep the crouch gait instead of standing up.
+	if crouched then
+		weights[longitudinal]=1
+	else
+		local lateral=side<0 and "Left" or "Right"
+		local sum=math.abs(forward)+math.abs(side)
+		if sum<.001 then return false end
+		if aimTrackReady(lateral) then
+			weights[longitudinal]=math.abs(forward)/sum
+			weights[lateral]=math.abs(side)/sum
+		else
+			weights[longitudinal]=1
+		end
+	end
+	if current then current:Stop(config.FadeTime);current=nil;currentName=nil end
+	aimWasMoving=true
+	-- Keep the previous dominant track near diagonal ties to prevent marker ownership flicker.
+	local best,bestWeight=longitudinal,weights[longitudinal] or 0
+	for _,name in ipairs({"Forward","Backward","Left","Right","CrouchForward","CrouchBackward"}) do
+		local weight=weights[name] or 0
+		if weight>bestWeight then best,bestWeight=name,weight end
+	end
+	if not aimDominant or (weights[aimDominant] or 0)<.015 or bestWeight-(weights[aimDominant] or 0)>.08 then
+		aimDominant=best
+	end
+	-- Synchronize newly introduced directions to the current cycle before fading in.
+	local phase=0
+	local strongest=0
+	for name,weight in pairs(aimWeights) do
+		local track=aimTracks[name]
+		if track and track.IsPlaying and track.Length>0 and weight>strongest then
+			strongest=weight
+			phase=track.TimePosition/track.Length
+			if name=="Backward" or name=="CrouchBackward" then phase=1-phase end
+		end
+	end
+	for name,track in pairs(aimTracks) do
+		local weight=weights[name] or 0
+		if weight>.015 then
+			local entry=config[aimSources[name]]
+			local reverse=name=="Backward" or name=="CrouchBackward"
+			local rate=math.clamp(smoothedSpeed/entry.ReferenceSpeed*(entry.PlaybackMultiplier or 1),.05,1.8)
+			if reverse then rate=-rate end
+			if not aimWeights[name] or not track.IsPlaying then
+				track:Play(config.FadeTime,weight,rate)
+				track.TimePosition=math.clamp((reverse and 1-phase or phase)*track.Length,0,math.max(0,track.Length-.001))
+			elseif math.abs(weight-aimWeights[name])>.015 then
+				track:AdjustWeight(weight,.12)
+			end
+			track:AdjustSpeed(rate)
+			aimWeights[name]=weight
+		elseif aimWeights[name] then
+			track:Stop(config.FadeTime)
+			aimWeights[name]=nil
+		end
+	end
+	return true
 end
 
 local function bind(model)
@@ -142,6 +275,7 @@ local function bind(model)
 	end
 
 	tracks = loaded
+	loadAimTracks(animator,model)
 	footsteps.Prepare(model)
 	muteConnection = footsteps.MuteDefault(model)
 	for _, name in ipairs({"Walk", "Sprint", "CrouchWalk"}) do
@@ -149,7 +283,7 @@ local function bind(model)
 		for _, foot in ipairs({"LeftFoot", "RightFoot"}) do
 			table.insert(markerConnections, track:GetMarkerReachedSignal(foot .. "step"):Connect(function()
 				local gui = player.PlayerGui:FindFirstChild("Wardrobe")
-				if ready and current == track and not (gui and gui.Enabled) then
+				if ready and current == track and not aimWasMoving and not Input.IsInventoryOpen() and not (gui and gui.Enabled) then
 					local now = os.clock()
 					if now - lastStepAt < 0.12 then return end
 					lastStepAt = now
@@ -225,7 +359,7 @@ local function bind(model)
 		cleanup(false)
 	end)
 	ready = true
-	print("[Animation] Controller ready: 9 clips loaded")
+	print("[Animation] Controller ready: 9 base clips loaded; optional aiming locomotion initialized")
 end
 
 RunService.PreSimulation:Connect(function()
@@ -254,6 +388,7 @@ RunService.Heartbeat:Connect(function(dt)
 
 	local resolved = CharacterState.Resolve(humanoid, false, now)
 	if CharacterState.SuspendsAnimation(resolved) then
+		stopAim()
 		if current then current:Stop(config.FadeTime); current = nil; currentName = nil end
 	elseif state == Enum.HumanoidStateType.Climbing then
 		play("Climb", math.clamp(math.abs(velocity.Y) / config.Climb.ReferenceSpeed, 0, 2))
@@ -285,9 +420,11 @@ RunService.Heartbeat:Connect(function(dt)
 	else
 		landingUntil = 0
 		local gui = player.PlayerGui:FindFirstChild("Wardrobe")
-		local wardrobeOpen = gui and gui:IsA("ScreenGui") and gui.Enabled
+		local wardrobeOpen = (gui and gui:IsA("ScreenGui") and gui.Enabled) or Input.IsInventoryOpen()
 		local target = humanoid:GetAttribute("SMTargetSpeed") or 0
 		local moving = target > 0 and humanoid.MoveDirection.Magnitude > 0.05
+		if resolved=="Grounded" and not wardrobeOpen and moving and updateAim(dt,horizontal) then return end
+		if aimWasMoving then stopAim() end
 		local locomotion = currentName == "Walk" or currentName == "Sprint"
 		local desiredRun = target >= config.RunThreshold
 		if not moving and locomotion then desiredRun = currentName == "Sprint" end

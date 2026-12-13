@@ -23,7 +23,7 @@ local function allowed()
 	local char=player.Character
 	local h=char and char:FindFirstChildOfClass("Humanoid")
 	local profile=Profiles[player:GetAttribute("SMHeldWeaponProfile") or ""]
-	return profile and Input.CanLook() and Weapon.IsAiming() and State.Resolve(h,false,os.clock())=="Grounded",profile
+	return profile and char and char:FindFirstChild("SMHeldItem") and Input.CanLook() and Weapon.IsAiming() and State.Resolve(h,false,os.clock())=="Grounded",profile
 end
 local function request()
 	local ok,profile=allowed()
@@ -75,8 +75,7 @@ end
 -- Aim and recoil share one additive layer, preserving the authored arm pose.
 local impulses={}
 local applied={}
-local aimAngle=0
-local aimCharacter
+local poseStates=setmetatable({},{__mode="k"})
 local function removeOffsets()
 	for joint,offset in pairs(applied) do
 		if joint.Parent then joint.Transform=joint.Transform*offset:Inverse() end
@@ -103,12 +102,32 @@ local function childFrame(parent,joint)
 	return parent*c0*joint.Transform*c1:Inverse()
 end
 local reported=setmetatable({},{__mode="k"})
-local function motor(char,name)
+local jointNames={RightShoulder=true,LeftShoulder=true,RightElbow=true,RightWrist=true}
+local function getRig(char,state)
+	local rig=state.rig
+	if rig then
+		local valid=true
+		for name in pairs(jointNames) do
+			if not rig[name] or not rig[name]:IsDescendantOf(char) or not jointFrames(rig[name]) then valid=false;break end
+		end
+		if valid then return rig end
+		state.rig=nil
+	end
+	if os.clock()<(state.nextSearch or 0) then return end
+	state.nextSearch=os.clock()+.5
+	rig={}
 	for _,j in ipairs(char:GetDescendants()) do
-		if j.Name==name and (j:IsA("Motor6D") or j:IsA("AnimationConstraint")) and jointFrames(j) then
-			return j
+		if jointNames[j.Name] and (j:IsA("Motor6D") or j:IsA("AnimationConstraint")) and jointFrames(j) then rig[j.Name]=j end
+	end
+	for name in pairs(jointNames) do
+		if not rig[name] then
+			if not reported[char] then reported[char]=true;warn("[WeaponAim] Missing arm joint:",name) end
+			return
 		end
 	end
+	state.rig=rig
+	print("[WeaponAim] Arm joints ready:",rig.RightShoulder.ClassName)
+	return rig
 end
 local function apply(joint,rotation)
 	local base=jointWorld(joint)
@@ -133,26 +152,20 @@ RunService.PreSimulation:Connect(function(dt)
 		local root=char and char:FindFirstChild("HumanoidRootPart")
 		local localPlayer=shooter==player
 		local aiming=localPlayer and Weapon.IsAiming() and Input.CanLook() or not localPlayer and shooter:GetAttribute("SMWeaponState")=="Aiming"
-		if localPlayer and aimCharacter~=char then aimCharacter=char;aimAngle=0 end
-		if not aiming or not root or not h or h.Health<=0 or h:GetAttribute("SMRagdolled") or shooter:GetAttribute("SMHeldKind")~="Pistol" then
-			if localPlayer then aimAngle=0 end
+		local state=poseStates[shooter]
+		if not char or not root or not h or h.Health<=0 or h:GetAttribute("SMRagdolled") or shooter:GetAttribute("SMHeldKind")~="Pistol" then
+			poseStates[shooter]=nil
 			continue
 		end
-		local right=motor(char,"RightShoulder")
-		local left=motor(char,"LeftShoulder")
-		local elbow=motor(char,"RightElbow")
-		local wrist=motor(char,"RightWrist")
-		if not right or not left or not elbow or not wrist then
-			if not reported[char] then
-				reported[char]=true
-				warn("[WeaponAim] Missing arm joints:",right,left,elbow,wrist)
-			end
-			continue
+		if not state or state.character~=char then
+			state={character=char,angle=0,blend=0}
+			poseStates[shooter]=state
 		end
-		if not reported[char] then
-			reported[char]=true
-			print("[WeaponAim] Arm joints ready:",right.ClassName,left.ClassName,elbow.ClassName,wrist.ClassName)
-		end
+		state.blend+=((aiming and 1 or 0)-state.blend)*(1-math.exp(-(aiming and 24 or 18)*dt))
+		if not aiming and state.blend<.005 then state.angle=0;state.blend=0;continue end
+		local rig=getRig(char,state)
+		if not rig then continue end
+		local right,left,elbow,wrist=rig.RightShoulder,rig.LeftShoulder,rig.RightElbow,rig.RightWrist
 		local parent=jointFrames(right)
 		local hand=childFrame(childFrame(childFrame(parent.CFrame,right),elbow),wrist)
 		local forward=hand:VectorToWorldSpace(Vector3.new(0,-1,0))
@@ -168,12 +181,11 @@ RunService.PreSimulation:Connect(function(dt)
 			desired=shooter:GetAttribute("SMAimPitch") or 0
 		end
 		local angle=math.clamp(desired-basePitch,-math.rad(75),math.rad(75))
-		if localPlayer then
-			aimAngle+=(angle-aimAngle)*(1-math.exp(-28*dt))
-			angle=aimAngle
+		if aiming then
+			state.angle+=(angle-state.angle)*(1-math.exp(-(localPlayer and 28 or 16)*dt))
 		end
 		local recoil=impulses[shooter]
-		angle+=math.rad(recoil and recoil.amount or 0)
+		angle=(state.angle+math.rad(recoil and recoil.amount or 0))*state.blend
 		local pivot=(jointWorld(right).Position+jointWorld(left).Position)*.5
 		local rotation=CFrame.new(pivot)*CFrame.fromAxisAngle(axis,angle)*CFrame.new(-pivot)
 		apply(right,rotation)
@@ -191,7 +203,7 @@ RunService.Heartbeat:Connect(function()
 	lastPose=os.clock()
 	stanceRemote:FireServer(id,"AimPose",math.asin(math.clamp(camera.CFrame.LookVector.Y,-1,1)))
 end)
-Players.PlayerRemoving:Connect(function(shooter) impulses[shooter]=nil end)
+Players.PlayerRemoving:Connect(function(shooter) impulses[shooter]=nil;poseStates[shooter]=nil end)
 remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,material)
 	local profile=Profiles[key]
 	if not profile then return end

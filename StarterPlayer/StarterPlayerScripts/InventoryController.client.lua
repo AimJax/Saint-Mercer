@@ -579,7 +579,7 @@ render=function()
 	if not data then return end
 	local bag=data.Backpack
 	local inspected=data.Inspected
-	status.Text="PERSONAL STORAGE"
+	status.Text=string.format("PERSONAL STORAGE   |   %.2f kg   |   %d x %d",data.Weight,data.Width,data.Height)
 	grid.Position=UDim2.fromOffset(0,0)
 	grid.Size=UDim2.fromOffset(data.Width*cellW,data.Height*cellH)
 	drawSection(grid,data)

@@ -31,17 +31,29 @@ local function carriedHoldable(inv,id)
 	local d=Definitions[item.DefinitionId]
 	if d and d.HoldType then return d end
 end
+local function sidearmId(inv)
+	local storage=holsterContainer(inv)
+	local contents=storage and Containers.Snapshot(storage)
+	local pistol=contents and contents.Items[1]
+	return pistol and pistol.Id
+end
+local function shortcutHoldable(inv,id)
+	if id==sidearmId(inv) then return nil end
+	return carriedHoldable(inv,id)
+end
 local function refreshSidearm(inv)
 	local storage=holsterContainer(inv)
 	local contents=storage and Containers.Snapshot(storage)
 	local pistol=contents and contents.Items[1]
+	inv.player:SetAttribute("SMSidearmId",pistol and pistol.Id or "")
+	inv.player:SetAttribute("SMSidearmName",pistol and Definitions[pistol.DefinitionId].Name or "")
 	GearVisuals.SetSidearm(inv.player.Character,pistol and pistol.Id~=inv.held and pistol.DefinitionId or nil)
 end
 local function publishHeld(inv)
 	local d=carriedHoldable(inv,inv.ready)
 	for slot=1,5 do
 		local id=inv.hotbar[slot]
-		local def=carriedHoldable(inv,id)
+		local def=shortcutHoldable(inv,id)
 		inv.player:SetAttribute("SMHotbarId"..slot,def and id or "")
 		inv.player:SetAttribute("SMHotbarName"..slot,def and def.Name or "")
 	end
@@ -64,10 +76,10 @@ end
 local function reconcileHeld(inv)
 	local changed=false
 	for slot=1,5 do
-		if inv.hotbar[slot] and not carriedHoldable(inv,inv.hotbar[slot]) then inv.hotbar[slot]=nil;changed=true end
+		if inv.hotbar[slot] and not shortcutHoldable(inv,inv.hotbar[slot]) then inv.hotbar[slot]=nil;changed=true end
 	end
 	if changed then publishHeld(inv) end
-	if inv.ready and (not carriedHoldable(inv,inv.ready) or not assigned(inv,inv.ready)) then
+	if inv.ready and (not carriedHoldable(inv,inv.ready) or (inv.ready~=sidearmId(inv) and not assigned(inv,inv.ready))) then
 		inv.ready=nil
 		holster(inv)
 	elseif inv.held and (inv.held~=inv.ready or not Held.CanDraw(inv.player.Character) or not inv.player.Character:FindFirstChild("SMHeldItem")) then
@@ -76,12 +88,12 @@ local function reconcileHeld(inv)
 end
 local function assignSlot(inv,slot,id)
 	if type(slot)~="number" or slot%1~=0 or slot<1 or slot>5 then return false end
-	if id~=nil and not carriedHoldable(inv,id) then return false end
+	if id~=nil and not shortcutHoldable(inv,id) then return false end
 	if id then for i=1,5 do if inv.hotbar[i]==id then inv.hotbar[i]=nil end end end
 	inv.hotbar[slot]=id
 	-- Clear or replace the active shortcut without leaving an orphaned held item.
 	-- Moving the same item between slots preserves its drawn state.
-	if inv.ready and not assigned(inv,inv.ready) then
+	if inv.ready and (inv.ready~=sidearmId(inv) and not assigned(inv,inv.ready)) then
 		inv.ready=nil
 		holster(inv)
 	else
@@ -89,25 +101,13 @@ local function assignSlot(inv,slot,id)
 	end
 	return true
 end
-local function assignFreeHolsterSlot(inv)
-	local storage=holsterContainer(inv)
-	local contents=storage and Containers.Snapshot(storage)
-	local pistol=contents and contents.Items[1]
-	if not pistol or assigned(inv,pistol.Id) then return end
-	for slot=1,5 do
-		if not inv.hotbar[slot] then
-			assignSlot(inv,slot,pistol.Id)
-			return
-		end
-	end
-end
 local function drawHeld(inv,id)
 	local d=carriedHoldable(inv,id)
 	if not d or not Held.CanDraw(inv.player.Character) then return false end
 	if inv.held==id then holster(inv);return true end
 	local alreadyAssigned=false
 	for i=1,5 do if inv.hotbar[i]==id then alreadyAssigned=true end end
-	if not alreadyAssigned then
+	if id~=sidearmId(inv) and not alreadyAssigned then
 		local slot=1
 		for i=1,5 do if not inv.hotbar[i] then slot=i;break end end
 		assignSlot(inv,slot,id)
@@ -318,7 +318,7 @@ remote.OnServerInvoke = function(player, action, request)
 		inv.equipped[slot]=incoming and incoming.Id or nil
 		if slot=="Holster" then
 			reconcileHeld(inv)
-			if incoming then assignFreeHolsterSlot(inv) end
+			refreshSidearm(inv)
 		end
 		player:SetAttribute("Equipment_"..slot,incoming and incoming.DefinitionId or "")
 		if slot=="Backpack" then
@@ -541,10 +541,10 @@ remote.OnServerInvoke = function(player, action, request)
 		end
 	else return snapshot(inv,"Unknown action") end
 	changed(inv,source,affectedDest)
-	-- Auto-assign only on entry, not on snapshots or heartbeat; manual clearing remains respected.
+	-- Remove legacy shortcuts when a pistol enters its dedicated equipment storage.
 	if affectedDest and affectedDest==holsterContainer(inv) and source~=affectedDest then
 		if inv.held==id then holster(inv) end
-		assignFreeHolsterSlot(inv)
+		reconcileHeld(inv)
 	end
 	refreshSidearm(inv)
 	return snapshot(inv)
@@ -559,6 +559,9 @@ heldRemote.OnServerEvent:Connect(function(player,action,slot)
 	if action=="Slot" then
 		if type(slot)~="number" or slot%1~=0 or slot<1 or slot>5 then return end
 		local id=inv.hotbar[slot]
+		if id then drawHeld(inv,id) end
+	elseif action=="Sidearm" then
+		local id=sidearmId(inv)
 		if id then drawHeld(inv,id) end
 	elseif action=="Use" and inv.held then
 		local d=carriedHoldable(inv,inv.held)

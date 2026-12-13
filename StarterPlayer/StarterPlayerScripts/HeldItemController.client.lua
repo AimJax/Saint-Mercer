@@ -23,6 +23,7 @@ end
 local slots={}
 local keys={Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four,Enum.KeyCode.Five}
 local use=button("Use",UDim2.fromOffset(88,44),UDim2.new(.5,0,1,-80))
+local sidearm=button("Sidearm",UDim2.fromOffset(136,48),UDim2.new(.5,0,1,-76))
 local function touch() return UIS.TouchEnabled and UIS.PreferredInput==Enum.PreferredInput.Touch end
 local function action(name,slot)
 	if inventory.Enabled or UIS:GetFocusedTextBox() then return end
@@ -46,6 +47,13 @@ local function refresh()
 		b.Visible=true
 		b.Active=not editing
 	end
+	local pistol=player:GetAttribute("SMSidearmId") or ""
+	local pistolName=player:GetAttribute("SMSidearmName") or ""
+	sidearm.Visible=not editing and pistol~=""
+	sidearm.BackgroundColor3=pistol~="" and pistol==held and Theme.Active or Theme.Button
+	sidearm.Text=(touch() and "" or "[Q] ").."SIDEARM\n"..pistolName..(pistol==held and " · Drawn" or " · Holstered")
+	sidearm.Active=not editing
+	use.Position=UDim2.new(.5,0,1,sidearm.Visible and -132 or -80)
 	use.Visible=not editing and kind=="Flashlight"
 	use.Text=touch() and "Toggle light" or "[L] Light"
 end
@@ -62,13 +70,19 @@ for i=1,5 do
 		player:GetAttributeChangedSignal(prefix..i):Connect(refresh)
 	end
 end
+sidearm.Activated:Connect(function() action("Sidearm") end)
+CAS:BindActionAtPriority("SMHeldSidearm",function(_,state)
+	if inventory.Enabled or UIS:GetFocusedTextBox() or (player:GetAttribute("SMSidearmId") or "")=="" then return Enum.ContextActionResult.Pass end
+	if state==Enum.UserInputState.Begin then action("Sidearm") end
+	return Enum.ContextActionResult.Sink
+end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.Q)
 use.Activated:Connect(function() action("Use") end)
 CAS:BindActionAtPriority("SMHeldUse",function(_,state)
 	if inventory.Enabled or UIS:GetFocusedTextBox() or player:GetAttribute("SMHeldKind")~="Flashlight" then return Enum.ContextActionResult.Pass end
 	if state==Enum.UserInputState.Begin then action("Use") end
 	return Enum.ContextActionResult.Sink
 end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.L)
-for _,attribute in ipairs({"SMHeldId","SMHeldKind"}) do player:GetAttributeChangedSignal(attribute):Connect(refresh) end
+for _,attribute in ipairs({"SMHeldId","SMHeldKind","SMSidearmId","SMSidearmName"}) do player:GetAttributeChangedSignal(attribute):Connect(refresh) end
 inventory:GetPropertyChangedSignal("Enabled"):Connect(refresh)
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(refresh)
 UIS:GetPropertyChangedSignal("PreferredInput"):Connect(refresh)

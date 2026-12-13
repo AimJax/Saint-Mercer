@@ -175,7 +175,7 @@ local function setup(player)
 		if item then inv.equipped[slot]=item.Id end
 	end
 	if QA then
-		for _, entry in ipairs({{"bandage",5},{"bandage",2},{"medkit",1},{"water_bottle",1},{"flashlight",1},{"test_pistol",1},{"test_magazine",1},{"test_ammunition",40},{"test_ammunition",20},{"backpack",1},{"alternate_bottom",1}}) do
+		for _, entry in ipairs({{"armor_carrier",1},{"backpack",1},{"pistol_holster",1},{"weapon_sling",1},{"test_pistol",1},{"flashlight",1},{"bandage",5},{"bandage",2},{"test_magazine",1},{"test_ammunition",40},{"alternate_bottom",1},{"medkit",1},{"water_bottle",1},{"test_ammunition",20}}) do
 			local item = Items.Create(entry[1],entry[2])
 			local positions=Containers.GetPositions(inv.container)
 			local p=Containers.FindFree(inv.container,item)
@@ -240,23 +240,27 @@ remote.OnServerInvoke = function(player, action, request)
 		inv.revision+=1
 		return snapshot(inv)
 	end
-	if (action=="Equip" or action=="Unequip") and request.Slot=="Backpack" then
-		local old=inv.equipped.Backpack
+	if (action=="Equip" or action=="Unequip") and (request.Slot=="Backpack" or request.Slot=="Armor" or request.Slot=="Holster" or request.Slot=="Sling") then
+		local slot=request.Slot
+		local old=inv.equipped[slot]
 		local incoming=action=="Equip" and type(request.Id)=="string" and Items.Get(request.Id) or nil
-		if action=="Equip" and (not incoming or Containers.GetLocation(incoming.Id)~=inv.container or not Definitions[incoming.DefinitionId].ContainerType) then return snapshot(inv,"Invalid backpack") end
+		if action=="Equip" and (not incoming or Containers.GetLocation(incoming.Id)~=inv.container or Definitions[incoming.DefinitionId].EquipmentSlot~=slot) then return snapshot(inv,"Invalid equipment") end
 		if action=="Unequip" and not old then return snapshot(inv,"Slot empty") end
 		local positions=Containers.GetPositions(inv.container)
 		if incoming then positions[incoming.Id]=nil end
 		if old then
 			local p=Containers.FindFree(inv.container,Items.Get(old),positions)
-			if not p then return snapshot(inv,"No room for backpack") end
+			if not p then return snapshot(inv,"No room for equipment") end
 			positions[old]=p
 		end
 		if not Containers.Replace(inv.container,positions) then return snapshot(inv,"Invalid placement") end
-		inv.equipped.Backpack=incoming and incoming.Id or nil
-		if incoming then Bags.Get(incoming.Id) end
-		player:SetAttribute("Clothing_Backpack",incoming and incoming.DefinitionId or "")
-		Bags.Attach(player.Character,inv.equipped.Backpack)
+		inv.equipped[slot]=incoming and incoming.Id or nil
+		player:SetAttribute("Equipment_"..slot,incoming and incoming.DefinitionId or "")
+		if slot=="Backpack" then
+			if incoming then Bags.Get(incoming.Id) end
+			player:SetAttribute("Clothing_Backpack",incoming and incoming.DefinitionId or "")
+			Bags.Attach(player.Character,inv.equipped.Backpack)
+		end
 		inv.revision+=1
 		return snapshot(inv)
 	end

@@ -95,8 +95,14 @@ function Service.SetSidearm(character,definitionId)
 	model:SetAttribute("DefinitionId",definitionId)
 	local w,h=anchor.Size.X,anchor.Size.Y
 	local offset=CFrame.new(w*.57,-h*.36,-.06)
-	piece(model,anchor,"Grip",Vector3.new(.24,.33,.28),offset*CFrame.new(0,.37,.08),dark)
-	piece(model,anchor,"Slide",Vector3.new(.25,.45,.18),offset*CFrame.new(0,.04,-.09),Color3.fromRGB(72,77,79))
+	if definitionId=="revolver_heavy" then
+		piece(model,anchor,"Grip",Vector3.new(.29,.40,.32),offset*CFrame.new(0,.40,.10),Color3.fromRGB(69,46,33))
+		piece(model,anchor,"Cylinder",Vector3.new(.36,.34,.36),offset*CFrame.new(0,.15,-.09),Color3.fromRGB(87,91,96))
+		piece(model,anchor,"Barrel",Vector3.new(.22,.74,.22),offset*CFrame.new(0,-.26,-.09),Color3.fromRGB(87,91,96))
+	else
+		piece(model,anchor,"Grip",Vector3.new(.24,.33,.28),offset*CFrame.new(0,.37,.08),dark)
+		piece(model,anchor,"Slide",Vector3.new(.25,.45,.18),offset*CFrame.new(0,.04,-.09),Color3.fromRGB(72,77,79))
+	end
 	model.Parent=character
 end
 function Service.SetPrimary(character,definitionId)

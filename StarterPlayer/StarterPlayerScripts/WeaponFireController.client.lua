@@ -3,6 +3,8 @@ local RS=game:GetService("ReplicatedStorage")
 local UIS=game:GetService("UserInputService")
 local RunService=game:GetService("RunService")
 local Debris=game:GetService("Debris")
+local TweenService=game:GetService("TweenService")
+local fxRandom=Random.new()
 local player=Players.LocalPlayer
 local Input=require(script.Parent:WaitForChild("InputController"))
 local Weapon=require(script.Parent:WaitForChild("WeaponState"))
@@ -56,7 +58,7 @@ local function visualPart(size,color,cf,lifetime)
 	Debris:AddItem(p,lifetime)
 	return p
 end
-local function particles(position,direction,material)
+local function particles(position,direction,material,distant)
 	local anchor=visualPart(Vector3.new(.05,.05,.05),Color3.new(1,1,1),CFrame.lookAt(position,position+direction),.6)
 	anchor.Transparency=1
 	local emitter=Instance.new("ParticleEmitter")
@@ -70,7 +72,7 @@ local function particles(position,direction,material)
 	local wood=material==Enum.Material.Wood or material==Enum.Material.WoodPlanks
 	emitter.Color=ColorSequence.new(metal and Color3.fromRGB(255,190,90) or wood and Color3.fromRGB(148,111,76) or Color3.fromRGB(174,168,154))
 	emitter.LightEmission=metal and 1 or 0
-	emitter.Parent=anchor;emitter:Emit(metal and 9 or 5)
+	emitter.Parent=anchor;emitter:Emit(distant and 2 or metal and 9 or 5)
 end
 -- Aim and recoil share one additive layer, preserving the authored arm pose.
 local impulses={}
@@ -220,16 +222,37 @@ remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,
 	if delta.Magnitude<.01 then return end
 	local direction=delta.Unit
 	local size=profile.FlashScale
-	local cf=CFrame.lookAt(origin,origin+direction)
-	local flash=visualPart(Vector3.new(.11*size,.11*size,.55*size),Color3.fromRGB(255,225,130),cf*CFrame.new(0,0,-.22*size),.045)
-	for i=1,3 do
-		visualPart(Vector3.new(.06*size,.32*size,.22*size),Color3.fromRGB(255,170,55),cf*CFrame.Angles(0,0,i*math.pi/3)*CFrame.new(0,0,-.12*size),.04)
+	local camera=workspace.CurrentCamera
+	local distant=camera and (camera.CFrame.Position-origin).Magnitude>100
+	-- Use the rendered muzzle for the flash when close to the confirmed origin.
+	-- The confirmed ray and impact remain unchanged.
+	local flashOrigin=origin
+	local model=char and char:FindFirstChild("SMHeldItem")
+	local muzzle=model and model:FindFirstChild("Muzzle",true)
+	if muzzle and muzzle:IsA("Attachment") and shooter:GetAttribute("SMHeldId")==id and (muzzle.WorldPosition-origin).Magnitude<3 then
+		flashOrigin=muzzle.WorldPosition
 	end
-	local light=Instance.new("PointLight");light.Color=flash.Color;light.Range=7*size;light.Brightness=2;light.Parent=flash
+	local cf=CFrame.lookAt(flashOrigin,flashOrigin+direction)
+	local variation=fxRandom:NextNumber(.85,1.15)
+	size*=variation
+	local flash=visualPart(Vector3.new(.11*size,.11*size,.55*size),Color3.fromRGB(255,225,130),cf*CFrame.new(0,0,-.22*size),.045)
+	if not distant then
+		local phase=fxRandom:NextNumber(0,math.pi)
+		for i=1,3 do
+			visualPart(Vector3.new(.06*size,.32*size,.22*size),Color3.fromRGB(255,170,55),cf*CFrame.Angles(0,0,phase+i*math.pi/3)*CFrame.new(0,0,-.12*size),.04)
+		end
+		local light=Instance.new("PointLight");light.Color=flash.Color;light.Range=7*size;light.Brightness=2;light.Parent=flash
+		TweenService:Create(light,TweenInfo.new(.04),{Brightness=0}):Play()
+	end
 	local length=math.min(delta.Magnitude,6)
 	if length>.2 then
-		local trace=visualPart(Vector3.new(.025,.025,length),Color3.fromRGB(255,223,155),CFrame.lookAt(endpoint-direction*length/2,endpoint),.035)
+		local trace=visualPart(Vector3.new(.025,.025,length),Color3.fromRGB(255,223,155),CFrame.lookAt(endpoint-direction*length/2,endpoint),.065)
 		trace.Transparency=.45
+		TweenService:Create(trace,TweenInfo.new(.055),{Transparency=1}):Play()
 	end
-	if hit then particles(endpoint+(normal or -direction)*.025,(normal and normal.Magnitude>.1) and normal or -direction,material) end
+	if hit then
+		local surfaceNormal=(normal and normal.Magnitude>.1) and normal or -direction
+		local impactDistant=camera and (camera.CFrame.Position-endpoint).Magnitude>100
+		particles(endpoint+surfaceNormal*.025,surfaceNormal,material,impactDistant)
+	end
 end)

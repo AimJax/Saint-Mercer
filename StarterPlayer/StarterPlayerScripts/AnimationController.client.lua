@@ -104,6 +104,7 @@ local aimSources={
 	Forward="Walk", Backward="Walk",
 	Left="AimStrafeLeft", Right="AimStrafeRight",
 	CrouchForward="CrouchWalk", CrouchBackward="CrouchWalk",
+	CrouchLeft="AimCrouchStrafeLeft", CrouchRight="AimCrouchStrafeRight",
 }
 local function loadAimTracks(animator,model)
 	for name,source in pairs(aimSources) do
@@ -152,25 +153,20 @@ local function updateAim(dt,horizontal)
 	local longitudinal=crouched and (forward<-.05 and "CrouchBackward" or "CrouchForward") or (forward<0 and "Backward" or "Forward")
 	if not aimTrackReady(longitudinal) then return false end
 	local weights={}
-	-- No crouch-strafe asset is installed yet; keep the crouch gait instead of standing up.
-	if crouched then
-		weights[longitudinal]=1
+	local lateral=crouched and (side<0 and "CrouchLeft" or "CrouchRight") or (side<0 and "Left" or "Right")
+	local sum=math.abs(forward)+math.abs(side)
+	if sum<.001 then return false end
+	if aimTrackReady(lateral) then
+		weights[longitudinal]=math.abs(forward)/sum
+		weights[lateral]=math.abs(side)/sum
 	else
-		local lateral=side<0 and "Left" or "Right"
-		local sum=math.abs(forward)+math.abs(side)
-		if sum<.001 then return false end
-		if aimTrackReady(lateral) then
-			weights[longitudinal]=math.abs(forward)/sum
-			weights[lateral]=math.abs(side)/sum
-		else
-			weights[longitudinal]=1
-		end
+		weights[longitudinal]=1
 	end
 	if current then current:Stop(config.FadeTime);current=nil;currentName=nil end
 	aimWasMoving=true
 	-- Keep the previous dominant track near diagonal ties to prevent marker ownership flicker.
 	local best,bestWeight=longitudinal,weights[longitudinal] or 0
-	for _,name in ipairs({"Forward","Backward","Left","Right","CrouchForward","CrouchBackward"}) do
+	for _,name in ipairs({"Forward","Backward","Left","Right","CrouchForward","CrouchBackward","CrouchLeft","CrouchRight"}) do
 		local weight=weights[name] or 0
 		if weight>bestWeight then best,bestWeight=name,weight end
 	end
@@ -193,7 +189,7 @@ local function updateAim(dt,horizontal)
 		if weight>.015 then
 			local entry=config[aimSources[name]]
 			local reverse=name=="Backward" or name=="CrouchBackward"
-			local rate=math.clamp(smoothedSpeed/entry.ReferenceSpeed*(entry.PlaybackMultiplier or 1),.05,1.8)
+			local rate=math.clamp(smoothedSpeed/entry.ReferenceSpeed*(entry.PlaybackMultiplier or 1),.05,entry.MaxPlaybackRate or 1.8)
 			if reverse then rate=-rate end
 			if not aimWeights[name] or not track.IsPlaying then
 				track:Play(config.FadeTime,weight,rate)

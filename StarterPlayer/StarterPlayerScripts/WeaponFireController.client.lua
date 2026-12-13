@@ -239,7 +239,7 @@ remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,
 		anchor=Instance.new("Attachment");anchor.Parent=holder
 	end
 	Debris:AddItem(anchor,.8)
-	size*=fxRandom:NextNumber(.9,1.1)
+	size=(key=="revolver_heavy" and .48 or .38)*fxRandom:NextNumber(.9,1.1)
 	local function burst(texture,color,scale,life,speed,spread,count,locked,emission)
 		local e=Instance.new("ParticleEmitter")
 		e.Texture="rbxasset://textures/particles/"..texture
@@ -255,16 +255,16 @@ remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,
 	local function scale(a,b,c)
 		return NumberSequence.new({NumberSequenceKeypoint.new(0,a*size),NumberSequenceKeypoint.new(.25,b*size),NumberSequenceKeypoint.new(1,c*size)})
 	end
-	burst("fire_main.dds",ColorSequence.new(Color3.fromRGB(255,249,205),Color3.fromRGB(255,132,25)),scale(.5,1.65,.15),NumberRange.new(.055,.075),NumberRange.new(7,11),6,2,true,1)
+	burst("fire_main.dds",ColorSequence.new(Color3.fromRGB(255,249,205),Color3.fromRGB(255,132,25)),scale(.5,1.65,.15),NumberRange.new(.035,.05),NumberRange.new(2,4),6,2,true,1)
 	if not distant then
-		burst("fire_main.dds",ColorSequence.new(Color3.fromRGB(255,209,95),Color3.fromRGB(230,76,12)),scale(.55,1.3,.2),NumberRange.new(.065,.095),NumberRange.new(9,16),24,3,false,1)
+		burst("fire_main.dds",ColorSequence.new(Color3.fromRGB(255,209,95),Color3.fromRGB(230,76,12)),scale(.55,1.3,.2),NumberRange.new(.04,.06),NumberRange.new(3,6),24,2,false,1)
 		local sparks=burst("sparkles_main.dds",ColorSequence.new(Color3.fromRGB(255,232,150),Color3.fromRGB(255,105,20)),scale(.085,.06,0),NumberRange.new(.08,.17),NumberRange.new(9,18),22,5,false,1)
 		sparks.Drag=5
 		local smoke=burst("smoke_main.dds",ColorSequence.new(Color3.fromRGB(135,132,125),Color3.fromRGB(95,95,95)),scale(.18,.5,.85),NumberRange.new(.19,.35),NumberRange.new(2,4),13,1,false,0)
 		smoke.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.65),NumberSequenceKeypoint.new(.3,.78),NumberSequenceKeypoint.new(1,1)})
 		smoke.Acceleration=Vector3.new(0,2,0)
 		local light=Instance.new("PointLight");light.Color=Color3.fromRGB(255,187,94)
-		light.Range=10*size;light.Brightness=3;light.Parent=anchor
+		light.Range=key=="revolver_heavy" and 7 or 6;light.Brightness=key=="revolver_heavy" and 2.5 or 2;light.Parent=anchor
 		TweenService:Create(light,TweenInfo.new(.055),{Brightness=0}):Play()
 	end
 	local length=math.min(delta.Magnitude,6)

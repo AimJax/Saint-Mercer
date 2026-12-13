@@ -18,6 +18,7 @@ local GearVisuals=require(script.Parent:WaitForChild("EquipmentVisualService"))
 local heldRemote=Instance.new("RemoteEvent")
 heldRemote.Name="SMHeldAction"
 local Profiles=require(RS:WaitForChild("WeaponDefinitions"))
+local Animations=require(RS:WaitForChild("AnimationConfig"))
 local Damage=require(script.Parent:WaitForChild("DamageService"))
 local fireRemote=Instance.new("RemoteEvent")
 fireRemote.Name="SMWeaponFire"
@@ -123,7 +124,18 @@ local function publishHeld(inv)
 	refreshSidearm(inv)
 	publishStance(inv,inv.stance)
 end
+local function cancelTransfer(inv)
+	local transfer=inv.transfer
+	inv.transfer=nil
+	inv.player:SetAttribute("SMWeaponTransition",nil)
+	if transfer then
+		if transfer.marker then transfer.marker:Disconnect() end
+		if transfer.stopped then transfer.stopped:Disconnect() end
+		transfer.track:Stop(.08);transfer.track:Destroy()
+	end
+end
 local function holster(inv)
+	cancelTransfer(inv)
 	inv.held=nil
 	inv.stance=nil
 	Held.Clear(inv.player.Character)
@@ -135,6 +147,8 @@ local function assigned(inv,id)
 	return false
 end
 local function reconcileHeld(inv)
+	local transfer=inv.transfer
+	if transfer and (inv.player.Character~=transfer.character or not Held.CanDraw(transfer.character) or sidearmId(inv)~=transfer.id) then cancelTransfer(inv) end
 	local changed=false
 	for slot=1,5 do
 		if inv.hotbar[slot] and not shortcutHoldable(inv,inv.hotbar[slot]) then inv.hotbar[slot]=nil;changed=true end
@@ -179,6 +193,57 @@ local function drawHeld(inv,id)
 	inv.stance=nil
 	publishHeld(inv)
 	return true
+end
+-- Animate dedicated hip-holster transfers only in their validated standing-idle posture.
+-- All inventory removal and emergency cleanup paths retain immediate authoritative cleanup.
+local function animateSidearm(inv,id)
+	local char=inv.player.Character
+	local h=char and char:FindFirstChildOfClass("Humanoid")
+	local animator=h and h:FindFirstChildOfClass("Animator")
+	if inv.transfer then return end
+	if not animator or not Held.CanDraw(char) or h:GetAttribute("SMCrouched")
+		or h.FloorMaterial==Enum.Material.Air or h.MoveDirection.Magnitude>.05
+		or (inv.held and inv.held~=id) or inv.stance=="Aiming" then
+		drawHeld(inv,id);return
+	end
+	local drawing=inv.held~=id
+	local entry=Animations[drawing and "PistolDraw" or "PistolHolster"]
+	local anim=Instance.new("Animation");anim.AnimationId="rbxassetid://"..entry.Id
+	local ok,track=pcall(function() return animator:LoadAnimation(anim) end)
+	anim:Destroy()
+	if not ok then drawHeld(inv,id);return end
+	track.Priority=Enum.AnimationPriority.Action2;track.Looped=false
+	local transfer={character=char,id=id,track=track,applied=false}
+	inv.transfer=transfer
+	inv.stance="LowReady"
+	inv.player:SetAttribute("SMWeaponTransition",drawing and "Drawing" or "Holstering")
+	inv.player:SetAttribute("SMAimPitch",0)
+	publishStance(inv,inv.stance)
+	local function valid()
+		return inventories[inv.player]==inv and inv.transfer==transfer and inv.player.Character==char
+			and Held.CanDraw(char) and sidearmId(inv)==id
+	end
+	local function apply()
+		if not valid() or transfer.applied then return end
+		transfer.applied=true
+		if drawing then
+			drawHeld(inv,id)
+		else
+			-- Keep the transition track alive until its follow-through finishes.
+			inv.held=nil;inv.stance=nil;Held.Clear(char);publishHeld(inv)
+		end
+	end
+	local function finish()
+		if inv.transfer~=transfer then return end
+		if valid() then apply() end
+		cancelTransfer(inv)
+	end
+	transfer.marker=track:GetMarkerReachedSignal(drawing and "DrawAttach" or "HolsterAttach"):Connect(apply)
+	transfer.stopped=track.Stopped:Connect(finish)
+	track:Play(.12,1,1)
+	-- Fallback for missing markers or an unavailable asset; never trust a client marker.
+	task.delay(drawing and .28 or .52,apply)
+	task.delay(drawing and 1.0 or 1.08,finish)
 end
 local worldBags={}
 local opened=Instance.new("RemoteEvent")
@@ -267,6 +332,7 @@ local function setup(player)
 	publishArmor(inv)
 	publishHeld(inv)
 	local function attach(character)
+		cancelTransfer(inv)
 		inv.held=nil
 		Held.Clear(character)
 		publishHeld(inv)
@@ -310,6 +376,7 @@ Players.PlayerAdded:Connect(setup)
 Players.PlayerRemoving:Connect(function(player)
 	local inv = inventories[player]
 	if inv then
+		cancelTransfer(inv)
 		local positions=Containers.GetPositions(inv.container)
 		Containers.Replace(inv.container,{})
 		Containers.Destroy(inv.container)
@@ -327,6 +394,7 @@ remote.OnServerInvoke = function(player, action, request)
 	if now-inv.last < 0.12 then return snapshot(inv,"Slow down") end
 	inv.last=now
 	if action=="Get" then return snapshot(inv) end
+	if inv.transfer then return snapshot(inv,"Weapon transition in progress") end
 	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if not h or h.Health<=0 or h:GetAttribute("SMRagdolled") then return snapshot(inv,"Unavailable") end
 	if type(request)~="table" or request.Revision~=inv.revision then return snapshot(inv,"Invalid or stale request") end
@@ -652,7 +720,7 @@ remote.OnServerInvoke = function(player, action, request)
 end
 stanceRemote.OnServerEvent:Connect(function(player,id,state,pitch)
 	local inv=inventories[player]
-	if not inv or type(id)~="string" or id~=inv.held then return end
+	if not inv or inv.transfer or type(id)~="string" or id~=inv.held then return end
 	if state=="AimPose" then
 		if inv.stance~="Aiming" or type(pitch)~="number" or pitch~=pitch or math.abs(pitch)>math.pi/2 then return end
 		local now=os.clock()
@@ -670,7 +738,7 @@ stanceRemote.OnServerEvent:Connect(function(player,id,state,pitch)
 end)
 heldRemote.OnServerEvent:Connect(function(player,action,slot)
 	local inv=inventories[player]
-	if not inv or inv.busy or type(action)~="string" then return end
+	if not inv or inv.busy or inv.transfer or type(action)~="string" then return end
 	local now=os.clock()
 	if now-(inv.lastHeld or 0)<.18 then return end
 	inv.lastHeld=now
@@ -681,7 +749,7 @@ heldRemote.OnServerEvent:Connect(function(player,action,slot)
 		if id then drawHeld(inv,id) end
 	elseif action=="Sidearm" then
 		local id=sidearmId(inv)
-		if id then drawHeld(inv,id) end
+		if id then animateSidearm(inv,id) end
 	elseif action=="Primary" then
 		local id=primaryId(inv)
 		if id then drawHeld(inv,id) end
@@ -700,7 +768,7 @@ RunService.Heartbeat:Connect(function(dt)
 end)
 fireRemote.OnServerEvent:Connect(function(player,id,target)
 	local inv=inventories[player]
-	if not inv or inv.busy or type(id)~="string" or id~=inv.held or typeof(target)~="Vector3" then return end
+	if not inv or inv.busy or inv.transfer or type(id)~="string" or id~=inv.held or typeof(target)~="Vector3" then return end
 	if target.X~=target.X or target.Y~=target.Y or target.Z~=target.Z or target.Magnitude>1000000 then return end
 	local now=os.clock()
 	if now-(inv.lastFireRequest or -math.huge)<.035 then return end

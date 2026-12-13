@@ -99,4 +99,26 @@ function Service.SetSidearm(character,definitionId)
 	piece(model,anchor,"Slide",Vector3.new(.25,.45,.18),offset*CFrame.new(0,.04,-.09),Color3.fromRGB(72,77,79))
 	model.Parent=character
 end
+function Service.SetPrimary(character,definitionId)
+	if not character then return end
+	local existing=character:FindFirstChild("SMSlungPrimary")
+	local sling=character:FindFirstChild("SMEquipment_Sling")
+	local anchor=character:FindFirstChild("UpperTorso")
+	local backpack=character:FindFirstChild("SMBackpack")~=nil
+	if not definitionId or not sling or not anchor then
+		if existing then existing:Destroy() end
+		return
+	end
+	if existing and existing:GetAttribute("DefinitionId")==definitionId and existing:GetAttribute("Backpack")==backpack then return end
+	if existing then existing:Destroy() end
+	local model=Instance.new("Model");model.Name="SMSlungPrimary"
+	model:SetAttribute("DefinitionId",definitionId)
+	model:SetAttribute("Backpack",backpack)
+	local offset=CFrame.new(0,0,anchor.Size.Z/2+(backpack and 1.05 or .34))*CFrame.Angles(0,0,math.rad(-32))
+	piece(model,anchor,"Receiver",Vector3.new(.32,1.45,.28),offset,dark)
+	piece(model,anchor,"Stock",Vector3.new(.28,.65,.25),offset*CFrame.new(0,.98,0),dark)
+	piece(model,anchor,"Front",Vector3.new(.19,.68,.19),offset*CFrame.new(0,-1.05,0),Color3.fromRGB(72,77,79))
+	piece(model,anchor,"Grip",Vector3.new(.35,.24,.25),offset*CFrame.new(.22,.18,0),dark)
+	model.Parent=character
+end
 return table.freeze(Service)

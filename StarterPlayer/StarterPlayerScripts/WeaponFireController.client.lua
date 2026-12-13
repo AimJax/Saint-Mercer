@@ -276,15 +276,44 @@ remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,
 		light.Range=key=="revolver_heavy" and 7 or 6;light.Brightness=key=="revolver_heavy" and 2.5 or 2;light.Parent=anchor
 		TweenService:Create(light,TweenInfo.new(.055),{Brightness=0}):Play()
 	end
-	local length=math.min(delta.Magnitude,6)
-	if length>.2 then
-		local trace=visualPart(Vector3.new(.025,.025,length),Color3.fromRGB(255,223,155),CFrame.lookAt(endpoint-direction*length/2,endpoint),.065)
-		trace.Transparency=.45
-		TweenService:Create(trace,TweenInfo.new(.055),{Transparency=1}):Play()
+	-- Render a traveling cosmetic projectile along the confirmed server ray.
+	-- Damage and collision remain entirely server-authoritative.
+	local visualOrigin=anchor.WorldPosition
+	local travel=endpoint-visualOrigin
+	if travel.Magnitude<.05 then
+		if hit then particles(endpoint,(normal and normal.Magnitude>.1) and normal or -direction,material,false) end
+		return
 	end
-	if hit then
-		local surfaceNormal=(normal and normal.Magnitude>.1) and normal or -direction
-		local impactDistant=camera and (camera.CFrame.Position-endpoint).Magnitude>100
-		particles(endpoint+surfaceNormal*.025,surfaceNormal,material,impactDistant)
-	end
+	local heading=travel.Unit
+	local duration=math.clamp(travel.Magnitude/700,.025,.43)
+	local projectile=visualPart(Vector3.new(.045,.045,.13),Color3.fromRGB(255,230,175),CFrame.lookAt(visualOrigin,endpoint),duration+.16)
+	local front=Instance.new("Attachment");front.Position=Vector3.new(-.025,0,0);front.Parent=projectile
+	local rear=Instance.new("Attachment");rear.Position=Vector3.new(.025,0,0);rear.Parent=projectile
+	local trail=Instance.new("Trail")
+	trail.Attachment0=front;trail.Attachment1=rear
+	trail.FaceCamera=true;trail.Lifetime=.12;trail.MinLength=.02
+	trail.LightEmission=.45;trail.LightInfluence=0
+	trail.Color=ColorSequence.new(Color3.fromRGB(255,237,203),Color3.fromRGB(184,184,180))
+	trail.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.15),NumberSequenceKeypoint.new(.3,.48),NumberSequenceKeypoint.new(1,1)})
+	trail.WidthScale=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(1,.1)})
+	trail.Parent=projectile
+	local elapsed=0
+	local connection
+	connection=RunService.RenderStepped:Connect(function(dt)
+		if not projectile.Parent then connection:Disconnect();return end
+		elapsed+=dt
+		local progress=math.min(elapsed/duration,1)
+		local position=visualOrigin:Lerp(endpoint,progress)
+		projectile.CFrame=CFrame.lookAt(position,position+heading)
+		if progress>=1 then
+			connection:Disconnect()
+			projectile.Transparency=1
+			trail.Enabled=false
+			if hit then
+				local surfaceNormal=(normal and normal.Magnitude>.1) and normal or -direction
+				local impactDistant=camera and (camera.CFrame.Position-endpoint).Magnitude>100
+				particles(endpoint+surfaceNormal*.025,surfaceNormal,material,impactDistant)
+			end
+		end
+	end)
 end)

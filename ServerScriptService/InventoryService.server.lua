@@ -803,9 +803,8 @@ fireRemote.OnServerEvent:Connect(function(player,id,target)
 	local hit=workspace:Raycast(origin,delta.Unit*math.min(delta.Magnitude,300),params)
 	local endpoint=hit and hit.Position or origin+delta.Unit*math.min(delta.Magnitude,300)
 	if hit then
-		local ancestor=hit.Instance:FindFirstAncestorOfClass("Model")
-		local victim=ancestor and ancestor:FindFirstChildOfClass("Humanoid")
-		if victim then Damage.Apply(victim,profile.Damage,"Firearm") end
+		local victim,region=Damage.ResolveHit(hit.Instance)
+		if victim then Damage.ApplyFirearm(victim,profile.Damage,region) end
 	end
 	fireRemote:FireAllClients(player,id,d.WeaponProfile,origin,endpoint,hit~=nil,hit and hit.Normal or Vector3.zero,hit and hit.Material or Enum.Material.Air)
 end)

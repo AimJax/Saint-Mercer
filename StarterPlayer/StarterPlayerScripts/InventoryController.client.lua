@@ -63,7 +63,7 @@ new("UICorner",toggle,{CornerRadius=UDim.new(0,4)})
 local slotAction=new("BindableEvent",gui,{Name="ClothingSlotAction"})
 local data,selected,drag,busy=nil,nil,nil,false
 local bagGrid
-local function multiple() return data and (data.Backpack or data.Inspected or data.Holster or data.Sling) end
+local function multiple() return data and (data.Backpack or data.Inspected or data.Holster or data.Sling or data.Armor) end
 local function canScroll() return data~=nil and scroll.AbsoluteCanvasSize.Y>scroll.AbsoluteWindowSize.Y+1 end
 local function refreshTouchControls()
 	quick.BackgroundColor3=quickMode and Theme.Active or Theme.Button
@@ -197,6 +197,7 @@ end
 local function find(id)
 	for _,item in ipairs(data and data.Items or {}) do if item.Id==id then return item,data end end
 	for _,item in ipairs(data and data.Backpack and data.Backpack.Items or {}) do if item.Id==id then return item,data.Backpack end end
+	for _,item in ipairs(data and data.Armor and data.Armor.Items or {}) do if item.Id==id then return item,data.Armor end end
 	for _,item in ipairs(data and data.Sling and data.Sling.Items or {}) do if item.Id==id then return item,data.Sling end end
 	for _,item in ipairs(data and data.Holster and data.Holster.Items or {}) do if item.Id==id then return item,data.Holster end end
 	for _,item in ipairs(data and data.Inspected and data.Inspected.Items or {}) do if item.Id==id then return item,data.Inspected end end
@@ -371,6 +372,10 @@ local function slingTarget(p)
 	local b=equipmentButtons.Sling
 	return data and data.Sling and b and inside(scroll,p) and inside(b,p)
 end
+local function armorTarget(p)
+	local b=equipmentButtons.Armor
+	return data and data.Armor and b and inside(scroll,p) and inside(b,p)
+end
 local function candidate()
 	local item=find(drag.Id)
 	local w,h=dimensions(item,drag.Rotated)
@@ -388,6 +393,10 @@ local function candidate()
 	local px,py=math.floor(pointer.X/size.X)+1,math.floor(pointer.Y/size.Y)+1
 	local x=math.clamp(math.floor(pointer.X/size.X-(w-1)/2)+1,1,dest.Width-w+1)
 	local y=math.clamp(math.floor(pointer.Y/size.Y-(h-1)/2)+1,1,dest.Height-h+1)
+	if dest.Kind=="PlateCarrier" then
+		if not definitions[item.DefinitionId].PlateType or drag.Rotated then return "Invalid",x,y,w,h,nil,dest.Id end
+		x=px<=2 and 1 or 3;y=1
+	end
 	for _,other in ipairs(dest.Items) do
 		if other.Id~=item.Id then
 			local ow,oh=dimensions(other,other.Rotated)
@@ -464,6 +473,8 @@ local function updateDrag()
 	if hotSlot then
 		local _,source=find(item.Id)
 		info.Text=(source==data.Holster or source==data.Sling) and "Use dedicated weapon control" or (definitions[item.DefinitionId].HoldType and ("Assign to slot "..hotSlot) or "Item cannot be assigned")
+	elseif armorTarget(drag.Position) and definitions[item.DefinitionId].PlateType then
+		info.Text="Release to install armor plate"
 	elseif slingTarget(drag.Position) and definitions[item.DefinitionId].HoldType=="Rifle" then
 		info.Text="Release to store primary"
 	elseif holsterTarget(drag.Position) and definitions[item.DefinitionId].HoldType=="Pistol" then
@@ -634,6 +645,7 @@ render=function()
 			if busy or drag or dialog or context then return end
 			if equipped then
 				local item=find(selected)
+				if slot=="Armor" and item and definitions[item.DefinitionId].PlateType and data.Armor and #data.Armor.Items<2 then request("InstallPlate",{Id=item.Id});return end
 				if slot=="Sling" and item and definitions[item.DefinitionId].HoldType=="Rifle" and not (data.Sling and data.Sling.Items[1]) then request("StoreInSling",{Id=item.Id});return end
 				if slot=="Holster" and item and definitions[item.DefinitionId].HoldType=="Pistol" and not (data.Holster and data.Holster.Items[1]) then request("StoreInHolster",{Id=item.Id});return end
 				selected=nil;request("Unequip",{Slot=slot});return
@@ -644,6 +656,19 @@ render=function()
 		end)
 	end
 	total+=gap+22+gap+height+gap
+	if data.Armor then
+		local storage=data.Armor
+		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(470,26),BackgroundTransparency=1,Text=string.format("ARMOR PLATES   |   %d/2   |   %.2f kg",#storage.Items,storage.Weight),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
+		for i,name in ipairs({"FRONT","REAR"}) do
+			local plate
+			for _,item in ipairs(storage.Items) do if item.X==1+(i-1)*2 then plate=item;break end end
+			new("TextLabel",scroll,{Position=UDim2.fromOffset((i-1)*2*cellW,total+36),Size=UDim2.fromOffset(2*cellW,20),BackgroundTransparency=1,Text=name.."  "..(plate and math.round(plate.Condition).."%" or "EMPTY"),TextColor3=Theme.Muted,TextSize=11})
+		end
+		local g=new("Frame",scroll,{Position=UDim2.fromOffset(0,total+60),Size=UDim2.fromOffset(storage.Width*cellW,storage.Height*cellH),BackgroundColor3=Theme.Cell,BorderSizePixel=0,Active=true,ClipsDescendants=true})
+		g:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() resizeGridLines(g) end)
+		drawSection(g,storage)
+		total+=60+storage.Height*cellH
+	end
 	if data.Holster then
 		local storage=data.Holster
 		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(470,26),BackgroundTransparency=1,Text="HOLSTER STORAGE   |   "..(storage.Items[1] and "SIDEARM READY" or "EMPTY"),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
@@ -670,7 +695,7 @@ render=function()
 		bagGrid=nil
 	end
 	if inspected then
-		local title=inspected.Kind=="RifleSling" and "OPEN SLING" or inspected.Kind=="PistolHolster" and "OPEN HOLSTER" or (inspected.Ground and "GROUND BAG" or "OPEN BAG")
+		local title=inspected.Kind=="PlateCarrier" and "OPEN ARMOR CARRIER" or inspected.Kind=="RifleSling" and "OPEN SLING" or inspected.Kind=="PistolHolster" and "OPEN HOLSTER" or (inspected.Ground and "GROUND BAG" or "OPEN BAG")
 		local inspectHeader=mobile() and math.max(44,44/scale.Scale+20) or 44
 		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(math.max(80,data.Width*cellW-(mobile() and 44/scale.Scale or 32)-8),26),BackgroundTransparency=1,Text=string.format("%s   |   %.2f kg   |   %d x %d",title,inspected.Weight,inspected.Width,inspected.Height),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
 		local dismissWidth=mobile() and 44/scale.Scale or 32
@@ -744,6 +769,12 @@ UIS.InputEnded:Connect(function(input)
 				openMenu(item,d.Position)
 				return
 			end
+			if data.Armor and source==data.Armor then
+				clearDrag();request("RemovePlate",{Id=d.Id});return
+			end
+			if definitions[item.DefinitionId].PlateType and data.Armor and #data.Armor.Items<2 and (source==data or source==data.Backpack) then
+				clearDrag();request("InstallPlate",{Id=d.Id});return
+			end
 			if data.Sling and source==data.Sling then
 				clearDrag()
 				request("RemoveFromSling",{Id=d.Id})
@@ -788,6 +819,9 @@ UIS.InputEnded:Connect(function(input)
 		if source==data.Holster or source==data.Sling then info.Text="Use dedicated weapon control"
 		elseif item and definitions[item.DefinitionId].HoldType then request("AssignHotbar",{Id=d.Id,Slot=hotSlot}) else info.Text="Item cannot be assigned" end
 		return
+	end
+	if item and armorTarget(d.Position) and definitions[item.DefinitionId].PlateType then
+		clearDrag();request("InstallPlate",{Id=d.Id});return
 	end
 	if item and slingTarget(d.Position) and definitions[item.DefinitionId].HoldType=="Rifle" then
 		clearDrag();request("StoreInSling",{Id=d.Id});return

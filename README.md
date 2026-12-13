@@ -145,3 +145,16 @@ GitHub is the source-code repository; Roblox Studio is the runtime editor. There
 ## Crouching animation credit
 
 Original R15 Crouch Idle and Crouch Walk animations by [ReavanNawxy](https://create.roblox.com/store/asset/134326820545987/R15-Crouch-Animation), adapted for Saint Mercer. Verify redistribution and modification permissions before public release.
+
+## BeanyStudios animation credits
+
+Original animations by **BeanyStudios**, from [R6 & R15 Combat & Movement Animation Pack — Free Sample](https://beanystudios.itch.io/free-sample-r6-r15-combat-movement-animation-pack-20-animations). Retain attribution in the game's credits and published asset descriptions. Do not redistribute the original animation bundle as a standalone product.
+
+| Published asset | ID | Use |
+| --- | --- | --- |
+| SM_StrafeLeft | 112821304111168 | Aim-only left strafe |
+| SM_Strafe | 78614976075880 | Assumed right strafe; verify direction in Studio |
+| SM_Pistol | 136290049509377 | Assumed pistol aim; reserved for weapon layer |
+| SM_PistolShoot | 102847379523519 | Reserved for firing animation |
+
+Phase 7A.1: standing aim locomotion blends forward/reversed existing walk with imported left/right strafe based on character-relative movement. Optional animation loading cannot block base locomotion. Crouched aim reuses existing crouch walk (reverse for backwards); dedicated crouch strafing remains pending. Aim footsteps use provisional distance-based cadence until marker timing is authored. Asset permissions, direction, blending, pose quality and multiplayer playback remain to be validated in Studio. Ordinary locomotion is unchanged.

@@ -41,21 +41,22 @@ RunService:BindToRenderStep("SMWeaponHandling",Enum.RenderPriority.Camera.Value-
 	local valid=firearm() and id~="" and h and h.Health>0
 	local resolved=CharacterState.Resolve(h,not Input.CanLook(),os.clock())
 	local grounded=resolved=="Grounded"
+	local transitioning=player:GetAttribute("SMWeaponTransition")~=nil
 	local _,sprint=Input.GetGait()
 	local crouched=h and h:GetAttribute("SMCrouched")==true
-	if id~=lastId or char~=lastCharacter or not valid or not grounded or sprint then requested=false end
+	if id~=lastId or char~=lastCharacter or not valid or not grounded or sprint or transitioning then requested=false end
 	local state="Holstered"
 	if valid and resolved~="Dead" and resolved~="Incapacitated" and resolved~="Seated" and resolved~="Swimming" and resolved~="Climbing" then
 		state="LowReady"
 		if grounded and sprint and not crouched and h.MoveDirection.Magnitude>.05 then state="Sprint"
-		elseif grounded and requested then state="Aiming" end
+		elseif grounded and requested and not transitioning then state="Aiming" end
 	end
 	Weapon.Set(state)
-	aim.Visible=valid and grounded and Input.IsTouch() and not sprint
+	aim.Visible=valid and grounded and Input.IsTouch() and not sprint and not transitioning
 	aim.BackgroundColor3=state=="Aiming" and Theme.Active or Theme.Button
 	aim.Text=state=="Aiming" and "AIMING" or "AIM"
 	local now=os.clock()
-	if valid and (state~=lastState or id~=lastId or char~=lastCharacter or now-lastSend>.5) then
+	if valid and not transitioning and (state~=lastState or id~=lastId or char~=lastCharacter or now-lastSend>.5) then
 		if state~="Holstered" then remote:FireServer(id,state) end
 		lastSend=now
 	end

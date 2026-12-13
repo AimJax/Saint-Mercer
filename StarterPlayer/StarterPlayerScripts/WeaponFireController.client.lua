@@ -260,9 +260,16 @@ remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,
 		burst("fire_main.dds",ColorSequence.new(Color3.fromRGB(255,209,95),Color3.fromRGB(230,76,12)),scale(.55,1.3,.2),NumberRange.new(.04,.06),NumberRange.new(3,6),24,2,false,1)
 		local sparks=burst("sparkles_main.dds",ColorSequence.new(Color3.fromRGB(255,232,150),Color3.fromRGB(255,105,20)),scale(.085,.06,0),NumberRange.new(.08,.17),NumberRange.new(9,18),22,5,false,1)
 		sparks.Drag=5
-		local smoke=burst("smoke_main.dds",ColorSequence.new(Color3.fromRGB(135,132,125),Color3.fromRGB(95,95,95)),scale(.18,.5,.85),NumberRange.new(.19,.35),NumberRange.new(2,4),13,1,false,0)
-		smoke.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.65),NumberSequenceKeypoint.new(.3,.78),NumberSequenceKeypoint.new(1,1)})
-		smoke.Acceleration=Vector3.new(0,2,0)
+		-- Separate drifting smoke from the flash; use its own scale and lifetime.
+		local heavy=key=="revolver_heavy"
+		local smoke=burst("smoke_main.dds",ColorSequence.new(Color3.fromRGB(178,175,168),Color3.fromRGB(125,125,125)),
+			NumberSequence.new({NumberSequenceKeypoint.new(0,heavy and .16 or .12),NumberSequenceKeypoint.new(.35,heavy and .38 or .27),NumberSequenceKeypoint.new(1,heavy and .62 or .43)}),
+			heavy and NumberRange.new(.32,.5) or NumberRange.new(.22,.35),
+			NumberRange.new(.65,1.5),14,heavy and 3 or 2,false,0)
+		smoke.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.82),NumberSequenceKeypoint.new(.18,.48),NumberSequenceKeypoint.new(.55,.68),NumberSequenceKeypoint.new(1,1)})
+		smoke.Acceleration=Vector3.new(0,1.8,0)
+		smoke.Drag=2.5
+		smoke.RotSpeed=NumberRange.new(-35,35)
 		local light=Instance.new("PointLight");light.Color=Color3.fromRGB(255,187,94)
 		light.Range=key=="revolver_heavy" and 7 or 6;light.Brightness=key=="revolver_heavy" and 2.5 or 2;light.Parent=anchor
 		TweenService:Create(light,TweenInfo.new(.055),{Brightness=0}):Play()

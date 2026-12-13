@@ -650,14 +650,23 @@ remote.OnServerInvoke = function(player, action, request)
 	refreshSidearm(inv)
 	return snapshot(inv)
 end
-stanceRemote.OnServerEvent:Connect(function(player,id,state)
+stanceRemote.OnServerEvent:Connect(function(player,id,state,pitch)
 	local inv=inventories[player]
 	if not inv or type(id)~="string" or id~=inv.held then return end
+	if state=="AimPose" then
+		if inv.stance~="Aiming" or type(pitch)~="number" or pitch~=pitch or math.abs(pitch)>math.pi/2 then return end
+		local now=os.clock()
+		if now-(inv.lastAimPose or -math.huge)<.075 then return end
+		inv.lastAimPose=now
+		player:SetAttribute("SMAimPitch",pitch)
+		return
+	end
 	if state~="LowReady" and state~="Aiming" and state~="Sprint" then return end
 	local now=os.clock()
 	if now-(inv.lastStance or 0)<.04 and state~="LowReady" then return end
 	inv.lastStance=now
 	inv.stance=publishStance(inv,state)
+	if inv.stance~="Aiming" then player:SetAttribute("SMAimPitch",0) end
 end)
 heldRemote.OnServerEvent:Connect(function(player,action,slot)
 	local inv=inventories[player]

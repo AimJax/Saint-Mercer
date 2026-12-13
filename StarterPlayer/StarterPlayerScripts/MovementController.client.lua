@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Input = require(script.Parent:WaitForChild("InputController"))
+local Weapon = require(script.Parent:WaitForChild("WeaponState"))
 local CharacterState = require(script.Parent:WaitForChild("CharacterState"))
 local Stamina = require(script.Parent:WaitForChild("StaminaController"))
 
@@ -107,6 +108,8 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 	local moving = direction.Magnitude > 0.05
 	local walking, sprinting = Input.GetGait()
 	local target = moving and (crouched and 6 or sprinting and Stamina.CanSprint() and SPRINT_SPEED or walking and WALK_SPEED or JOG_SPEED) or 0
+	local aiming=Weapon.IsAiming() and state=="Grounded" and Input.CanLook()
+	if aiming then target=math.min(target,crouched and 4 or 6) end
 	humanoid:SetAttribute("SMTargetSpeed", target)
 	local rate = target > speed and ACCELERATION or DECELERATION
 	speed = approach(speed, target, rate * math.min(dt, 0.1))
@@ -120,8 +123,9 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 		lastDirection = Vector3.zero
 	end
 
-	if moving then
-		local flat = Vector3.new(direction.X, 0, direction.Z)
+	if moving or aiming then
+		local facing=aiming and workspace.CurrentCamera and workspace.CurrentCamera.CFrame.LookVector or direction
+		local flat = Vector3.new(facing.X, 0, facing.Z)
 		if flat.Magnitude > 0.05 then
 			local desired = CFrame.lookAt(root.Position, root.Position + flat.Unit)
 			root.CFrame = root.CFrame:Lerp(desired, 1 - math.exp(-TURN_RESPONSE * dt))

@@ -6,6 +6,8 @@ local Input=require(script.Parent:WaitForChild("InputController"))
 local Weapon=require(script.Parent:WaitForChild("WeaponState"))
 local CharacterState=require(script.Parent:WaitForChild("CharacterState"))
 local Config=require(RS:WaitForChild("AnimationConfig"))
+local Profiles=require(RS:WaitForChild("WeaponDefinitions"))
+local fireRemote=RS:WaitForChild("SMWeaponFire")
 local character,humanoid
 local tracks={}
 local active
@@ -34,8 +36,8 @@ local function load(animator,name,token,model)
 	animation:Destroy()
 	if not ok then warn("[WeaponAnimation] Load failed:",name,track);return end
 	if token~=generation or player.Character~=model then track:Destroy();return end
-	track.Looped=true
-	track.Priority=Enum.AnimationPriority.Action
+	track.Looped=entry.Loop
+	track.Priority=entry.Priority
 	tracks[name]=track
 	local deadline=os.clock()+10
 	while token==generation and track.Length<=0 and os.clock()<deadline do task.wait(.1) end
@@ -59,6 +61,7 @@ local function bind(model)
 	humanoid=h
 	task.spawn(load,animator,"PistolAim",token,model)
 	task.spawn(load,animator,"PistolAimCrouch",token,model)
+	task.spawn(load,animator,"PistolShoot",token,model)
 end
 
 RunService.Heartbeat:Connect(function()
@@ -68,6 +71,8 @@ RunService.Heartbeat:Connect(function()
 		and player:GetAttribute("SMHeldKind")=="Pistol"
 		and (player:GetAttribute("SMHeldId") or "")~=""
 		and character:FindFirstChild("SMHeldItem")~=nil
+	local shooting=tracks.PistolShoot
+	if shooting and shooting.IsPlaying and (not shouldPlay or humanoid:GetAttribute("SMCrouched")==true) then shooting:Stop(.06) end
 	local desired
 	if shouldPlay then
 		local crouched=humanoid:GetAttribute("SMCrouched")==true
@@ -84,6 +89,16 @@ RunService.Heartbeat:Connect(function()
 	elseif desired and not desired.IsPlaying then
 		desired:Play(FADE,1,1)
 	end
+end)
+fireRemote.OnClientEvent:Connect(function(shooter,id,key)
+	if shooter~=player or player:GetAttribute("SMHeldId")~=id or not humanoid or not Weapon.IsAiming() or not Input.CanLook() then return end
+	-- The standing shoot clip has torso keys; preserve the validated crouched pose.
+	if humanoid:GetAttribute("SMCrouched")==true then return end
+	local track=tracks.PistolShoot
+	local profile=Profiles[key]
+	if not profile or not track or track.Length<=0 then return end
+	track:Stop(0)
+	track:Play(.025,1,math.max(1,track.Length/profile.FireInterval))
 end)
 player.CharacterRemoving:Connect(function(model) if character==model then cleanup() end end)
 player.CharacterAdded:Connect(bind)

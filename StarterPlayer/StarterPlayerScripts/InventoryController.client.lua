@@ -345,7 +345,7 @@ UIS.InputEnded:Connect(function(input)
 			request("ClearHotbar",{Slot=g.Slot})
 		else
 			local item,source=find(selected)
-			if item and definitions[item.DefinitionId].HoldType and (source==data or source==data.Backpack or source==data.Holster) then
+			if item and definitions[item.DefinitionId].HoldType and (source==data or source==data.Backpack) then
 				request("AssignHotbar",{Slot=g.Slot,Id=item.Id})
 			end
 		end
@@ -457,7 +457,8 @@ local function updateDrag()
 	end
 	local hotSlot=hotbarTarget(drag.Position)
 	if hotSlot then
-		info.Text=definitions[item.DefinitionId].HoldType and ("Assign to slot "..hotSlot) or "Item cannot be assigned"
+		local _,source=find(item.Id)
+		info.Text=source==data.Holster and "Use dedicated sidearm control" or (definitions[item.DefinitionId].HoldType and ("Assign to slot "..hotSlot) or "Item cannot be assigned")
 	elseif holsterTarget(drag.Position) and definitions[item.DefinitionId].HoldType=="Pistol" then
 		info.Text="Release to store sidearm"
 	elseif clothingTarget(item,drag.Position) then
@@ -512,8 +513,10 @@ local function openMenu(item,pos)
 	local isBag=definitions[item.DefinitionId].ContainerType~=nil
 	local step=mobile() and 48 or 36
 	local menuWidth=mobile() and 184 or 148
+	local _,source=find(item.Id)
 	local holdable=definitions[item.DefinitionId].HoldType~=nil
-	local menuHeight=4+step*(holdable and 5 or (isBag and 4 or 3))
+	local dedicated=source==data.Holster
+	local menuHeight=4+step*(holdable and (dedicated and 4 or 5) or (isBag and 4 or 3))
 	pos=pos-shade.AbsolutePosition
 	if mobile() then pos=pos-Vector2.new(menuWidth/2,menuHeight/2) end
 	context=new("Frame",gui,{Position=UDim2.fromOffset(math.clamp(pos.X,0,math.max(0,viewport.X-menuWidth)),math.clamp(pos.Y,0,math.max(0,viewport.Y-menuHeight))),Size=UDim2.fromOffset(menuWidth,menuHeight),BackgroundColor3=Theme.Panel,BorderSizePixel=0,ZIndex=41,Active=true})
@@ -525,6 +528,7 @@ local function openMenu(item,pos)
 	if holdable then
 		local draw=menuButton(context,data.HeldItem==item.Id and "Holster" or "Hold",4+step*3,true)
 		draw.Activated:Connect(function() clearMenus();request("Draw",{Id=item.Id}) end)
+		if not dedicated then
 		local assign=menuButton(context,"Assign hotbar",4+step*4,true)
 		assign.Activated:Connect(function()
 			clearMenus();showClothing(false)
@@ -537,6 +541,7 @@ local function openMenu(item,pos)
 			end
 			local cancel=button(card,"Cancel",UDim2.fromOffset(8,92),UDim2.fromOffset(264,44));cancel.ZIndex=52;cancel.Activated:Connect(clearMenus)
 		end)
+		end
 	end
 	if isBag then
 		local inspect=menuButton(context,"Open",4+step*3,true)
@@ -633,7 +638,7 @@ render=function()
 	total+=gap+22+gap+height+gap
 	if data.Holster then
 		local storage=data.Holster
-		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(470,26),BackgroundTransparency=1,Text="HOLSTER STORAGE   |   "..(storage.Items[1] and "OCCUPIED" or "EMPTY"),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
+		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(470,26),BackgroundTransparency=1,Text="HOLSTER STORAGE   |   "..(storage.Items[1] and "SIDEARM READY" or "EMPTY"),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
 		local g=new("Frame",scroll,{Position=UDim2.fromOffset(0,total+44),Size=UDim2.fromOffset(storage.Width*cellW,storage.Height*cellH),BackgroundColor3=Theme.Cell,BorderSizePixel=0,Active=true,ClipsDescendants=true})
 		g:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() resizeGridLines(g) end)
 		drawSection(g,storage)
@@ -748,7 +753,9 @@ UIS.InputEnded:Connect(function(input)
 	local hotSlot=hotbarTarget(d.Position)
 	if hotSlot then
 		clearDrag()
-		if item and definitions[item.DefinitionId].HoldType then request("AssignHotbar",{Id=d.Id,Slot=hotSlot}) else info.Text="Item cannot be assigned" end
+		local _,source=find(d.Id)
+		if source==data.Holster then info.Text="Use dedicated sidearm control"
+		elseif item and definitions[item.DefinitionId].HoldType then request("AssignHotbar",{Id=d.Id,Slot=hotSlot}) else info.Text="Item cannot be assigned" end
 		return
 	end
 	if item and holsterTarget(d.Position) and definitions[item.DefinitionId].HoldType=="Pistol" then

@@ -3,6 +3,7 @@ local RS=game:GetService("ReplicatedStorage")
 local UIS=game:GetService("UserInputService")
 local CAS=game:GetService("ContextActionService")
 local Theme=require(script.Parent:WaitForChild("UITheme"))
+local Input=require(script.Parent:WaitForChild("InputController"))
 local player=Players.LocalPlayer
 local pg=player:WaitForChild("PlayerGui")
 local inventory=pg:WaitForChild("SMInventoryUI")
@@ -68,8 +69,8 @@ local function refresh()
 	sidearm.Position=UDim2.new(.5,both and -offset or 0,1,-72)
 	primary.Position=UDim2.new(.5,both and offset or 0,1,-72)
 	use.Position=UDim2.new(.5,0,1,(sidearm.Visible or primary.Visible) and (touch() and -120 or -108) or -80)
-	use.Visible=not editing and kind=="Flashlight"
-	use.Text=touch() and "Toggle light" or "[L] Light"
+	use.Visible=not editing and (kind=="Flashlight" or kind=="ArmorPlate")
+	use.Text=kind=="ArmorPlate" and (touch() and "Replace plate" or "[LMB] Plate") or (touch() and "Toggle light" or "[L] Light")
 end
 for i=1,5 do
 	local b=button("HotbarSlot"..i,UDim2.fromOffset(68,56),UDim2.new(.5,(i-3)*72,1,-12))
@@ -96,7 +97,10 @@ CAS:BindActionAtPriority("SMHeldPrimary",function(_,state)
 	if state==Enum.UserInputState.Begin then action("Primary") end
 	return Enum.ContextActionResult.Sink
 end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.E)
-use.Activated:Connect(function() action("Use") end)
+use.Activated:Connect(function() if Input.CanLook() then action("Use") end end)
+UIS.InputBegan:Connect(function(input,processed)
+	if not processed and not touch() and Input.CanLook() and input.UserInputType==Enum.UserInputType.MouseButton1 and player:GetAttribute("SMHeldKind")=="ArmorPlate" then action("Use") end
+end)
 CAS:BindActionAtPriority("SMHeldUse",function(_,state)
 	if inventory.Enabled or UIS:GetFocusedTextBox() or player:GetAttribute("SMHeldKind")~="Flashlight" then return Enum.ContextActionResult.Pass end
 	if state==Enum.UserInputState.Begin then action("Use") end

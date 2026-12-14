@@ -1,3 +1,4 @@
+local Stack=require(script.Parent:WaitForChild("MotionStack"))
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Pose = require(script.Parent:WaitForChild("LocalPoseState"))
@@ -50,9 +51,9 @@ local function bind(model)
 	humanoid, root = h, r
 end
 
-RunService.PreAnimation:Connect(removeOffset)
+Stack.undo(2,removeOffset)
 
-RunService.PreSimulation:Connect(function(dt)
+Stack.apply(2,function(dt)
 	if not character or character ~= player.Character or not humanoid or not root then return end
 	local waist = joint
 	if not waist or not waist:IsDescendantOf(character) then
@@ -101,7 +102,7 @@ RunService.PreSimulation:Connect(function(dt)
 
 	local targetPitch = 0
 	local targetRoll = 0
-	if allowed then
+	if allowed and not humanoid:GetAttribute("SMProne") and (humanoid:GetAttribute("SMLean") or 0)==0 then
 		local speed = flatVelocity.Magnitude
 		local factor = math.clamp(speed / 14, 0, 1)
 		local forwardAcceleration = acceleration:Dot(forward)

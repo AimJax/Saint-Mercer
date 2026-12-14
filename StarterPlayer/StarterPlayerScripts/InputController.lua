@@ -35,13 +35,18 @@ function Input.IsWardrobeOpen()
 	return gui and gui:IsA("ScreenGui") and gui.Enabled == true
 end
 
+function Input.ReviewOpen()
+	local review=playerGui:FindFirstChild("SMAnimationReview")
+	return review and review.Enabled
+end
+
 function Input.IsInventoryOpen()
 	local gui = playerGui:FindFirstChild("SMInventoryUI")
 	return gui and gui:IsA("ScreenGui") and gui.Enabled == true
 end
 
 function Input.CanLook()
-	return focused and not menuOpen and not UIS:GetFocusedTextBox() and not Input.IsWardrobeOpen() and not Input.IsInventoryOpen()
+	return not Input.ReviewOpen() and focused and not menuOpen and not UIS:GetFocusedTextBox() and not Input.IsWardrobeOpen() and not Input.IsInventoryOpen()
 end
 
 function Input.RequestJump()
@@ -89,7 +94,40 @@ function Input.ToggleCrouch()
 	local character = player.Character
 	local h = character and character:FindFirstChildOfClass("Humanoid")
 	if not h or h.Health <= 0 or h.FloorMaterial == Enum.Material.Air or h.SeatPart then return end
-	crouchRemote:FireServer(character, h:GetAttribute("SMCrouched") ~= true)
+	crouchRemote:FireServer(character, "Crouch")
+end
+
+local held = {}
+local last = 0
+local function lean(side)
+	if side == last then return end
+	last = side
+	if player.Character then crouchRemote:FireServer(player.Character,"Lean",side) end
+end
+
+function Input.ReleaseLean()
+	if last==0 and not next(held) then return end
+	table.clear(held)
+	lean(0)
+end
+
+function Input.SetLean(side, down)
+	if down then
+		if not Input.CanLook() then return end
+		held[side] = true
+		lean(side)
+	else
+		held[side] = nil
+		if side == last then lean(held[-side] and -side or 0) end
+	end
+end
+
+function Input.ToggleProne()
+	if Input.CanLook() and player.Character then
+		Input.ResetSprint()
+		Input.ReleaseLean()
+		crouchRemote:FireServer(player.Character,"Prone")
+	end
 end
 
 function Input.GetGait()
@@ -97,6 +135,7 @@ function Input.GetGait()
 end
 
 local function clearTouches()
+	Input.ReleaseLean()
 	jumpRequested = false
 	table.clear(touches)
 	lookDelta = Vector2.zero
@@ -140,6 +179,7 @@ end
 
 UIS:GetPropertyChangedSignal("PreferredInput"):Connect(function()
 	local nextMode = UIS.TouchEnabled and UIS.PreferredInput == Enum.PreferredInput.Touch
+	Input.ReleaseLean()
 	if nextMode ~= touchMode then
 		touchMode = nextMode
 		clearTouches()
@@ -150,10 +190,17 @@ end)
 
 UIS.InputBegan:Connect(function(input, processed)
 	if processed then return end
-	if Input.CanLook() then
+	if input.KeyCode == Enum.KeyCode.U then
+		Input.RequestWardrobe()
+	elseif Input.CanLook() then
 		if input.KeyCode == Enum.KeyCode.LeftAlt then
 			Input.ToggleWalk()
+		elseif input.KeyCode == Enum.KeyCode.LeftControl then
+			Input.ToggleProne()
+		elseif input.KeyCode == Enum.KeyCode.Q or input.KeyCode == Enum.KeyCode.E then
+			Input.SetLean(input.KeyCode == Enum.KeyCode.Q and -1 or 1,true)
 		elseif input.KeyCode == Enum.KeyCode.C then
+			Input.ReleaseLean()
 			Input.ToggleCrouch()
 		elseif input.KeyCode == Enum.KeyCode.LeftShift then
 			sprintHeld = true
@@ -162,7 +209,12 @@ UIS.InputBegan:Connect(function(input, processed)
 	end
 end)
 
+UIS.TextBoxFocused:Connect(Input.ReleaseLean)
+player.CharacterRemoving:Connect(Input.ReleaseLean)
 UIS.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.Q or input.KeyCode == Enum.KeyCode.E then
+		Input.SetLean(input.KeyCode == Enum.KeyCode.Q and -1 or 1,false)
+	end
 	if input.KeyCode == Enum.KeyCode.LeftShift then
 		sprintHeld = false
 		changed:Fire()

@@ -1,3 +1,4 @@
+local Stack=require(script.Parent:WaitForChild("MotionStack"))
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -44,11 +45,11 @@ Players.PlayerRemoving:Connect(function(owner)
 	if states[owner] then remove(states[owner]); states[owner] = nil end
 end)
 
-RunService.PreAnimation:Connect(function()
+Stack.undo(4,function()
 	for _, s in pairs(states) do remove(s) end
 end)
 
-RunService.PreSimulation:Connect(function(dt)
+Stack.apply(4,function(dt)
 	elapsed += dt
 	if elapsed >= 0.1 then
 		elapsed %= 0.1

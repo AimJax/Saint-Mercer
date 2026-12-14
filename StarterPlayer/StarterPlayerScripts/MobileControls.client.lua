@@ -48,6 +48,24 @@ local sprint = create("Sprint", "", nil)
 Theme.Icon(sprint,"Sprint")
 local crouch = create("Crouch", "", Input.ToggleCrouch)
 Theme.Icon(crouch,"Crouch")
+local prone = create("Prone","LOW",Input.ToggleProne)
+local left = create("Left","L")
+local right = create("Right","R")
+local fingers = {}
+for button,side in {[left]=-1,[right]=1} do
+	button.InputBegan:Connect(function(t)
+		if t.UserInputType ~= Enum.UserInputType.Touch or fingers[side] then return end
+		fingers[side] = t
+		Input.SetLean(side,true)
+		local connection
+		connection = t:GetPropertyChangedSignal("UserInputState"):Connect(function()
+			if t.UserInputState == Enum.UserInputState.End or t.UserInputState == Enum.UserInputState.Cancel then
+				connection:Disconnect()
+				if fingers[side] == t then fingers[side] = nil; Input.SetLean(side,false) end
+			end
+		end)
+	end)
+end
 local sprintTouch
 local function releaseSprint()
 	sprintTouch = nil
@@ -93,11 +111,20 @@ local function refresh()
 	if touchGui and touchGui:IsA("ScreenGui") then touchGui.Enabled = not Input.IsInventoryOpen() end
 	local onFoot = humanoid ~= nil and not humanoid.SeatPart
 	crouch.Visible = onFoot
+	local low = onFoot and humanoid:GetAttribute("SMProne")
+	local side = onFoot and humanoid:GetAttribute("SMLean")
+	prone.Visible = onFoot
+	prone.BackgroundColor3 = low and active or neutral
+	left.Visible = onFoot and not low
+	right.Visible = left.Visible
+	left.BackgroundColor3 = side == -1 and active or neutral
+	right.BackgroundColor3 = side == 1 and active or neutral
+	if next(fingers) and (not gui.Enabled or not left.Visible) then table.clear(fingers); Input.ReleaseLean() end
 	local crouched = humanoid and humanoid:GetAttribute("SMCrouched") == true
 	crouch.BackgroundColor3 = crouched and active or neutral
 	crouch.BackgroundTransparency = crouched and 0.25 or 0.55
 	walk.Visible = onFoot
-	sprint.Visible = onFoot
+	sprint.Visible = onFoot and not low
 	if not onFoot or not gui.Enabled then releaseSprint() end
 	sprint.BackgroundTransparency = sprinting and 0.25 or 0.55
 	walk.BackgroundTransparency = walking and 0.25 or 0.55
@@ -107,7 +134,8 @@ local function layout()
 	Layout.Place(gui,walk,"Walk")
 	Layout.Place(gui,crouch,"Crouch")
 	Layout.Place(gui,sprint,"Sprint")
-	for _,button in ipairs({walk,crouch,sprint}) do Layout.Style(button,false) end
+	for _,b in {prone,left,right} do Layout.Place(gui,b,b.Name) end
+	for _,button in ipairs({walk,crouch,sprint,prone,left,right}) do Layout.Style(button,false) end
 end
 
 local function positionThumbstick()
@@ -183,6 +211,7 @@ local function bindCharacter(character)
 	disconnectAll(characterConnections)
 	humanoid = nextHumanoid
 	table.insert(characterConnections, humanoid:GetAttributeChangedSignal("SMCrouched"):Connect(scheduleRefresh))
+	for _,a in {"SMLean","SMProne"} do table.insert(characterConnections,humanoid:GetAttributeChangedSignal(a):Connect(scheduleRefresh)) end
 	table.insert(characterConnections, humanoid.Died:Connect(scheduleRefresh))
 	table.insert(characterConnections, humanoid:GetPropertyChangedSignal("SeatPart"):Connect(scheduleRefresh))
 	scheduleRefresh()

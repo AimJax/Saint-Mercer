@@ -30,7 +30,7 @@ local sidearm=button("Sidearm",UDim2.fromOffset(120,32),UDim2.new(.5,0,1,-72))
 local primary=button("Primary",UDim2.fromOffset(120,32),UDim2.new(.5,0,1,-72))
 local function touch() return UIS.TouchEnabled and UIS.PreferredInput==Enum.PreferredInput.Touch end
 local function action(name,slot)
-	if inventory.Enabled or UIS:GetFocusedTextBox() then return end
+	if not Input.CanLook() then return end
 	remote:FireServer(name,slot)
 end
 local function refresh()
@@ -60,13 +60,13 @@ local function refresh()
 	sidearm.BackgroundColor3=pistol~="" and pistol==held and Theme.Active or Theme.Button
 	sidearm.Size=UDim2.fromOffset(math.max(112,width*2+4),touch() and 44 or 32)
 	sidearm.TextSize=11
-	sidearm.Text=(touch() and "SIDEARM" or "Q  |  SIDEARM").."\n"..pistolName
+	sidearm.Text=(touch() and "SIDEARM" or "Z  |  SIDEARM").."\n"..pistolName
 	-- Match hotbar active tint: highlighted means drawn.
 	sidearm.Active=not editing
 	local rifle=player:GetAttribute("SMPrimaryId") or ""
 	primary.Visible=not editing and rifle~=""
 	primary.Size=sidearm.Size;primary.TextSize=11
-	primary.Text=(touch() and "PRIMARY" or "E  |  PRIMARY").."\n"..(player:GetAttribute("SMPrimaryName") or "")
+	primary.Text=(touch() and "PRIMARY" or "X  |  PRIMARY").."\n"..(player:GetAttribute("SMPrimaryName") or "")
 	primary.BackgroundColor3=rifle~="" and rifle==held and Theme.Active or Theme.Button
 	primary.Active=not editing
 	local both=sidearm.Visible and primary.Visible
@@ -119,13 +119,13 @@ CAS:BindActionAtPriority("SMHeldSidearm",function(_,state)
 	if inventory.Enabled or UIS:GetFocusedTextBox() or (player:GetAttribute("SMSidearmId") or "")=="" then return Enum.ContextActionResult.Pass end
 	if state==Enum.UserInputState.Begin then action("Sidearm") end
 	return Enum.ContextActionResult.Sink
-end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.Q)
+end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.Z)
 primary.Activated:Connect(function() action("Primary") end)
 CAS:BindActionAtPriority("SMHeldPrimary",function(_,state)
 	if inventory.Enabled or UIS:GetFocusedTextBox() or (player:GetAttribute("SMPrimaryId") or "")=="" then return Enum.ContextActionResult.Pass end
 	if state==Enum.UserInputState.Begin then action("Primary") end
 	return Enum.ContextActionResult.Sink
-end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.E)
+end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.X)
 use.Activated:Connect(function() if Input.CanLook() then action("Use") end end)
 UIS.InputBegan:Connect(function(input,processed)
 	if not processed and not touch() and Input.CanLook() and input.UserInputType==Enum.UserInputType.MouseButton1 and player:GetAttribute("SMHeldKind")=="ArmorPlate" then action("Use") end

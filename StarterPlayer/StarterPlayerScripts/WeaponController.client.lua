@@ -50,6 +50,7 @@ RunService:BindToRenderStep("SMWeaponHandling",Enum.RenderPriority.Camera.Value-
 	local transitioning=player:GetAttribute("SMWeaponTransition")~=nil
 	local _,sprint=Input.GetGait()
 	local crouched=h and h:GetAttribute("SMCrouched")==true
+	if h and h:GetAttribute("SMProne") then sprint=false end
 	if id~=lastId or char~=lastCharacter or not valid or not grounded or sprint or transitioning then requested=false end
 	local state="Holstered"
 	if valid and resolved~="Dead" and resolved~="Incapacitated" and resolved~="Seated" and resolved~="Swimming" and resolved~="Climbing" then

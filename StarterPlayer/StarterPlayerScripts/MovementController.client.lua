@@ -60,7 +60,7 @@ end
 
 RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character.Value + 1, function(dt)
 	local requestedJump = Input.ConsumeJump()
-	local shouldLock = wardrobeOpen() == true or Input.IsInventoryOpen() == true
+	local shouldLock = wardrobeOpen() == true or Input.IsInventoryOpen() == true or Input.ReviewOpen() == true
 	if shouldLock ~= locked then
 		locked = shouldLock
 		if locked then
@@ -81,6 +81,8 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 	local now = os.clock()
 	local state = CharacterState.Resolve(humanoid, locked, now)
 	CharacterState.Publish(humanoid, state)
+	local prone = humanoid:GetAttribute("SMProne")
+	if state ~= "Grounded" or prone or not Input.CanLook() then Input.ReleaseLean() end
 	local crouched = humanoid:GetAttribute("SMCrouched") == true
 	local canJump = not crouched and requestedJump and CharacterState.CanJump(state, humanoid) and Input.CanLook() and now - lastJumpAt >= JUMP_COOLDOWN and Stamina.TryJump()
 	humanoid.Jump = canJump
@@ -96,6 +98,7 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 	end
 
 	if state == "Seated" then
+		if requestedJump and Input.CanLook() then humanoid.Sit=false end
 		humanoid:SetAttribute("SMTargetSpeed", 0)
 		speed = 0
 		lastDirection = Vector3.zero
@@ -107,12 +110,13 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 	local direction = humanoid.MoveDirection
 	local moving = direction.Magnitude > 0.05
 	local walking, sprinting = Input.GetGait()
-	local target = moving and (crouched and 6 or sprinting and Stamina.CanSprint() and SPRINT_SPEED or walking and WALK_SPEED or JOG_SPEED) or 0
+	local target = moving and (prone and .47 or crouched and 6 or sprinting and Stamina.CanSprint() and SPRINT_SPEED or walking and WALK_SPEED or JOG_SPEED) or 0
 	local aiming=Weapon.IsAiming() and state=="Grounded" and Input.CanLook()
 	if aiming then target=math.min(target,crouched and 4 or 6) end
 	humanoid:SetAttribute("SMTargetSpeed", target)
 	local rate = target > speed and ACCELERATION or DECELERATION
 	speed = approach(speed, target, rate * math.min(dt, 0.1))
+	if prone then speed = math.min(speed,.47) end
 	humanoid.WalkSpeed = speed
 
 	if moving then
@@ -123,8 +127,8 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 		lastDirection = Vector3.zero
 	end
 
-	if moving or aiming then
-		local facing=aiming and workspace.CurrentCamera and workspace.CurrentCamera.CFrame.LookVector or direction
+	if moving or aiming or prone or (humanoid:GetAttribute("SMLean") or 0)~=0 then
+		local facing=(aiming or prone or (humanoid:GetAttribute("SMLean") or 0) ~= 0) and workspace.CurrentCamera and workspace.CurrentCamera.CFrame.LookVector or direction
 		local flat = Vector3.new(facing.X, 0, facing.Z)
 		if flat.Magnitude > 0.05 then
 			local desired = CFrame.lookAt(root.Position, root.Position + flat.Unit)

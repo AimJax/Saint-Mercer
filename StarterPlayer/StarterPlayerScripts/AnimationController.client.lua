@@ -30,7 +30,7 @@ local landingUntil = 0
 local jumpUntil = 0
 local smoothedSpeed = 0
 local ready = false
-local lastStepAt = -math.huge
+local contact=require(script.Parent:WaitForChild("MotionStack"))
 local fallSpeed = 0
 local HARD_LANDING_SPEED = 65
 local FALL_ANIMATION_SPEED = 40
@@ -80,7 +80,6 @@ local function cleanup(restoreDefault)
 	defaultAnimate = nil
 	current = nil
 	currentName = nil
-	lastStepAt = -math.huge
 end
 
 local function play(name, rate)
@@ -126,8 +125,7 @@ local function loadAimTracks(animator,model)
 					if not humanoid or humanoid.Health<=0 or humanoid:GetAttribute("SMRagdolled")==true or not Weapon.IsAiming() or not Input.CanLook() then return end
 					if humanoid.MoveDirection.Magnitude<=.05 or humanoid.FloorMaterial==Enum.Material.Air then return end
 					local now=os.clock()
-					if now-lastStepAt<.12 then return end
-					lastStepAt=now
+					if humanoid:GetAttribute("SMPackedSteps") or not contact.claimStep(now) then return end
 					footsteps.Play(model,contactFoot,false)
 				end))
 			end
@@ -281,8 +279,7 @@ local function bind(model)
 				local gui = player.PlayerGui:FindFirstChild("Wardrobe")
 				if ready and current == track and not aimWasMoving and not Input.IsInventoryOpen() and not (gui and gui.Enabled) then
 					local now = os.clock()
-					if now - lastStepAt < 0.12 then return end
-					lastStepAt = now
+					if humanoid:GetAttribute("SMPackedSteps") or not contact.claimStep(now) then return end
 					footsteps.Play(model, foot, false)
 				end
 			end))
@@ -298,7 +295,7 @@ local function bind(model)
 	local animate = model:FindFirstChild("Animate")
 	if animate then disableAnimate(animate) end
 	for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
-		if track.Priority.Value <= Enum.AnimationPriority.Movement.Value then
+		if track.Priority == Enum.AnimationPriority.Core or track.Priority.Value <= Enum.AnimationPriority.Movement.Value then
 			track:Stop(config.FadeTime)
 		end
 	end
@@ -383,7 +380,7 @@ RunService.Heartbeat:Connect(function(dt)
 	smoothedSpeed += (horizontal - smoothedSpeed) * (1 - math.exp(-15 * dt))
 
 	local resolved = CharacterState.Resolve(humanoid, false, now)
-	if CharacterState.SuspendsAnimation(resolved) then
+	if CharacterState.SuspendsAnimation(resolved) or humanoid:GetAttribute("SMProne") then
 		stopAim()
 		if current then current:Stop(config.FadeTime); current = nil; currentName = nil end
 	elseif state == Enum.HumanoidStateType.Climbing then

@@ -8,6 +8,12 @@ local Clothing = require(script.Parent:WaitForChild("ClothingService"))
 local remote = Instance.new("RemoteFunction")
 remote.Name = "SMInventory"
 local inventories = {}
+local motion = Instance.new("RemoteEvent")
+motion.Name = "SMItemMotion"
+motion.Parent = RS
+local function cue(inv,name)
+	if inv.player.Character then motion:FireAllClients(inv.player.Character,name) end
+end
 local drops = Instance.new("Folder")
 drops.Name = "SMWorldItems"
 drops.Parent = workspace
@@ -216,7 +222,7 @@ end
 local function drawHeld(inv,id)
 	local d=carriedHoldable(inv,id)
 	if not d or not Held.CanDraw(inv.player.Character) then return false end
-	if inv.held==id then holster(inv);return true end
+	if inv.held==id then holster(inv);if d.HoldType=="Rifle" then cue(inv,"RifleHolster") end;return true end
 	local alreadyAssigned=false
 	for i=1,5 do if inv.hotbar[i]==id then alreadyAssigned=true end end
 	if not dedicated(inv,id) and not alreadyAssigned then
@@ -225,6 +231,7 @@ local function drawHeld(inv,id)
 		assignSlot(inv,slot,id)
 	end
 	if not Held.Attach(inv.player.Character,d.HoldType,d.WeaponProfile) then return false end
+	if d.HoldType=="Flashlight" then cue(inv,"FlashlightRaise") elseif d.HoldType=="Rifle" then cue(inv,"RifleDraw") end
 	inv.ready=id
 	inv.held=id
 	inv.stance=nil
@@ -567,6 +574,7 @@ remote.OnServerInvoke = function(player, action, request)
 			Bags.Attach(player.Character,inv.equipped.Backpack)
 		else
 			GearVisuals.Refresh(player.Character,inv.equipped)
+			if slot=="Armor" and incoming then cue(inv,"ArmorEquip") end
 			refreshSidearm(inv)
 		end
 		inv.revision+=1
@@ -728,6 +736,7 @@ remote.OnServerInvoke = function(player, action, request)
 		end
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.ActionText = "Pick up"
+		prompt.KeyboardKeyCode = Enum.KeyCode.G
 		prompt.Style = Enum.ProximityPromptStyle.Custom
 		prompt:SetAttribute("SMItemPrompt", true)
 		prompt.Exclusivity = Enum.ProximityPromptExclusivity.OnePerButton
@@ -785,9 +794,11 @@ remote.OnServerInvoke = function(player, action, request)
 			if not Containers.Replace(dest.container,positions) then return end
 			claimed = true
 			dest.revision += 1
+			cue(dest,"Pickup")
 			part:Destroy()
 		end)
 		part.Parent = drops
+		cue(inv,"Drop")
 		task.delay(300,function() if part.Parent then part:Destroy() end end)
 	elseif action=="Merge" then
 		if type(request.Target)~="string" or not accessible(inv,Containers.GetLocation(request.Target)) then return snapshot(inv,"Invalid target") end
@@ -801,6 +812,7 @@ remote.OnServerInvoke = function(player, action, request)
 		end
 	else return snapshot(inv,"Unknown action") end
 	changed(inv,source,affectedDest)
+	if action=="InstallPlate" then cue(inv,"ArmorInsert") elseif action=="RemovePlate" then cue(inv,"ArmorRemove") end
 	if (source==holsterContainer(inv) or source==slingContainer(inv)) and affectedDest~=source and inv.ready==id then
 		inv.ready=nil
 		holster(inv)
@@ -850,8 +862,9 @@ heldRemote.OnServerEvent:Connect(function(player,action,slot)
 		if id then drawHeld(inv,id) end
 	elseif action=="Use" and inv.held then
 		local d=carriedHoldable(inv,inv.held)
-		if d and d.HoldType=="ArmorPlate" then usePlate(inv)
-		elseif d then Held.Use(player.Character,d.HoldType) end
+		if d and d.HoldType=="ArmorPlate" then
+			if usePlate(inv) then cue(inv,"ArmorInsert") end
+		elseif d and Held.Use(player.Character,d.HoldType) then cue(inv,"FlashlightUse") end
 	end
 end)
 -- Cancel held state when incapacitated or ownership changes, even while the UI is closed.
@@ -911,7 +924,7 @@ fireRemote.OnServerEvent:Connect(function(player,id,target)
 		player:SetAttribute("SMShotResult",not hit and "Miss" or region and (region.." | "..string.format("%.1f",dealt)..(absorbed>0 and (" | Armor "..string.format("%.1f",absorbed)) or "")) or ("Surface | "..hit.Instance.Name))
 		player:SetAttribute("SMShotSerial",(player:GetAttribute("SMShotSerial") or 0)+1)
 	end
-	fireRemote:FireAllClients(player,id,d.WeaponProfile,origin,endpoint,hit~=nil,hit and hit.Normal or Vector3.zero,hit and hit.Material or Enum.Material.Air,victimModel,region,dealt,absorbed)
+	fireRemote:FireAllClients(player,id,d.WeaponProfile,origin,endpoint,hit~=nil,hit and hit.Normal or Vector3.zero,hit and hit.Material or Enum.Material.Air,victimModel,region,dealt,absorbed,hit and hit.Instance.Name)
 end)
 fireRemote.Parent=RS
 stanceRemote.Parent=RS

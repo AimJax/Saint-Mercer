@@ -123,7 +123,8 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	if ragdolled then
 		anchor = character:FindFirstChild("LowerTorso") or root
 	end
-	local target = (ragdolled and anchor:GetRenderCFrame().Position or anchor.Position) + Vector3.new(0, ragdolled and 0.35 or crouched and 0.65 or 1.3, 0)
+	local target = (ragdolled and anchor:GetRenderCFrame().Position or anchor.Position) + Vector3.new(0, ragdolled and 0.35 or humanoid:GetAttribute("SMProne") and -1.55 or crouched and 0.65 or 1.3, 0)
+	if not ragdolled then target += root.CFrame.RightVector * ((humanoid:GetAttribute("SMLean") or 0)*.5) end
 	if cameraRef ~= camera or characterRef ~= character then
 		clearRecoil()
 		cameraRef = camera

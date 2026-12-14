@@ -1,3 +1,4 @@
+local Stack=require(script.Parent:WaitForChild("MotionStack"))
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
 local UIS=game:GetService("UserInputService")
@@ -154,7 +155,7 @@ local function removeOffsets()
 	end
 	table.clear(applied)
 end
-RunService.PreAnimation:Connect(removeOffsets)
+Stack.undo(5,removeOffsets)
 -- Support both legacy R15 Motor6Ds and the newer AnimationConstraint rig.
 local function jointFrames(joint)
 	if joint:IsA("Motor6D") then
@@ -207,7 +208,7 @@ local function apply(joint,rotation)
 	joint.Transform*=offset
 	applied[joint]=offset
 end
-RunService.PreSimulation:Connect(function(dt)
+Stack.apply(5,function(dt)
 	for shooter,recoil in pairs(impulses) do
 		local char=shooter.Character
 		local h=char and char:FindFirstChildOfClass("Humanoid")
@@ -283,13 +284,13 @@ hitOverlay.BackgroundTransparency=1;hitOverlay.BorderSizePixel=0;hitOverlay.ZInd
 local hitTween
 local flinches=setmetatable({},{__mode="k"})
 local flinchOffsets={}
-RunService.PreAnimation:Connect(function()
+Stack.undo(6,function()
 	for joint,offset in pairs(flinchOffsets) do
 		if joint.Parent then joint.Transform=joint.Transform*offset:Inverse() end
 	end
 	table.clear(flinchOffsets)
 end)
-RunService.PreSimulation:Connect(function()
+Stack.apply(6,function()
 	for char,state in pairs(flinches) do
 		local h=char:FindFirstChildOfClass("Humanoid")
 		local age=os.clock()-state.start
@@ -318,6 +319,7 @@ local function victimFeedback(victim,region,dealt,direction)
 	if not h or h.Health<=0 or h:GetAttribute("SMRagdolled") then return end
 	local root=victim:FindFirstChild("HumanoidRootPart")
 	local side=root and root.CFrame.RightVector:Dot(direction) or 0
+	if Players:GetPlayerFromCharacter(victim) and not h:GetAttribute("SMProne") and victim:FindFirstChild("UpperTorso") then return end
 	local names=region=="Head" and {Neck=true} or {Waist=true}
 	-- Avoid changing the firing-arm joint layer or lower-body locomotion.
 	local joints={}

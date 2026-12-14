@@ -1,3 +1,4 @@
+local Stack=require(script.Parent:WaitForChild("MotionStack"))
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Pose = require(script.Parent:WaitForChild("LocalPoseState"))
@@ -56,9 +57,9 @@ GuiService.MenuClosed:Connect(function() menuOpen = false end)
 UserInputService.WindowFocusReleased:Connect(function() windowFocused = false end)
 UserInputService.WindowFocused:Connect(function() windowFocused = true end)
 
-RunService.PreAnimation:Connect(removeOffset)
+Stack.undo(3,removeOffset)
 
-RunService.PreSimulation:Connect(function(dt)
+Stack.apply(3,function(dt)
 	if not character or character ~= player.Character or not humanoid or not root then return end
 	if not joint or not joint:IsDescendantOf(character) then
 		if os.clock() < nextSearch then return end
@@ -85,7 +86,7 @@ RunService.PreSimulation:Connect(function(dt)
 
 	local targetYaw = 0
 	local targetPitch = 0
-	if allowed then
+	if allowed and not humanoid:GetAttribute("SMProne") and (humanoid:GetAttribute("SMLean") or 0)==0 then
 		local velocity = root.AssemblyLinearVelocity
 		local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 		local yawLimit = 55

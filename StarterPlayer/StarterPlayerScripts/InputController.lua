@@ -61,7 +61,10 @@ end
 
 CAS:BindActionAtPriority("SMJumpOnce", function(_, state)
 	if UIS:GetFocusedTextBox() or menuOpen then return Enum.ContextActionResult.Pass end
-	if state == Enum.UserInputState.Begin then Input.RequestJump() end
+	if state == Enum.UserInputState.Begin then
+		focused=true
+		Input.RequestJump()
+	end
 	return Enum.ContextActionResult.Sink
 end, false, Enum.ContextActionPriority.High.Value + 1, Enum.KeyCode.Space, Enum.KeyCode.ButtonA)
 
@@ -97,35 +100,9 @@ function Input.ToggleCrouch()
 	crouchRemote:FireServer(character, "Crouch")
 end
 
-local held = {}
-local last = 0
-local function lean(side)
-	if side == last then return end
-	last = side
-	if player.Character then crouchRemote:FireServer(player.Character,"Lean",side) end
-end
-
-function Input.ReleaseLean()
-	if last==0 and not next(held) then return end
-	table.clear(held)
-	lean(0)
-end
-
-function Input.SetLean(side, down)
-	if down then
-		if not Input.CanLook() then return end
-		held[side] = true
-		lean(side)
-	else
-		held[side] = nil
-		if side == last then lean(held[-side] and -side or 0) end
-	end
-end
-
 function Input.ToggleProne()
 	if Input.CanLook() and player.Character then
 		Input.ResetSprint()
-		Input.ReleaseLean()
 		crouchRemote:FireServer(player.Character,"Prone")
 	end
 end
@@ -135,7 +112,6 @@ function Input.GetGait()
 end
 
 local function clearTouches()
-	Input.ReleaseLean()
 	jumpRequested = false
 	table.clear(touches)
 	lookDelta = Vector2.zero
@@ -179,7 +155,6 @@ end
 
 UIS:GetPropertyChangedSignal("PreferredInput"):Connect(function()
 	local nextMode = UIS.TouchEnabled and UIS.PreferredInput == Enum.PreferredInput.Touch
-	Input.ReleaseLean()
 	if nextMode ~= touchMode then
 		touchMode = nextMode
 		clearTouches()
@@ -189,6 +164,12 @@ UIS:GetPropertyChangedSignal("PreferredInput"):Connect(function()
 end)
 
 UIS.InputBegan:Connect(function(input, processed)
+	-- A restored viewport can receive fresh input before WindowFocused.
+	-- Keep releases cancelled and never carry held keys across focus changes.
+	if not processed or input.UserInputType==Enum.UserInputType.Touch then
+		focused=true
+		menuOpen=GuiService.MenuIsOpen
+	end
 	if processed then return end
 	if input.KeyCode == Enum.KeyCode.U then
 		Input.RequestWardrobe()
@@ -197,10 +178,7 @@ UIS.InputBegan:Connect(function(input, processed)
 			Input.ToggleWalk()
 		elseif input.KeyCode == Enum.KeyCode.LeftControl then
 			Input.ToggleProne()
-		elseif input.KeyCode == Enum.KeyCode.Q or input.KeyCode == Enum.KeyCode.E then
-			Input.SetLean(input.KeyCode == Enum.KeyCode.Q and -1 or 1,true)
 		elseif input.KeyCode == Enum.KeyCode.C then
-			Input.ReleaseLean()
 			Input.ToggleCrouch()
 		elseif input.KeyCode == Enum.KeyCode.LeftShift then
 			sprintHeld = true
@@ -209,12 +187,7 @@ UIS.InputBegan:Connect(function(input, processed)
 	end
 end)
 
-UIS.TextBoxFocused:Connect(Input.ReleaseLean)
-player.CharacterRemoving:Connect(Input.ReleaseLean)
 UIS.InputEnded:Connect(function(input)
-	if input.KeyCode == Enum.KeyCode.Q or input.KeyCode == Enum.KeyCode.E then
-		Input.SetLean(input.KeyCode == Enum.KeyCode.Q and -1 or 1,false)
-	end
 	if input.KeyCode == Enum.KeyCode.LeftShift then
 		sprintHeld = false
 		changed:Fire()

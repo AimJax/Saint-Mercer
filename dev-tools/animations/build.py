@@ -42,7 +42,7 @@ timing=['CrouchWalk','CrouchBackward','WalkBackward','AimCrouchStrafeLeft','Stra
 def trigger(k,g):
     if re.search('Reload|Inspect|DryFire|Pack|Handoff|Bandage|Medkit|OneHand|Carry|RifleShoot|Vault|Mantle|StepUp|StepDown|Stumble|Guard|Punch|Block|Fists|Flinch|HitSide|^(Walk|Jog)(Start|Stop)|^ProneAim(Long)?$',k):return 'QA select'
     if 'Shoot' in k:return 'SMWeaponFire confirmed'
-    if 'Lean' in k:return 'SMLean + movement/aim'
+    if 'Lean' in k:return 'QA select'
     if g=='Items' or k in ('Pickup','Drop','ArmorEquip','ArmorRemove','ArmorInsert','FlashlightUse','FlashlightRaise'):return 'successful inventory mutation'
     if 'Draw' in k or 'Holster' in k:return 'dedicated slot transfer'
     if 'Hit' in k:return 'confirmed victim region'
@@ -76,7 +76,7 @@ for folder in (orig,exp):
         if k in timing and folder==orig:status='superseded'
         if k.startswith('AimCrouchStrafe'):status='preview'
         if k in ('PistolAim','PistolShoot','Walk','Sprint','Idle','CrouchIdle','Jump','Fall','Land','Climb','AimStrafeLeft','AimStrafeRight'):status='preview'
-        if 'Rifle' in k and 'CrouchedLean' in k:status='preview'
+        if 'Lean' in k or k.startswith('Crawl') or k in ('Ascent','LandSoft','RecoverSoft','FistsFall'):status='preview'
         if 'RevolverDraw'==k or 'RevolverHolster'==k:status='preview'
         # Retain the authored studies for F8 without giving them joint ownership.
         if k in ('Jog','CrouchEnter','CrouchExit','WalkToJog','JogToWalk','JogToSprint','SprintToJog') or re.fullmatch(r'(Prone)?Turn(Left|Right)\d*|.*Lean(Left|Right)(Switch|Enter|Exit)',k):
@@ -90,12 +90,12 @@ for folder in (orig,exp):
             gait=g if g in ('Air','Water','Seated') else next((a for a in ('Crawl','Jog','Sprint','Walk','Strafe','Idle','Climb','Move','Turn') if a in k),'pose'),
             priority=r['priority'],loop=r['loop']=='True',seconds=sec,markers=json.dumps(m),mask=' '.join(mask),speed=speed or '',published='',trigger=t,status=status,test='XML + pack match; Studio rig sampled 0/50/99%; visual pending'))
 assert len(rows)==len(packs)==len(chunks)==215
-assert len(ids)==26
+assert len(ids)==25
 for r in read(orig/'manifest.csv'):
     k=r['key']
     if k in ids:
         assert ids[k]==r['existing_id']
-        rows.append(dict(clip='Existing_'+k,role=k,category='Published',source='ReplicatedStorage/AnimationConfig.lua',provenance=r['provenance'] if r['category']=='Protected' else 'prior config',priority=r['priority'],loop=r['loop']=='True',markers=r['markers'],speed=r['config_speed'],published=ids[k],trigger=trigger(k,r['category']),status='blocked' if k=='FistsFall' else 'preserved',test='Studio load failed; metadata HTTP 404' if k=='FistsFall' else 'Studio rig loaded; creator 4782403146; visual pending',stance='crouch' if 'Crouch' in k else 'context',gait=k))
+        rows.append(dict(clip='Existing_'+k,role=k,category='Published',source='ReplicatedStorage/AnimationConfig.lua',provenance=r['provenance'] if r['category']=='Protected' else 'prior config',priority=r['priority'],loop=r['loop']=='True',markers=r['markers'],speed=r['config_speed'],published=ids[k],trigger=trigger(k,r['category']),status='preserved',test='Studio rig loaded; creator 4782403146; visual pending',stance='crouch' if 'Crouch' in k else 'context',gait=k))
 assert len(rows)==215+len(ids)
 protected=read(exp/'Protected1x.csv')
 assert len(protected)==8
@@ -131,17 +131,32 @@ rows.insert(215,dict(clip='SM_JogV2',role='JogV2',category='Travel',source='dev-
     speed=14,rate=1,published='',trigger='measured speed blend',status='live blend',
     test='support FK and Studio Play, see locomotion traces',gameplay='Studio moving character at 14',
     chosen='SM_JogV2',local_reference='ReplicatedStorage.JogV2.data'))
+new=runpy.run_path('dev-tools/corrections/generate.py')['produce']()
+for candidate in new:
+    clip=candidate['clip']
+    chunks[clip]=candidate.pop('data')
+    role=candidate['role']
+    active=candidate['status']=='packed hook'
+    for old in rows:
+        if old['role']==role and active:old['chosen']=clip
+    rows.append(dict(**candidate,source='dev-tools/corrections/generate.py',
+        sha256=hashlib.sha256(Path('dev-tools/corrections/generate.py').read_bytes()).hexdigest(),
+        provenance='Original corrections',stance='prone' if role.startswith('Crawl') else 'context',
+        gait=candidate['category'],priority='Movement',markers='[]',mask=' '.join(names),published='',
+        trigger='measured travel' if candidate['speed'] else 'air state' if active else 'QA select',
+        test='see corrections audit',rate=1,chosen=clip,gameplay='runtime' if active else 'preview only',
+        local_reference='ReplicatedStorage.MotionData.'+role if active else 'ServerStorage.AnimationArchive.'+clip))
 with (out/'registry.csv').open('w',newline='') as f:
     w=csv.DictWriter(f,fieldnames=rows[0]);w.writeheader();w.writerows(rows)
 print(Counter(r['status'] for r in rows),len(set(r['motion'] for r in rows[:215])))
 for prefix,qa in [('ReplicatedStorage',False),('ServerStorage',True)]:
     folder=Path(prefix);folder.mkdir(exist_ok=True)
-    group=[r for r in rows[:215] if (r['status']!='packed hook')==qa]
+    group=[r for r in rows if r['clip'] in chunks if (r['status']!='packed hook')==qa]
     index=1
     section=''
     loader='local result={}\n'
     for r in group+[None]:
-        if len(section)>(165000 if qa else 100000) or not r:
+        if not r or len(section)+len(chunks[r['clip']])+100>178000 or (not qa and len(section)>62000):
             name=('ArchivePart' if qa else 'MotionPart')+str(index)
             (folder/(name+'.lua')).write_text('return {\n'+section+'}\n')
             loader+='for k,v in require(script.Parent:WaitForChild("'+name+'")) do result[k]=v end\n'

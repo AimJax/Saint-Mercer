@@ -71,13 +71,14 @@ end
 
 RunService.Heartbeat:Connect(function()
 	if not humanoid or character~=player.Character then return end
-	local grounded=CharacterState.Resolve(humanoid,false,os.clock())=="Grounded"
+	local state=CharacterState.Resolve(humanoid,false,os.clock())
+	local grounded=state=="Grounded"
 	local crouched=humanoid:GetAttribute("SMCrouched")==true
-	local held=grounded and not humanoid:GetAttribute("SMProne") and player:GetAttribute("SMHeldWeaponProfile")~="revolver_heavy" and player:GetAttribute("SMHeldKind")=="Pistol"
+	local held=(grounded or state=="Airborne" or state=="Jumping") and not humanoid:GetAttribute("SMProne") and player:GetAttribute("SMHeldWeaponProfile")~="revolver_heavy" and player:GetAttribute("SMHeldKind")=="Pistol"
 		and (player:GetAttribute("SMHeldId") or "")~=""
 		and character:FindFirstChild("SMHeldItem")~=nil
 		and not player:GetAttribute("SMWeaponTransition")
-	local aiming=held and Input.CanLook() and Weapon.IsAiming()
+	local aiming=grounded and held and Input.CanLook() and Weapon.IsAiming()
 	for _,name in ipairs({"PistolShoot","PistolShootCrouch"}) do
 		local shooting=tracks[name]
 		if shooting and shooting.IsPlaying and (not aiming or (name=="PistolShootCrouch")~=crouched) then shooting:Stop(.06) end
@@ -86,7 +87,7 @@ RunService.Heartbeat:Connect(function()
 	if held then
 		if aiming then
 			desired=ready(crouched and "PistolAimCrouch" or "PistolAim")
-		elseif not crouched and player:GetAttribute("SMWeaponState")=="Sprint" and humanoid.MoveDirection.Magnitude>.05 then
+		elseif grounded and not crouched and player:GetAttribute("SMWeaponState")=="Sprint" and humanoid.MoveDirection.Magnitude>.05 then
 			desired=ready("PistolSprint")
 		else
 			desired=ready(crouched and "PistolLowReadyCrouch" or "PistolLowReady")
@@ -103,7 +104,7 @@ RunService.Heartbeat:Connect(function()
 	end
 end)
 fireRemote.OnClientEvent:Connect(function(shooter,id,key)
-	if key=="revolver_heavy" or humanoid and (humanoid:GetAttribute("SMProne") or (humanoid:GetAttribute("SMLean") or 0)~=0) then return end
+	if key=="revolver_heavy" or humanoid and humanoid:GetAttribute("SMProne") then return end
 	if shooter~=player or player:GetAttribute("SMHeldId")~=id or not humanoid or not Weapon.IsAiming() or not Input.CanLook() or player:GetAttribute("SMWeaponTransition") then return end
 	local track=ready(humanoid:GetAttribute("SMCrouched")==true and "PistolShootCrouch" or "PistolShoot")
 	local profile=Profiles[key]

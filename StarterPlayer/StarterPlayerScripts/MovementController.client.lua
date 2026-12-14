@@ -1,3 +1,4 @@
+local Crawl=require(game.ReplicatedStorage:WaitForChild("CrawlConfig"))
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Input = require(script.Parent:WaitForChild("InputController"))
@@ -85,7 +86,6 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 	local state = CharacterState.Resolve(humanoid, locked, now)
 	CharacterState.Publish(humanoid, state)
 	local prone = humanoid:GetAttribute("SMProne")
-	if state ~= "Grounded" or prone or not Input.CanLook() then Input.ReleaseLean() end
 	local crouched = humanoid:GetAttribute("SMCrouched") == true
 	local canJump = not crouched and requestedJump and CharacterState.CanJump(state, humanoid) and Input.CanLook() and now - lastJumpAt >= JUMP_COOLDOWN and Stamina.TryJump()
 	humanoid.Jump = canJump
@@ -114,22 +114,26 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 	local direction = humanoid.MoveDirection
 	local moving = direction.Magnitude > 0.05
 	local walking, sprinting = Input.GetGait()
-	local target = moving and (prone and .47 or crouched and 6 or sprinting and Stamina.CanSprint() and SPRINT_SPEED or walking and WALK_SPEED or JOG_SPEED) or 0
+	local crawlSpeed=humanoid:GetAttribute("SMCrawlSpeed") or Crawl.Speed
+	local target = moving and (prone and crawlSpeed or crouched and 6 or sprinting and Stamina.CanSprint() and SPRINT_SPEED or walking and WALK_SPEED or JOG_SPEED) or 0
 	local aiming=Weapon.IsAiming() and state=="Grounded" and Input.CanLook()
 	if aiming then target=math.min(target,crouched and 4 or 6) end
 	humanoid:SetAttribute("SMTargetSpeed", target)
-	local rate = target > speed and ACCELERATION or DECELERATION
+	local rate = prone and (moving and Crawl.Acceleration or Crawl.Braking) or (target > speed and ACCELERATION or DECELERATION)
 	speed = approach(speed, target, rate * math.min(dt, 0.1))
-	if prone then speed = math.min(speed,.47) end
+	if prone then
+		speed=math.min(speed,crawlSpeed)
+		if travelVelocity.Magnitude>crawlSpeed then travelVelocity=travelVelocity.Unit*crawlSpeed end
+	end
 	humanoid.WalkSpeed = speed
 
 	if moving then
 		-- Brake an actual reversal through zero instead of translating at full
 		-- speed opposite the current stride. Straight-line response is unchanged.
 		local desired=direction*speed
-		if state=="Grounded" and not prone and travelVelocity:Dot(desired)<0 then
+		if state=="Grounded" and travelVelocity:Dot(desired)<0 then
 			local delta=desired-travelVelocity
-			local cap=DECELERATION*math.min(dt,.1)
+			local cap=(prone and Crawl.Braking or DECELERATION)*math.min(dt,.1)
 			travelVelocity+=delta.Unit*math.min(cap,delta.Magnitude)
 			speed=math.min(speed,travelVelocity.Magnitude)
 			humanoid.WalkSpeed=speed
@@ -146,8 +150,8 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 		travelVelocity=Vector3.zero
 	end
 
-	if moving or aiming or prone or (humanoid:GetAttribute("SMLean") or 0)~=0 then
-		local facing=(aiming or prone or (humanoid:GetAttribute("SMLean") or 0) ~= 0) and workspace.CurrentCamera and workspace.CurrentCamera.CFrame.LookVector or direction
+	if moving or aiming then
+		local facing=aiming and workspace.CurrentCamera and workspace.CurrentCamera.CFrame.LookVector or direction
 		local flat = Vector3.new(facing.X, 0, facing.Z)
 		if flat.Magnitude > 0.05 then
 			local look=root.CFrame.LookVector
@@ -155,7 +159,7 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 			-- Choose one consistent rotation direction at an exact half turn.
 			if math.abs(angle)>3.1 then angle=turnSign*math.abs(angle)
 			elseif math.abs(angle)>.04 then turnSign=math.sign(angle) end
-			local limit=math.rad(620)*dt
+			local limit=math.rad(prone and not aiming and 260 or 620)*dt
 			local yaw=math.clamp(angle*(1-math.exp(-TURN_RESPONSE*dt)),-limit,limit)
 			root.CFrame=CFrame.new(root.Position)*CFrame.Angles(0,yaw,0)*root.CFrame.Rotation
 		end

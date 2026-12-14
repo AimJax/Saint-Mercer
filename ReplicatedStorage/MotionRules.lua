@@ -1,8 +1,4 @@
 local Rules={}
-function Rules.lean(crouch,side)
-	if side==0 then return "" end
-	return (crouch and "Crouched" or "Standing").."Lean"..(side<0 and "Left" or "Right")
-end
 function Rules.change(from,to)
 	if from==to then return end
 	if to=="Prone" then return "ProneEnterFrom"..from end

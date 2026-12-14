@@ -130,7 +130,6 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	if characterRef~=character then postureHeight=height end
 	postureHeight+=(height-postureHeight)*(1-math.exp(-dt*(height<0 and 6 or 11)))
 	local target = (ragdolled and anchor:GetRenderCFrame().Position or anchor.Position) + Vector3.new(0, ragdolled and 0.35 or postureHeight, 0)
-	if not ragdolled then target += root.CFrame.RightVector * ((gait.amount or 0)*.5) end
 	if cameraRef ~= camera or characterRef ~= character then
 		clearRecoil()
 		cameraRef = camera

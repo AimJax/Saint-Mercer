@@ -5,7 +5,6 @@ local Pose = require(script.Parent:WaitForChild("LocalPoseState"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
-local Blend=require(script.Parent:WaitForChild("GaitBlend"))
 local MAX_PITCH = math.rad(8)
 local MAX_ROLL = math.rad(12)
 local RESPONSE = 12
@@ -103,7 +102,7 @@ Stack.apply(2,function(dt)
 
 	local targetPitch = 0
 	local targetRoll = 0
-	if allowed and not humanoid:GetAttribute("SMProne") and (humanoid:GetAttribute("SMLean") or 0)==0 then
+	if allowed and not humanoid:GetAttribute("SMProne") then
 		local speed = flatVelocity.Magnitude
 		local factor = math.clamp(speed / 14, 0, 1)
 		local forwardAcceleration = acceleration:Dot(forward)
@@ -116,10 +115,9 @@ Stack.apply(2,function(dt)
 	roll += (targetRoll - roll) * alpha
 	if targetPitch == 0 and math.abs(pitch) < EPSILON then pitch = 0 end
 	if targetRoll == 0 and math.abs(roll) < EPSILON then roll = 0 end
-	local weight=1-math.abs(Blend.state(humanoid).amount or 0)
-	Pose.SetLean(character, pitch*weight, roll*weight)
+	Pose.SetLean(character, pitch, roll)
 	if pitch == 0 and roll == 0 then return end
-	lastOffset = CFrame.Angles(pitch*weight, 0, roll*weight)
+	lastOffset = CFrame.Angles(pitch, 0, roll)
 	joint.Transform = joint.Transform * lastOffset
 end)
 

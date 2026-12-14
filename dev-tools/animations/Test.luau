@@ -15,9 +15,6 @@ for _,stance in {"Stand","Crouch","Prone"} do
 		if key then assert(data[key]) end
 	end
 end
-check(rules.lean(true,-1),"CrouchedLeanLeft")
-check(rules.lean(false,1),"StandingLeanRight")
-check(rules.lean(false,0),"")
 check(rules.travel("Stand",true,-1,0,6),nil)
 check(rules.travel("Stand",false,.707,-.707,7),"WalkForwardRight")
 check(rules.travel("Stand",false,-.707,.707,7),"WalkBackwardLeft")
@@ -25,11 +22,14 @@ check(rules.travel("Crouch",true,-1,0,4),nil)
 check(rules.travel("Stand",false,0,-1,14),"JogV2")
 check(rules.travel("Stand",false,0,-1,22),nil)
 check(rules.travel("Prone",true,0,0,0),"ProneIdle")
-check(rules.travel("Prone",false,1,0,.47),"CrawlRight")
-check(rules.travel("Prone",true,0,1,.47),"CrawlBackward")
+check(rules.travel("Prone",false,1,0,2.5),"CrawlRight")
+check(rules.travel("Prone",true,0,1,2.5),"CrawlBackward")
 check(rules.hit("Arms",true),"HitShoulderLeft")
 check(rules.hit("Legs",false),"HitLegRight")
 check(rules.hit("LowerTorso",false),"HitAbdomen")
+check(data.FistsFall~=nil,true)
+check(data.JumpFlight~=nil,true)
+check(data.Touchdown~=nil,true)
 local count=0
 for k,v in data do
 	local clip=sam.decode(v)
@@ -41,7 +41,7 @@ for k,v in data do
 	end
 	count+=1
 end
-check(count,100)
+check(count,74)
 local crawl=sam.decode(data.CrawlForward)
 local arms=sam.decode(data.PronePistolAim)
 local out={}

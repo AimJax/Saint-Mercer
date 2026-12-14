@@ -4,7 +4,7 @@ local current=setmetatable({},{__mode="k"})
 function Blend.state(h)
 	local s=current[h]
 	if not s then
-		s={phase=0,rate=0,speed=0,weight=0,low=0,lean=0,move=0,aim=0,dir=0}
+		s={phase=0,rate=0,speed=0,weight=0,low=0,move=0,aim=0,dir=0}
 		current[h]=s
 	end
 	return s
@@ -36,7 +36,7 @@ function Blend.started(h,name,track)
 	s.offset=offset
 end
 
-function Blend.tick(s,dt,speed,crouch,prone,lean,aim,lateral)
+function Blend.tick(s,dt,speed,crouch,prone,aim,lateral)
 	dt=math.min(dt,.1)
 	s.recent=math.max(0,(s.recent or 0)-dt)
 	s.speed+= (speed-s.speed)*(1-math.exp(-42*dt))
@@ -48,7 +48,6 @@ function Blend.tick(s,dt,speed,crouch,prone,lean,aim,lateral)
 	s.low=approach(s.low,crouch and 1 or 0,dt/.22)
 	s.move=approach(s.move,s.moving and 1 or 0,dt/.135)
 	s.aim=approach(s.aim,aim and 1 or 0,dt/.14)
-	s.lean=approach(s.lean,prone and 0 or lean,dt/.165)
 	local low=approach(s.crouch or 0,curve(0,1,s.low)*(1-curve(7,15,v)),dt/.145)
 	local jog=approach(s.weight,curve(7,13,v)*(1-curve(15,22,v)),dt/.125)
 	local phase=s.phase
@@ -73,12 +72,11 @@ function Blend.tick(s,dt,speed,crouch,prone,lean,aim,lateral)
 	s.phase=phase
 	s.weight=jog
 	s.crouch=low
-	s.amount=math.sign(s.lean)*curve(0,1,math.abs(s.lean))
 	return phase
 end
 
 function Blend.clear(s)
-	s.phase,s.rate,s.speed,s.weight,s.low,s.lean,s.move,s.aim,s.amount,s.crouch=0,0,0,0,0,0,0,0,0,0
+	s.phase,s.rate,s.speed,s.weight,s.low,s.move,s.aim,s.crouch=0,0,0,0,0,0,0,0
 	s.moving,s.fast,s.travelling=false,false,false
 	s.track=nil
 	s.recent=0

@@ -21,7 +21,7 @@ local function num(v) return string.format("%.4f",v) end
 local conn
 conn=run.PostSimulation:Connect(function()
  if not f.Parent or f:GetAttribute("Done") or os.clock()-start>45 then conn:Disconnect();h:SetAttribute('SMTrace',nil);flush();return end
- local a={num(os.clock()-start),h:GetAttribute("SMReviewRole") or "",h:GetAttribute("SMTargetSpeed") or 0,h:GetAttribute("SMProne") and "P" or h:GetAttribute("SMCrouched") and "C" or "S",h:GetAttribute("SMLean") or 0,p:GetAttribute("SMWeaponState") or ""}
+ local a={num(os.clock()-start),h:GetAttribute("SMReviewRole") or "",h:GetAttribute("SMTargetSpeed") or 0,h:GetAttribute("SMProne") and "P" or h:GetAttribute("SMCrouched") and "C" or "S",0 --[[ retired column retained for baseline CSV ]],p:GetAttribute("SMWeaponState") or ""}
  local v=r.AssemblyLinearVelocity
  table.insert(a,num(Vector3.new(v.X,0,v.Z).Magnitude))
  for _,q in {r.Position,c.RightFoot.Position,c.LeftFoot.Position,c.LowerTorso.Position,c.Head.Position,workspace.CurrentCamera.Focus.Position} do

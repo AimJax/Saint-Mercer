@@ -15,9 +15,6 @@ function Layout.Place(gui,button,kind)
 	if kind=="Fire" or kind=="Use" then size=u+12;x=g;y=reserve+u+2*g
 	elseif kind=="Aim" then x=u+12+2*g;y=reserve+u+2*g
 	elseif kind=="Prone" then x=2*u+3*g;y=reserve+g
-	elseif kind=="Left" or kind=="Right" then
-		x=(kind=="Left" and 3 or 2)*(u+g)+12+g
-		y=reserve+u+2*g
 	elseif kind=="Sprint" then x=g;y=reserve+g
 	elseif kind=="Crouch" then x=u+2*g;y=reserve+g
 	elseif kind=="Inventory" then

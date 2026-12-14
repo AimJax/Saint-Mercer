@@ -2,7 +2,6 @@ return {
 	FistsIdle = {Id = "92655900344868", Loop = true, Priority = Enum.AnimationPriority.Action},
 	FistsDefense = {Id = "119654492530658", Loop = true, Priority = Enum.AnimationPriority.Action},
 	FistsJump = {Id = "106655520007617", Loop = false, Priority = Enum.AnimationPriority.Action},
-	FistsFall = {Id = "10977562123727", Loop = true, Priority = Enum.AnimationPriority.Action},
 	AimStrafeLeft = {Id = "112821304111168", Loop = true, Priority = Enum.AnimationPriority.Movement, ReferenceSpeed = 6},
 	AimStrafeRight = {Id = "78614976075880", Loop = true, Priority = Enum.AnimationPriority.Movement, ReferenceSpeed = 6},
 	AimCrouchStrafeLeft = {Id = "85620617875321", Loop = true, Priority = Enum.AnimationPriority.Movement, ReferenceSpeed = 4, PlaybackMultiplier = 0.9, MaxPlaybackRate = 1.6},

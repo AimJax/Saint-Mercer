@@ -1,0 +1,61 @@
+before 793 median Hz 60
+all frames 793 max step Root=9.343 Waist=6.198 Neck=4.74 LS=26.951 LE=25.264 LW=13.328 RS=32.746 RE=32.35 RW=13.349 LH=19.597 LK=26.97 LA=13.837 RH=26.061 RK=28.255 RA=13.656 handRelative=28.432
+stationary jump frames 73 max step Root=9.343 Waist=6.198 Neck=4.616 LS=26.951 LE=25.264 LW=13.328 RS=32.746 RE=32.35 RW=13.349 LH=15.091 LK=18.059 LA=8.452 RH=19.147 RK=16.344 RA=7.2 handRelative=28.432
+prone frames 252 max step Root=8.071 Waist=1.597 Neck=4.384 LS=15.569 LE=3.1 LW=0.803 RS=15.4 RE=2.448 RW=0.28 LH=8.648 LK=3.718 LA=2.375 RH=8.273 RK=5.735 RA=3.001 handRelative=8.178
+prone moving median 0.47 peak including entry 14.0
+CrawlForward lh 47 low sample median world step 0.0061
+CrawlForward elbow 123 low sample median world step 0.0063
+CrawlForward shin 174 low sample median world step 0.0057
+build402 771 median Hz 60
+all frames 771 max step Root=7.056 Waist=5.464 Neck=4.933 LS=14.403 LE=11.99 LW=4.807 RS=14.892 RE=9.973 RW=7.024 LH=21.171 LK=27.936 LA=15.595 RH=23.123 RK=26.783 RA=13.035 handRelative=16.68
+stationary jump frames 70 max step Root=1.527 Waist=2.863 Neck=3.293 LS=5.509 LE=1.019 LW=1.729 RS=5.887 RE=1.273 RW=0.855 LH=4.938 LK=5.079 LA=4.9 RH=6.375 RK=4.966 RA=4.374 handRelative=5.326
+prone frames 253 max step Root=6.636 Waist=1.553 Neck=3.373 LS=14.041 LE=11.99 LW=0.424 RS=12.141 RE=8.834 RW=0.277 LH=6.798 LK=7.319 LA=6.135 RH=5.995 RK=8.258 RA=6.448 handRelative=9.517
+prone moving median 2.5 peak including entry 14.0
+CrawlForward lh 89 low sample median world step 0.0124
+CrawlForward rh 82 low sample median world step 0.0237
+CrawlForward elbow 89 low sample median world step 0.0248
+CrawlForward shin 141 low sample median world step 0.034
+stress 943 median Hz 60
+all frames 943 max step Root=6.876 Waist=3.029 Neck=9.371 LS=13.999 LE=12.483 LW=6.081 RS=18.673 RE=15.369 RW=4.541 LH=25.733 LK=23.612 LA=14.532 RH=29.06 RK=29.229 RA=13.121 handRelative=16.803
+prone frames 545 max step Root=6.876 Waist=2.412 Neck=7.383 LS=13.999 LE=11.914 LW=1.046 RS=18.673 RE=15.369 RW=1.361 LH=7.411 LK=4.81 LA=3.221 RH=26.153 RK=19.356 RA=7.133 handRelative=10.512
+prone moving median 2.5 peak including entry 17.295
+CrawlForward lh 170 low sample median world step 0.0364
+CrawlForward rh 216 low sample median world step 0.0373
+CrawlForward elbow 156 low sample median world step 0.0355
+CrawlForward shin 416 low sample median world step 0.0486
+repeat 940 median Hz 60
+all frames 940 max step Root=6.802 Waist=2.747 Neck=8.65 LS=13.926 LE=11.964 LW=4.81 RS=15.356 RE=12.57 RW=3.683 LH=22.648 LK=24.499 LA=14.19 RH=23.459 RK=25.789 RA=12.999 handRelative=13.541
+prone frames 541 max step Root=6.802 Waist=1.926 Neck=6.575 LS=13.926 LE=11.964 LW=1.11 RS=15.356 RE=12.57 RW=1.36 LH=6.449 LK=8.156 LA=7.009 RH=6.809 RK=10.261 RA=6.846 handRelative=9.976
+prone moving median 2.5 peak including entry 17.272
+CrawlForward lh 151 low sample median world step 0.0389
+CrawlForward rh 228 low sample median world step 0.0362
+CrawlForward elbow 141 low sample median world step 0.0383
+CrawlForward shin 335 low sample median world step 0.0386
+fixed 947 median Hz 60
+all frames 947 max step Root=6.852 Waist=2.849 Neck=8.705 LS=12.732 LE=9.739 LW=3.535 RS=13.581 RE=10.381 RW=1.244 LH=17.096 LK=24.336 LA=8.473 RH=19.204 RK=19.101 RA=11.093 handRelative=11.009
+prone frames 456 max step Root=6.768 Waist=1.82 Neck=5.759 LS=12.732 LE=9.739 LW=0.213 RS=13.581 RE=10.381 RW=0.213 LH=5.981 LK=7.123 LA=7.173 RH=7.442 RK=7.584 RA=6.387 handRelative=11.009
+prone moving median 2.5 peak including entry 14.0
+CrawlForward lh 178 low sample median world step 0.0271
+CrawlForward rh 194 low sample median world step 0.0382
+CrawlForward elbow 158 low sample median world step 0.0289
+CrawlForward shin 321 low sample median world step 0.0412
+ads 1280 median Hz 60
+all frames 1280 max step Root=7.135 Waist=2.404 Neck=3.689 LS=9.656 LE=0.495 LW=4.058 RS=7.599 RE=1.127 RW=2.351 LH=9.527 LK=14.078 LA=12.214 RH=19.255 RK=22.47 RA=11.434 handRelative=8.726
+prone frames 742 max step Root=7.135 Waist=1.336 Neck=3.689 LS=9.656 LE=0.494 LW=4.058 RS=7.596 RE=1.127 RW=2.351 LH=6.291 LK=7.307 LA=6.487 RH=6.283 RK=8.941 RA=6.635 handRelative=7.559
+prone moving median 2.5 peak including entry 6.0
+CrawlBackward lh 14 low sample median world step 0.1401
+CrawlBackward elbow 7 low sample median world step 0.1
+CrawlBackward shin 119 low sample median world step 0.0339
+CrawlForward lh 10 low sample median world step 0.1392
+CrawlForward elbow 5 low sample median world step 0.0966
+CrawlForward shin 131 low sample median world step 0.0284
+CrawlLeft lh 6 low sample median world step 0.0912
+CrawlLeft elbow 4 low sample median world step 0.0544
+CrawlLeft shin 87 low sample median world step 0.041
+CrawlRight lh 8 low sample median world step 0.1689
+CrawlRight elbow 6 low sample median world step 0.1296
+CrawlRight shin 92 low sample median world step 0.0392
+ledge 195 median Hz 60
+all frames 195 max step Root=1.593 Waist=3.524 Neck=4.628 LS=4.943 LE=3.633 LW=2.726 RS=3.842 RE=3.926 RW=3.136 LH=9.848 LK=16.874 LA=7.061 RH=16.725 RK=16.985 RA=8.126 handRelative=6.904
+high 195 median Hz 60
+all frames 195 max step Root=35.093 Waist=4.077 Neck=9.179 LS=41.391 LE=15.693 LW=13.449 RS=32.851 RE=45.186 RW=16.143 LH=12.74 LK=14.596 LA=28.814 RH=81.946 RK=12.537 RA=51.833 handRelative=40.358

@@ -108,8 +108,7 @@ local function play(row)
 			local encoded=row[2]=="JogV2" and require(rs.JogV2).data or row[4]=="packed hook" and data[row[2]] or remote:InvokeServer(row[1])
 			if token~=id then return end
 			clip=sampler.decode(assert(encoded,"No preview data"))
-			local prefix=row[2]:match("^(%a+LeanLeft)") or row[2]:match("^(%a+LeanRight)")
-			local key=prefix and row[3]:find("Arms") and prefix or row[3]:match("^Prone%a+") and "ProneIdle"
+			local key=row[3]:match("^Prone%a+") and "ProneIdle"
 			if key and data[key] then base=sampler.decode(data[key]) end
 		end
 	end)
@@ -117,7 +116,8 @@ local function play(row)
 end
 local buttons={}
 for _,row in index do
-	local button=widget(list,"TextButton",(row[2]=="Jog" and "Jog V1 (archive)" or row[2]).."   /   "..row[3],0,0,1,0)
+	local label=row[1]:find("_CorrectionsV2") and row[2].." V2" or row[2]=="Jog" and "Jog V1 (archive)" or row[2]
+	local button=widget(list,"TextButton",label.."   /   "..row[3],0,0,1,0)
 	button.Size=UDim2.new(1,-6,0,39)
 	button.Activated:Connect(function() play(row) end)
 	table.insert(buttons,button)

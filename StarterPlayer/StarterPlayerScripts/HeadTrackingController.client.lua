@@ -86,7 +86,7 @@ Stack.apply(3,function(dt)
 
 	local targetYaw = 0
 	local targetPitch = 0
-	if allowed and not humanoid:GetAttribute("SMProne") and (humanoid:GetAttribute("SMLean") or 0)==0 then
+	if allowed and not humanoid:GetAttribute("SMProne") then
 		local velocity = root.AssemblyLinearVelocity
 		local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 		local yawLimit = 55

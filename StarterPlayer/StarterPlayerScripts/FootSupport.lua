@@ -18,6 +18,8 @@ local function write(s,i,cf)
 	local joint=s.joints[i]
 	s.base[i]=s.base[i] or joint.Transform
 	joint.Transform=cf
+	-- Interruptions start at the solved pose, including the last support correction.
+	s.last[i]=cf
 end
 
 local function solve(s,i,pelvis,dt,floor,maxAge)

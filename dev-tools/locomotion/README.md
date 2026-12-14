@@ -1,5 +1,7 @@
 # Saint Mercer | Locomotion review
 
+[Version 403 corrections and current library](../corrections/README.md) supersede the historical notes below.
+
 [Ticket](../../docs/tickets/Locomotion-Transition-Overhaul.md) · [1× comparison](Comparison.mp4) · [Studio scripts and pinned raw URLs](install.csv) · [Measurements](results.csv) · [Clip registry](../animations/registry.csv)
 
 Proving Grounds place 133351465612805, Team Create save **398**. No live publication. Runtime commit [33f5e50](https://github.com/AimJax/Saint-Mercer/commit/33f5e50d44cfc438b6b5532caacf1adbf26c0fb5) was pushed to main and checked with git ls-remote. After stopping Play, 36 Studio sources across the previous integration and this repair matched local files by path and rolling checksum with CR removed. The manifest covers 15 replacements, 3 new modules and 1 restoration from the existing baseline. No equipment models, game assets, damage logic, weapon statistics or gameplay speed settings were changed.

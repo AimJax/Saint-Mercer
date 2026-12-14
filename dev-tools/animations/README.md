@@ -1,5 +1,7 @@
 # Saint Mercer animation integration | Proving Grounds
 
+[Version 403 corrections and current library](../corrections/README.md) supersede the historical notes below.
+
 See the [locomotion repair and updated Play results](../locomotion/README.md) for version 398. The integration notes below describe the earlier baseline.
 
 ## Delivery and rollback

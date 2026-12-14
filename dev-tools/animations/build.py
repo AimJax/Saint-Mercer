@@ -114,7 +114,7 @@ for r in rows:
     r['rate']=.9 if r['clip'].startswith('Existing_AimCrouchStrafe') else .65 if r['clip']=='Existing_CrouchWalk' else 1
     r['gameplay']='unverified'
     if r['status']!='packed hook' and r['status']!='preserved': r['gameplay']='not selected'
-    elif r['role'] in ('CrawlForward','CrawlBackward','CrawlLeft','CrawlRight','ProneExitToCrouch','SitDown','StandUp','SeatedIdle','SwimBreaststroke','LandHard','ArmorInsert','Climb','ProneIdle','ProneEnterFromStand','ProneExitToStand','LandSoft','StandingLeanRight','WalkToJog'):r['gameplay']='Studio observed role / track'
+    elif r['role'] in ('CrawlForward','CrawlBackward','CrawlLeft','CrawlRight','ProneExitToCrouch','SitDown','StandUp','ProneRevolverAimEnter','ProneRevolverShoot','ProneRevolverAimExit','CrouchedLeanRightEnter','CrouchedLeanRight','CrouchedLeanRightRevolverShoot','CrouchExit','RifleDraw','RifleHolster','FlashlightRaise','FlashlightUse','SeatedIdle','SwimBreaststroke','LandHard','ArmorInsert','Climb','ProneIdle','ProneEnterFromStand','ProneExitToStand','LandSoft','StandingLeanRight','WalkToJog'):r['gameplay']='Studio observed role / track'
     elif r['role'] in ('ArmorEquip',):r['gameplay']='Studio confirmed cue'
 with (out/'registry.csv').open('w',newline='') as f:
     w=csv.DictWriter(f,fieldnames=rows[0]);w.writeheader();w.writerows(rows)

@@ -78,7 +78,10 @@ for folder in (orig,exp):
         if k in ('PistolAim','PistolShoot','Walk','Sprint','Idle','CrouchIdle','Jump','Fall','Land','Climb','AimStrafeLeft','AimStrafeRight'):status='preview'
         if 'Rifle' in k and 'CrouchedLean' in k:status='preview'
         if 'RevolverDraw'==k or 'RevolverHolster'==k:status='preview'
-        if status=='preview' or status=='superseded':t='QA select'
+        # Retain the authored studies for F8 without giving them joint ownership.
+        if k in ('Jog','CrouchEnter','CrouchExit','WalkToJog','JogToWalk','JogToSprint','SprintToJog') or re.fullmatch(r'(Prone)?Turn(Left|Right)\d*|.*Lean(Left|Right)(Switch|Enter|Exit)',k):
+            status='preview'
+        if status=='preview'  or status=='superseded':t='QA select'
         sha=hashlib.sha256(b).hexdigest()
         chunks[clip]=base64.b64encode(zstd.ZstdCompressor(level=12).compress(b)).decode()
         rows.append(dict(clip=clip,role=k,category=g,source=str(path.relative_to('..').as_posix()),pack=packs[clip][0],
@@ -116,6 +119,18 @@ for r in rows:
     if r['status']!='packed hook' and r['status']!='preserved': r['gameplay']='not selected'
     elif r['role'] in ('CrawlForward','CrawlBackward','CrawlLeft','CrawlRight','ProneExitToCrouch','SitDown','StandUp','ProneRevolverAimEnter','ProneRevolverShoot','ProneRevolverAimExit','CrouchedLeanRightEnter','CrouchedLeanRight','CrouchedLeanRightRevolverShoot','CrouchExit','RifleDraw','RifleHolster','FlashlightRaise','FlashlightUse','SeatedIdle','SwimBreaststroke','LandHard','ArmorInsert','Climb','ProneIdle','ProneEnterFromStand','ProneExitToStand','LandSoft','StandingLeanRight','WalkToJog'):r['gameplay']='Studio observed role / track'
     elif r['role'] in ('ArmorEquip',):r['gameplay']='Studio confirmed cue'
+    if r['role']=='Jog': r['chosen']='SM_JogV2'
+    if r['role']=='CrouchWalk' and r['published']: r['trigger']='aim blend fallback only'
+import runpy
+runpy.run_path('dev-tools/locomotion/jog.py',run_name='__main__')
+jog=Path('ReplicatedStorage/JogV2.lua')
+rows.insert(215,dict(clip='SM_JogV2',role='JogV2',category='Travel',source='dev-tools/locomotion/jog.py',
+    pack=jog.name,sha256=hashlib.sha256(jog.read_bytes()).hexdigest(),
+    provenance='Original V2',stance='stand',gait='Jog',priority='Movement',loop=True,seconds=.72,
+    markers=json.dumps([['LeftFootstep',.302],['RightFootstep',.662]]),mask=' '.join(names),
+    speed=14,rate=1,published='',trigger='measured speed blend',status='live blend',
+    test='support FK and Studio Play, see locomotion traces',gameplay='Studio moving character at 14',
+    chosen='SM_JogV2',local_reference='ReplicatedStorage.JogV2.data'))
 with (out/'registry.csv').open('w',newline='') as f:
     w=csv.DictWriter(f,fieldnames=rows[0]);w.writeheader();w.writerows(rows)
 print(Counter(r['status'] for r in rows),len(set(r['motion'] for r in rows[:215])))
@@ -126,7 +141,7 @@ for prefix,qa in [('ReplicatedStorage',False),('ServerStorage',True)]:
     section=''
     loader='local result={}\n'
     for r in group+[None]:
-        if len(section)>145000 or not r:
+        if len(section)>(165000 if qa else 100000) or not r:
             name=('ArchivePart' if qa else 'MotionPart')+str(index)
             (folder/(name+'.lua')).write_text('return {\n'+section+'}\n')
             loader+='for k,v in require(script.Parent:WaitForChild("'+name+'")) do result[k]=v end\n'

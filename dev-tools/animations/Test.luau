@@ -1,7 +1,8 @@
 local rs=game.ReplicatedStorage
 local sam=require(rs.MotionSampler)
 local rules=require(rs.MotionRules)
-local data=require(rs.MotionData)
+local data=table.clone(require(rs.MotionData))
+data.JogV2=require(rs.JogV2).data
 local n=0
 local function check(actual,want)
 	assert(actual==want, tostring(actual).." differs from "..tostring(want))
@@ -10,7 +11,7 @@ end
 for _,stance in {"Stand","Crouch","Prone"} do
 	for _,other in {"Stand","Crouch","Prone"} do
 		local key=rules.change(stance,other)
-		check(key~=nil,stance~=other)
+		check(key~=nil,stance~=other and (stance=="Prone" or other=="Prone"))
 		if key then assert(data[key]) end
 	end
 end
@@ -21,7 +22,7 @@ check(rules.travel("Stand",true,-1,0,6),nil)
 check(rules.travel("Stand",false,.707,-.707,7),"WalkForwardRight")
 check(rules.travel("Stand",false,-.707,.707,7),"WalkBackwardLeft")
 check(rules.travel("Crouch",true,-1,0,4),nil)
-check(rules.travel("Stand",false,0,-1,14),"Jog")
+check(rules.travel("Stand",false,0,-1,14),"JogV2")
 check(rules.travel("Stand",false,0,-1,22),nil)
 check(rules.travel("Prone",true,0,0,0),"ProneIdle")
 check(rules.travel("Prone",false,1,0,.47),"CrawlRight")
@@ -40,7 +41,7 @@ for k,v in data do
 	end
 	count+=1
 end
-check(count,126)
+check(count,100)
 local crawl=sam.decode(data.CrawlForward)
 local arms=sam.decode(data.PronePistolAim)
 local out={}

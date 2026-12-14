@@ -9,14 +9,14 @@ local Rules=require(RS:WaitForChild("MotionRules"))
 local Sampler=require(RS:WaitForChild("MotionSampler"))
 local packed=require(RS:WaitForChild("MotionData"))
 local contacts=require(RS:WaitForChild("MotionContacts"))
-local speeds={}
-for _,row in require(RS:WaitForChild("MotionIndex")) do
-	if row[4]=="packed hook" then speeds[row[2]]=row[8] end
-end
-
+local Support=require(script.Parent:WaitForChild("FootSupport"))
+local Blend=require(script.Parent:WaitForChild("GaitBlend"))
+local jog=require(RS:WaitForChild("JogV2"))
+local markers={{jog.left,"LeftFoot"},{jog.right,"RightFoot"}}
 local me=Players.LocalPlayer
 local states,cache={},{}
 local function clip(name)
+	if name=="JogV2" then cache.JogV2=cache.JogV2 or Sampler.decode(jog.data);return cache.JogV2 end
 	if not name or not packed[name] then return end
 	if not cache[name] then cache[name]=Sampler.decode(packed[name]) end
 	return cache[name]
@@ -30,8 +30,8 @@ local function get(player)
 	local h=char:FindFirstChildOfClass("Humanoid")
 	local root=char:FindFirstChild("HumanoidRootPart")
 	if not h or not root or h.Health<=0 or h:GetAttribute("SMRagdolled") or not char:FindFirstChild("UpperTorso") then return end
-	s={char=char,h=h,root=root,joints=Sampler.rig(char),base={},fade={},last={},out={},phase=0,
-		stance="Stand",lean="",forward=root.CFrame.LookVector,player=player,localView=player==me}
+	s={char=char,h=h,root=root,joints=Sampler.rig(char),base={},pending={},last={},out={},tmp={},crawl=0,crawlWeight=0,g=Blend.state(h),
+		stance="Stand",lean="",player=player,localView=player==me}
 	states[player]=s
 	return s
 end
@@ -47,7 +47,10 @@ local function playOnce(s,layer,dt,keepArms)
 	a.t+=dt
 	if a.t>=c.length then
 		s[layer]=nil
-		if a.nextName then once(s,layer,a.nextName) end
+		if a.nextName then
+			once(s,layer,a.nextName)
+			return playOnce(s,layer,0,keepArms)
+		end
 		return
 	end
 	Sampler.sample(c,a.t,s.out,nil,keepArms)
@@ -59,10 +62,11 @@ local function loop(s,key,clock,keepArms)
 end
 local function steps(s,k,t)
 	if not s.localView then return end
-	local owns=contacts[k]~=nil or s.stance=="Prone"
+	local events=k=="JogV2" and markers or contacts[k]
+	local owns=events~=nil or s.stance=="Prone"
 	if s.h:GetAttribute("SMPackedSteps")~=owns then s.h:SetAttribute("SMPackedSteps",owns) end
-	if contacts[k] and k==s.previous and Input.CanLook() then
-		for _,marker in contacts[k] do
+	if events and k==s.previous and Input.CanLook() then
+		for _,marker in events do
 			local time=marker[1]
 			local passed=t>=s.previousT and s.previousT<time and t>=time
 				or t<s.previousT and (time>s.previousT or time<=t)
@@ -79,12 +83,25 @@ local function weapon(p)
 	if kind=="Pistol" then return p:GetAttribute("SMHeldWeaponProfile")=="revolver_heavy" and "Revolver" or kind end
 end
 
-RS:WaitForChild("SMItemMotion").OnClientEvent:Connect(function(char,name)
+-- Optional action cues must never block the pose stack, even when a
+-- server script loads late. Bind replacements without duplicating listeners.
+local function listen(name,callback)
+	local connection
+	local function bind(remote)
+		if remote.Name~=name or not remote:IsA("RemoteEvent") then return end
+		if connection then connection:Disconnect() end
+		connection=remote.OnClientEvent:Connect(callback)
+	end
+	RS.ChildAdded:Connect(bind)
+	local existing=RS:FindFirstChild(name)
+	if existing then bind(existing) end
+end
+listen("SMItemMotion",function(char,name)
 	local p=Players:GetPlayerFromCharacter(char)
 	local s=p and get(p)
 	if s then once(s,"item",name) end
 end)
-RS:WaitForChild("SMWeaponFire").OnClientEvent:Connect(function(p,id,profile,origin,point,_,_,_,victim,region,dealt,_,part)
+listen("SMWeaponFire",function(p,id,profile,origin,point,_,_,_,victim,region,dealt,_,part)
 	local s=get(p)
 	if s and p:GetAttribute("SMHeldId")==id then
 		local kind=profile=="revolver_heavy" and "Revolver" or "Pistol"
@@ -100,85 +117,160 @@ RS:WaitForChild("SMWeaponFire").OnClientEvent:Connect(function(p,id,profile,orig
 	end
 end)
 
+-- Sample masked channels onto the current composed pose. Animator remains
+-- the source for any untouched channel, including approved walking.
+local function mix(s,name,phase,w,keepArms,torsoOnly)
+	if w<=.0001 then return end
+	local c=clip(name)
+	if not c then return end
+	local tmp=s.tmp
+	table.clear(tmp)
+	Sampler.sample(c,(phase%1)*c.length,tmp,nil,keepArms)
+	for i,v in tmp do
+		if (not torsoOnly or i==2 or i==3) and s.joints[i] then
+			local base=s.out[i] or s.joints[i].Transform
+			s.out[i]=base:Lerp(v,math.min(1,w))
+		end
+	end
+end
+
 local function ground(s,dt,speed,dir,clock)
-	local h,p=s.h,s.player
-	local prone=h:GetAttribute("SMProne")
-	local crouch=h:GetAttribute("SMCrouched")
+	local h,p,g=s.h,s.player,s.g
+	local prone=h:GetAttribute("SMProne")==true
+	local crouch=h:GetAttribute("SMCrouched")==true
 	local stance=prone and "Prone" or crouch and "Crouch" or "Stand"
-	local lean=Rules.lean(crouch,h:GetAttribute("SMLean") or 0)
+	local side=h:GetAttribute("SMLean") or 0
 	local kind=weapon(p)
 	local busy=p:GetAttribute("SMWeaponTransition")
-	local aim=kind and ((s.localView and Weapon.IsAiming()) or (not s.localView and p:GetAttribute("SMWeaponState")=="Aiming"))
-	local moving=speed>(prone and .07 or .35)
-	local target=s.localView and (h:GetAttribute("SMTargetSpeed") or 0) or speed
-	local gait=moving and not crouch and not aim and (target>18 and "Sprint" or target>10.5 and "Jog" or "Walk") or nil
-	if stance~=s.stance then
-		s.turn=nil
-		once(s,"change",Rules.change(s.stance,stance))
-		s.leanChange,s.shot,s.item,s.aimChange=nil,nil,nil,nil
-	elseif gait~=s.gait and gait and s.gait and not s.change then
-		once(s,"change",s.gait.."To"..gait)
+	local aim=kind~=nil and not busy and ((s.localView and Weapon.IsAiming()) or (not s.localView and p:GetAttribute("SMWeaponState")=="Aiming"))
+	local phase=Blend.tick(g,dt,speed,crouch,prone,side,aim,math.abs(dir.X))
+	local moving=prone and speed>.07 or g.moving
+	if moving and dir.Z~=0 and (aim or crouch) then
+		local back=dir.Z>.35
+		if s.backward~=nil and s.backward~=back then s.bridge=.115 end
+		s.backward=back
 	end
-	if not moving and s.change and s.change.name:find("To") and not s.change.name:find("Prone") then s.change=nil end
-	if lean~=s.lean and stance==s.stance then
-		once(s,"leanChange",lean=="" and s.lean.."Exit" or s.lean=="" and lean.."Enter" or s.lean.."Switch")
-		s.shot=nil
+	local lean=Rules.lean(crouch,side)
+	if stance~=s.stance then
+		if g.amount~=0 then s.bridge=.14 end
+		s.shot,s.item,s.aimChange,s.change=nil,nil,nil,nil
+		if prone or s.stance=="Prone" then
+			s.bridge=.25
+			s.posture=true
+			-- Static plant studies cannot track travel or restart midway.
+			if not moving and clock-(s.lastPosture or 0)>1.3 then
+				once(s,"change",Rules.change(s.stance,stance))
+			end
+		end
+		s.lastPosture=clock
 	end
 	if kind~=s.kind or busy then s.shot,s.aimChange=nil,nil end
+	if lean~=s.lean then s.shot=nil end
 	if prone and kind and aim~=s.aim and s.kind==kind then
 		once(s,"aimChange","Prone"..kind..(aim and "AimEnter" or "AimExit"))
 	end
-	if moving or lean~="" or busy then s.turn=nil end
-	local facing=s.root.CFrame.LookVector
-	if not moving and not s.change and not s.turn and lean=="" and (not crouch or prone) then
-		local angle=math.deg(math.atan2(s.forward:Cross(facing).Y,s.forward:Dot(facing)))
-		local mag=math.abs(angle)
-		if mag>(prone and 22 or 35) then
-			local side=angle>0 and "Left" or "Right"
-			once(s,"turn",prone and "ProneTurn"..side or "Turn"..side..(mag>135 and "180" or mag>65 and "90" or "45"))
-			s.forward=facing
+	if moving and s.change then
+		s.bridge=prone and .2 or .12
+			s.posture=prone or s.change.name:find('Prone')~=nil
+		s.change=nil
+	end
+	if crouch and not aim and dir.Z==0 and moving then s.backward=false end
+	s.stance,s.lean,s.aim,s.kind=stance,lean,aim,kind
+	local arms=kind~=nil or busy~=nil
+	local dominant,time
+	local move=Blend.curve(0,1,g.move)
+	if prone then
+		local sum=math.abs(dir.X)+math.abs(dir.Z)
+		local lateral=math.abs(dir.X)/math.max(.01,sum)
+		local a=dir.Z>0 and "CrawlBackward" or "CrawlForward"
+		local b=dir.X<0 and "CrawlLeft" or "CrawlRight"
+		local stride=1.52*(.466447+.017764*lateral)
+		s.crawl=(s.crawl+dt*speed/stride)%1
+		s.crawlWeight=math.clamp(s.crawlWeight+(moving and dt or -dt)/.19,0,1)
+		if moving then
+			if (s.forward and s.forward~=a and lateral<.9) or (s.lateral and s.lateral~=b and lateral>.1) then s.bridge=.18 end
+			s.forward,s.lateral=a,b
+			s.ratio=s.ratio and s.ratio+math.clamp(lateral-s.ratio,-dt*6,dt*6) or lateral
 		end
-	else s.forward=facing end
-	s.stance,s.lean,s.gait,s.aim,s.kind=stance,lean,gait,aim,kind
-	local k=Rules.travel(stance,aim,dir.X,dir.Z,speed)
-	local c=clip(k)
-	local t=0
-	if c then
-		local rate=speeds[k]>0 and math.clamp(speed/speeds[k],.05,1.8) or 1
-		s.phase=(s.phase+dt*rate/c.length)%1
-		t=s.phase*c.length
-		Sampler.sample(c,t,s.out,nil,kind and not prone or busy)
-		if prone and moving then
-			-- Both cycles use the same normalized time. Keep the dominant direction at ties.
-			local lateral=math.abs(dir.X)>math.abs(dir.Z)
-			local other=lateral and (dir.Z>0 and "CrawlBackward" or "CrawlForward") or (dir.X<0 and "CrawlLeft" or "CrawlRight")
-			local sum=math.abs(dir.X)+math.abs(dir.Z)
-			local weight=math.min(math.abs(dir.X),math.abs(dir.Z))/math.max(sum,.001)
-			if weight>.02 then
-				local blend=clip(other)
-				Sampler.sample(blend,s.phase*blend.length,s.out,weight)
-			end
+		loop(s,"ProneIdle",clock)
+		if s.forward then
+			local w=Blend.curve(0,1,s.crawlWeight)
+			mix(s,s.forward,s.crawl,w)
+			mix(s,s.lateral,s.crawl,w*s.ratio)
+			if w>.5 then dominant=s.ratio>.5 and s.lateral or s.forward end
+		end
+		dominant=dominant or "ProneIdle"
+	else
+		s.crawlWeight=0
+		-- Weighted speed bands overlap. Crouch follows physical braking.
+		local jog=g.weight*move
+		local low=g.crouch*move
+		local lateral=math.abs(dir.X)
+		s.strafe=math.clamp((s.strafe or 0)+math.clamp(lateral-(s.strafe or 0),-dt*5,dt*5),0,1)
+		local forward=not s.backward
+		local aimWeight=Blend.curve(0,1,g.aim)
+		local directional=move*(1-Blend.curve(7,11,g.speed))
+		local role
+		if moving and not aim and not crouch and (side~=0 or dir.Z>.35 or lateral>.38) then
+			role=Rules.travel("Stand",false,dir.X,dir.Z,7)
+		end
+		if role~=s.direction then
+			if role or s.direction then s.bridge=.095 end
+			s.direction=role
+		end
+		if role then
+			local t=(phase+.255)%1
+			mix(s,role,t,directional,arms)
+			if directional>.5 then dominant,time=role,t*clip(role).length end
+		end
+		if jog>0 then
+			mix(s,"JogV2",phase,jog,arms)
+			if jog>=.5 then dominant,time="JogV2",phase*.72 end
+		end
+		local longitudinal=directional*aimWeight*(1-Blend.curve(.02,1,s.strafe))
+		if longitudinal>0 then
+			local k=forward and "AimForward" or "AimBackward"
+			local t=(phase+.266)%1
+			mix(s,k,t,longitudinal,true)
+			if longitudinal>.5 then dominant,time=k,t*clip(k).length end
+		end
+		if low>0 then
+			local k=s.backward and "CrouchBackward" or "CrouchWalk"
+			local w=low*(1-aimWeight*Blend.curve(.02,1,s.strafe))
+			local t=(phase+.255)%1
+			mix(s,k,t,w,arms)
+			if w>.5 then dominant,time=k,t*clip(k).length end
 		end
 	end
-	if moving and s.change and (s.change.name:find("^Land") or s.change.name:find("^Recover")) then s.change=nil end
-	local transient,at=playOnce(s,"change",dt,kind and not prone or busy)
-	if not transient then transient,at=playOnce(s,"turn",dt,kind and not prone) end
-	steps(s,transient or k,at or t)
-	if lean~="" then loop(s,lean..(moving and "Move" or ""),clock) end
-	playOnce(s,"leanChange",dt)
+	local transient,at=playOnce(s,"change",dt,arms and not prone)
+	steps(s,transient or dominant,at or time or 0)
+	-- A continuous signed input crosses neutral even on direct side swaps.
+	-- The lower body is never replaced by a planted lean.
+	local amount=math.abs(g.amount)
+	local prefix=Rules.lean(crouch,math.sign(g.amount))
+	if amount>0 and not prone then
+		mix(s,prefix,clock/clip(prefix).length,amount*(1-move),true,true)
+		mix(s,prefix.."Move",phase,amount*move,true,true)
+	end
 	if kind and not busy then
-		local prefix=prone and "Prone" or aim and lean or ""
-		local pose=aim and "Aim" or not crouch and p:GetAttribute("SMWeaponState")=="Sprint" and "Sprint" or "LowReady"
-		local normal=kind..pose..(crouch and not prone and "Crouch" or "")
-		local special=prefix..kind..pose
-		loop(s,prefix~="" and packed[special] and special or normal,clock)
+		local normal=prone and "Prone"..kind or kind
+		local suffix=crouch and not prone and "Crouch" or ""
+		if kind~="Pistol" or prone then
+			local sprint=not crouch and p:GetAttribute("SMWeaponState")=="Sprint" and g.fast
+			loop(s,normal..(sprint and "Sprint" or "LowReady")..suffix,clock)
+			local aimed=normal.."Aim"..suffix
+			if clip(aimed) then mix(s,aimed,clock/clip(aimed).length,Blend.curve(0,1,g.aim)) end
+		end
+		if amount>0 and not prone then
+			local k=prefix..kind.."Aim"
+			if clip(k) then mix(s,k,clock/clip(k).length,amount*Blend.curve(0,1,g.aim)) end
+		end
 		playOnce(s,"aimChange",dt)
 		playOnce(s,"shot",dt)
 	end
 	if busy or prone then s.item=nil else playOnce(s,"item",dt) end
 	playOnce(s,"hit",dt)
 end
-
 local function update(s,dt)
 	local h,r=s.h,s.root
 	-- Appearance application can replace the entire joint set after spawn.
@@ -203,6 +295,7 @@ local function update(s,dt)
 	end
 	local onGround=(state==HS.Running or state==HS.Landed) and h.FloorMaterial~=Enum.Material.Air
 	if not onGround then
+		Blend.clear(s.g)
 		steps(s,nil,0)
 		s.change,s.turn,s.leanChange,s.shot,s.hit,s.item,s.aimChange=nil,nil,nil,nil,nil,nil,nil
 		if state==HS.Seated then
@@ -232,24 +325,55 @@ local function update(s,dt)
 	end
 	s.state=state
 	if studio and s.localView then
+		if h:GetAttribute("SMTrace") then local g=s.g;h:SetAttribute("SMBlendTrace",string.format("%.4f|%.3f|%.3f|%.3f",g.phase,g.weight,g.crouch,g.amount or 0)) end
 		local role=s.hit or s.shot or s.item or s.change or s.leanChange or s.aimChange or s.sit and state==HS.Seated and s.sit
 		role=role and role.name or (state==HS.Swimming and "SwimBreaststroke" or state==HS.Seated and "SeatedIdle" or s.previous or s.lean)
 		if h:GetAttribute("SMReviewRole")~=role then h:SetAttribute("SMReviewRole",role) end
 	end
-	local alpha=1-math.exp(-dt*27)
+	-- Carry the residual from the last evaluated output across ownership
+	-- changes. Never low-pass a planted foot along with a moving root.
+	local action=s.hit or s.shot or s.item or s.aimChange or s.change or s.sit
+	local mode=onGround and "ground" or (state==HS.Freefall and velocity.Y>0 and "ascent" or state.Name)
+	local upper=(s.kind or "")..(s.aim and "aim" or "")..(s.g.fast and "fast" or "")..s.stance
+	local switch=s.mode~=mode
+	local edge=action~=s.action
 	for i,j in s.joints do
-		local pose,old=s.out[i],s.last[i]
-		if j.Parent and (pose or old) then
-			local base=j.Transform
+		if not j.Parent then continue end
+		local base=j.Transform
+		local target=s.out[i] or base
+		local old=s.last[i]
+		local arm=i>=4 and i<=9
+		local duration=s.bridge or (switch and .10) or (edge and (s.shot and .025 or .125)) or (arm and s.upper~=upper and .12)
+		if duration and old then
+			-- A cancelled prone action can uncover a track which is still
+			-- fading up from zero. Follow its live target, not its initial delta.
+			local posture=s.posture and onGround
+			s.pending[i]={from=posture and old,delta=target:ToObjectSpace(old),age=0,
+				length=posture and math.max(duration,.32) or duration}
+		end
+		local residual=s.pending[i]
+		if residual then
+			residual.age+=dt
+			if residual.age>=residual.length then s.pending[i]=nil
+			else
+				local u=residual.age/residual.length
+				if residual.from then
+					target=residual.from:Lerp(target,u*u*(3-2*u))
+				else
+					target*=residual.delta:Lerp(CFrame.identity,u*(2-u))
+				end
+			end
+		end
+		s.last[i]=target
+		if s.out[i] or residual then
 			s.base[i]=base
-			local value=(old or base):Lerp(pose or base,alpha)
-			if pose then s.fade[i]=nil else s.fade[i]=(s.fade[i] or 0)+dt end
-			j.Transform=value
-			if not pose and s.fade[i]>.14 then s.last[i]=nil else s.last[i]=value end
+			j.Transform=target
 		end
 	end
+	Support.apply(s,dt,onGround and not s.change and not s.hit)
+	s.bridge,s.posture=nil,nil
+	s.mode,s.upper,s.action=mode,upper,action
 end
-
 Stack.undo(1,function()
 	for _,s in states do
 		for i,base in s.base do

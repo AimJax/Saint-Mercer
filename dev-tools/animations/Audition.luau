@@ -24,7 +24,7 @@ for _,row in require(rs.MotionIndex) do
 			loads+=1
 			return
 		end
-		local encoded=row[4]=="packed hook" and data[row[2]] or rs.SMReview:InvokeServer(row[1])
+		local encoded=row[2]=="JogV2" and require(rs.JogV2).data or row[4]=="packed hook" and data[row[2]] or rs.SMReview:InvokeServer(row[1])
 		local clip=sampler.decode(encoded)
 		for _,fraction in {0,.5,.99} do
 			game:GetService("RunService").PreSimulation:Wait()

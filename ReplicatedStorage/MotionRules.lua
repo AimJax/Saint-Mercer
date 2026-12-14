@@ -7,7 +7,7 @@ function Rules.change(from,to)
 	if from==to then return end
 	if to=="Prone" then return "ProneEnterFrom"..from end
 	if from=="Prone" then return "ProneExitTo"..to end
-	return to=="Stand" and "CrouchExit" or "CrouchEnter"
+	-- Stand and crouch share a continuous travel layer.
 end
 function Rules.travel(stance,aim,x,z,speed)
 	local back=z>0
@@ -23,7 +23,7 @@ function Rules.travel(stance,aim,x,z,speed)
 	end
 	if stance=="Crouch" then return back and z>.4 and "CrouchBackward" or "CrouchWalk" end
 	if speed>18 then return end
-	if speed>10.5 then return "Jog" end
+	if speed>10.5 then return "JogV2" end
 	if math.abs(x)>.92 then return "Strafe"..side end
 	if math.abs(x)>.38 then return (back and "WalkBackward" or "WalkForward")..side end
 	if back then return "WalkBackward" end

@@ -20,6 +20,8 @@ local actualDistance = distance
 local yaw = 0
 local pitch = math.rad(12)
 local focus
+local Blend=require(script.Parent:WaitForChild("GaitBlend"))
+local postureHeight=1.3
 local active = false
 local windowFocused = true
 local menuOpen = false
@@ -123,8 +125,12 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	if ragdolled then
 		anchor = character:FindFirstChild("LowerTorso") or root
 	end
-	local target = (ragdolled and anchor:GetRenderCFrame().Position or anchor.Position) + Vector3.new(0, ragdolled and 0.35 or humanoid:GetAttribute("SMProne") and -1.55 or crouched and 0.65 or 1.3, 0)
-	if not ragdolled then target += root.CFrame.RightVector * ((humanoid:GetAttribute("SMLean") or 0)*.5) end
+	local gait=Blend.state(humanoid)
+	local height=humanoid:GetAttribute("SMProne") and -1.55 or crouched and .65 or 1.3
+	if characterRef~=character then postureHeight=height end
+	postureHeight+=(height-postureHeight)*(1-math.exp(-dt*(height<0 and 6 or 11)))
+	local target = (ragdolled and anchor:GetRenderCFrame().Position or anchor.Position) + Vector3.new(0, ragdolled and 0.35 or postureHeight, 0)
+	if not ragdolled then target += root.CFrame.RightVector * ((gait.amount or 0)*.5) end
 	if cameraRef ~= camera or characterRef ~= character then
 		clearRecoil()
 		cameraRef = camera
@@ -277,7 +283,7 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 	end
 	wasRagdolled = ragdolled
 	local rotation = CFrame.fromOrientation(-pitch, yaw, 0)
-	local offset = rotation:VectorToWorldSpace(Vector3.new(3.15*aimBlend,(crouched and .95 or .65)*aimBlend,distance+(6.8-distance)*aimBlend))
+	local offset = rotation:VectorToWorldSpace(Vector3.new(3.15*aimBlend,(.65+.3*gait.low)*aimBlend,distance+(6.8-distance)*aimBlend))
 	local desiredDistance=offset.Magnitude
 
 	local params = RaycastParams.new()

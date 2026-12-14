@@ -20,6 +20,7 @@ local aimDominant
 local aimWasMoving = false
 local current
 local currentName
+local Blend=require(script.Parent:WaitForChild("GaitBlend"))
 local generation = 0
 local stateConnection
 local deathConnection
@@ -92,10 +93,12 @@ local function play(name, rate)
 		current = track
 		currentName = name
 		track:Play(config.FadeTime, 1, rate or 1)
+		Blend.started(humanoid,name,track)
 	elseif track.IsPlaying then
 		track:AdjustSpeed(rate or 1)
 	elseif track.Looped then
 		track:Play(config.FadeTime, 1, rate or 1)
+		Blend.started(humanoid,name,track)
 	end
 end
 
@@ -171,27 +174,22 @@ local function updateAim(dt,horizontal)
 	if not aimDominant or (weights[aimDominant] or 0)<.015 or bestWeight-(weights[aimDominant] or 0)>.08 then
 		aimDominant=best
 	end
-	-- Synchronize newly introduced directions to the current cycle before fading in.
-	local phase=0
-	local strongest=0
-	for name,weight in pairs(aimWeights) do
-		local track=aimTracks[name]
-		if track and track.IsPlaying and track.Length>0 and weight>strongest then
-			strongest=weight
-			phase=track.TimePosition/track.Length
-			if name=="Backward" or name=="CrouchBackward" then phase=1-phase end
-		end
-	end
+	-- Offsets describe right mid-support, not raw normalized time. The two
+	-- mirrored strafes differ by half a cycle. One physical stride rate
+	-- drives both tracks so diagonal blends cannot drift apart.
+	local gait=Blend.state(humanoid)
+	local offsets={Forward=.21,Backward=.21,Left=.38,Right=.88,
+		CrouchLeft=.38,CrouchRight=.88,CrouchForward=.75,CrouchBackward=.75}
 	for name,track in pairs(aimTracks) do
 		local weight=weights[name] or 0
 		if weight>.015 then
-			local entry=config[aimSources[name]]
+			local phase=gait.phase
 			local reverse=name=="Backward" or name=="CrouchBackward"
-			local rate=math.clamp(smoothedSpeed/entry.ReferenceSpeed*(entry.PlaybackMultiplier or 1),.05,entry.MaxPlaybackRate or 1.8)
+			local rate=math.clamp(gait.rate*track.Length,.05,1.6)
 			if reverse then rate=-rate end
 			if not aimWeights[name] or not track.IsPlaying then
 				track:Play(config.FadeTime,weight,rate)
-				track.TimePosition=math.clamp((reverse and 1-phase or phase)*track.Length,0,math.max(0,track.Length-.001))
+				track.TimePosition=((offsets[name]+(reverse and -phase or phase))%1)*track.Length
 			elseif math.abs(weight-aimWeights[name])>.015 then
 				track:AdjustWeight(weight,.12)
 			end
@@ -418,21 +416,19 @@ RunService.Heartbeat:Connect(function(dt)
 		local moving = target > 0 and humanoid.MoveDirection.Magnitude > 0.05
 		if resolved=="Grounded" and not wardrobeOpen and moving and updateAim(dt,horizontal) then return end
 		if aimWasMoving then stopAim() end
-		local locomotion = currentName == "Walk" or currentName == "Sprint"
-		local desiredRun = target >= config.RunThreshold
-		if not moving and locomotion then desiredRun = currentName == "Sprint" end
-		if humanoid:GetAttribute("SMCrouched") == true and not wardrobeOpen then
-			if not moving or horizontal < 0.35 then
-				play("CrouchIdle")
-			else
-				play("CrouchWalk", math.clamp(smoothedSpeed / config.CrouchWalk.ReferenceSpeed * config.CrouchWalk.PlaybackMultiplier, 0.05, 1.5))
-			end
-		elseif wardrobeOpen or (not moving and (horizontal < 2 or humanoid.WalkSpeed < 2)) or (moving and horizontal < 0.35 and humanoid.WalkSpeed > 3) then
-			play("Idle")
-		elseif desiredRun then
-			play("Sprint", math.clamp((moving and smoothedSpeed or horizontal) / config.Sprint.ReferenceSpeed, 0.05, 1.5))
+		local gait=Blend.state(humanoid)
+		local crouch=humanoid:GetAttribute("SMCrouched")
+		local walkStart=moving and target<=7 and not crouch and humanoid.WalkSpeed<=3
+		if wardrobeOpen or (not gait.moving and not walkStart) then
+			play(crouch and "CrouchIdle" or "Idle")
+		elseif gait.fast then
+			play("Sprint",math.clamp(gait.rate*tracks.Sprint.Length,.05,1.5))
 		else
-			play("Walk", math.clamp((moving and smoothedSpeed or horizontal) / config.Walk.ReferenceSpeed, 0.05, 1.8))
+			-- Keep the original idle to walk timing. During a blend the travel
+			-- tracks share the cadence of the mixed stride.
+			local rate=smoothedSpeed/config.Walk.ReferenceSpeed
+			if gait.weight>0 or gait.crouch>0 then rate=gait.rate*tracks.Walk.Length end
+			play("Walk",math.clamp(rate,.05,1.8))
 		end
 	end
 end)

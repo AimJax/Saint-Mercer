@@ -13,6 +13,8 @@ local SPRINT_SPEED = 22
 local ACCELERATION = 56
 local DECELERATION = 70
 local TURN_RESPONSE = 14
+local turnSign=1
+local travelVelocity=Vector3.zero
 local JUMP_HEIGHT = 4.4
 local JUMP_COOLDOWN = 0.65
 local lastJumpAt = -math.huge
@@ -39,6 +41,7 @@ local function bindCharacter(model)
 	Stamina.Reset(humanoid)
 	Input.ConsumeJump()
 	lastDirection = Vector3.zero
+	travelVelocity=Vector3.zero
 	humanoid.AutoRotate = false
 	humanoid.WalkSpeed = JOG_SPEED
 	humanoid.UseJumpPower = false
@@ -91,6 +94,7 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 		humanoid:SetAttribute("SMTargetSpeed", 0)
 		speed = 0
 		lastDirection = Vector3.zero
+		travelVelocity=Vector3.zero
 		humanoid.WalkSpeed = 0
 		humanoid:Move(Vector3.zero, false)
 		humanoid.Jump = false
@@ -120,19 +124,40 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 	humanoid.WalkSpeed = speed
 
 	if moving then
+		-- Brake an actual reversal through zero instead of translating at full
+		-- speed opposite the current stride. Straight-line response is unchanged.
+		local desired=direction*speed
+		if state=="Grounded" and not prone and travelVelocity:Dot(desired)<0 then
+			local delta=desired-travelVelocity
+			local cap=DECELERATION*math.min(dt,.1)
+			travelVelocity+=delta.Unit*math.min(cap,delta.Magnitude)
+			speed=math.min(speed,travelVelocity.Magnitude)
+			humanoid.WalkSpeed=speed
+			humanoid:Move(speed>.001 and travelVelocity.Unit or Vector3.zero,false)
+		else
+			travelVelocity=desired
+		end
 		lastDirection = direction
 	elseif speed > 0.05 then
+		travelVelocity=lastDirection*speed
 		humanoid:Move(lastDirection, false)
 	else
 		lastDirection = Vector3.zero
+		travelVelocity=Vector3.zero
 	end
 
 	if moving or aiming or prone or (humanoid:GetAttribute("SMLean") or 0)~=0 then
 		local facing=(aiming or prone or (humanoid:GetAttribute("SMLean") or 0) ~= 0) and workspace.CurrentCamera and workspace.CurrentCamera.CFrame.LookVector or direction
 		local flat = Vector3.new(facing.X, 0, facing.Z)
 		if flat.Magnitude > 0.05 then
-			local desired = CFrame.lookAt(root.Position, root.Position + flat.Unit)
-			root.CFrame = root.CFrame:Lerp(desired, 1 - math.exp(-TURN_RESPONSE * dt))
+			local look=root.CFrame.LookVector
+			local angle=math.atan2(look:Cross(flat.Unit).Y,look:Dot(flat.Unit))
+			-- Choose one consistent rotation direction at an exact half turn.
+			if math.abs(angle)>3.1 then angle=turnSign*math.abs(angle)
+			elseif math.abs(angle)>.04 then turnSign=math.sign(angle) end
+			local limit=math.rad(620)*dt
+			local yaw=math.clamp(angle*(1-math.exp(-TURN_RESPONSE*dt)),-limit,limit)
+			root.CFrame=CFrame.new(root.Position)*CFrame.Angles(0,yaw,0)*root.CFrame.Rotation
 		end
 	end
 end)

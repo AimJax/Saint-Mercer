@@ -1,5 +1,7 @@
 # Saint Mercer animation integration | Proving Grounds
 
+See the [locomotion repair and updated Play results](../locomotion/README.md) for version 398. The integration notes below describe the earlier baseline.
+
 ## Delivery and rollback
 
 The Studio target was cloud place 133351465612805 in universe 10785508270, owned by user 4782403146. Studio reported no unsaved edits at version 384 before work. Version 389 was saved to Team Create without publishing. All 33 script sources matched the checkout by path and rolling checksum after normalizing CRLF. The QA map, models, authoring saves, Field Kit, weapon GLBs and existing AnimationConfig IDs were left in place. The cloud-only U shortcut was retained in InputController. Existing unrelated differences between Studio and Git were left alone.

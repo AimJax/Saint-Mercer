@@ -23,6 +23,7 @@ local function layout() Layout.Place(gui,aim,"Aim");Layout.Style(aim,false) end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 layout()
 local requested=false
+local studio=RunService:IsStudio()
 local lastId,lastState,lastCharacter
 local lastSend=0
 local function firearm()
@@ -52,6 +53,8 @@ RunService:BindToRenderStep("SMWeaponHandling",Enum.RenderPriority.Camera.Value-
 	local crouched=h and h:GetAttribute("SMCrouched")==true
 	if h and h:GetAttribute("SMProne") then sprint=false end
 	if id~=lastId or char~=lastCharacter or not valid or not grounded or sprint or transitioning then requested=false end
+	-- The opt-in multi-client fixture controls the regular ADS input latch.
+	if studio and Weapon.TestAim and valid and grounded and not transitioning and not sprint then requested=true end
 	local state="Holstered"
 	if valid and resolved~="Dead" and resolved~="Incapacitated" and resolved~="Seated" and resolved~="Swimming" and resolved~="Climbing" then
 		state="LowReady"

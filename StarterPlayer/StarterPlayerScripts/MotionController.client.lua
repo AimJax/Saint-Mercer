@@ -105,7 +105,7 @@ listen("SMItemMotion",function(char,name)
 	local s=p and get(p)
 	if s then once(s,"item",name) end
 end)
-listen("SMWeaponFire",function(p,id,profile,origin,point,_,_,_,victim,region,dealt,_,part)
+local function reaction(p,id,profile)
 	local s=get(p)
 	if s and p:GetAttribute("SMHeldId")==id then
 		local family=handling[p:GetAttribute("SMHeldKind")]
@@ -115,6 +115,10 @@ listen("SMWeaponFire",function(p,id,profile,origin,point,_,_,_,victim,region,dea
 		local suffix=prefix=="" and s.stance=="Crouch" and "Crouch" or ""
 		if kind then once(s,"shot",prefix..kind.."Shoot"..suffix) end
 	end
+end
+Weapon.Shot.Event:Connect(reaction)
+listen("SMWeaponFire",function(p,id,profile,origin,point,_,_,_,victim,region,dealt,_,part)
+	if p~=me then reaction(p,id,profile) end
 	local owner=victim and Players:GetPlayerFromCharacter(victim)
 	local target=owner and get(owner)
 	if target and dealt and dealt>0 and target.stance~="Prone" then
@@ -148,7 +152,7 @@ local function ground(s,dt,speed,dir,clock)
 
 	local kind=weapon(p)
 	local busy=p:GetAttribute("SMWeaponTransition")
-	local aim=kind~=nil and not busy and ((s.localView and Weapon.IsAiming()) or (not s.localView and p:GetAttribute("SMWeaponState")=="Aiming"))
+	local aim=kind~=nil and not busy and not p:GetAttribute("SMReloadEnd") and ((s.localView and Weapon.IsAiming()) or (not s.localView and p:GetAttribute("SMWeaponState")=="Aiming"))
 	local phase=Blend.tick(g,dt,speed,crouch,prone,aim,math.abs(dir.X))
 	local moving=if prone then speed>.07 else g.moving
 	if moving and not prone and math.abs(dir.Z)>.35 and (aim or crouch) then
@@ -302,7 +306,13 @@ local function update(s,dt)
 		return
 	end
 	local onGround=(state==HS.Running or state==HS.Landed) and h.FloorMaterial~=Enum.Material.Air
-	local airborne=state==HS.Jumping or state==HS.Freefall or (state==HS.Running and not onGround)
+	-- A remote observer can see Air under a stationary avatar. The server
+	-- clears prone on loss of support. Keep its pose while it remains valid.
+	if not s.localView and h:GetAttribute("SMProne") and math.abs(velocity.Y)<1
+		and (state==HS.Running or state==HS.Landed or state==HS.Freefall) then
+		onGround=true
+	end
+	local airborne=not onGround and (state==HS.Jumping or state==HS.Freefall or state==HS.Running)
 	s.airRole=nil
 	if not airborne and not onGround then s.peak,s.airTime=nil,nil end
 	if not onGround then

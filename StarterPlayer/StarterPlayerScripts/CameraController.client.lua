@@ -39,13 +39,13 @@ local recoveryOffset = Vector3.zero
 local aimBlend=0
 local RS=game:GetService("ReplicatedStorage")
 local Profiles=require(RS:WaitForChild("WeaponDefinitions"))
-local fireRemote=RS:WaitForChild("SMWeaponFire")
+
 local impulses={}
 local random=Random.new()
 local function clearRecoil()
 	table.clear(impulses)
 end
-fireRemote.OnClientEvent:Connect(function(shooter,id,key)
+Weapon.Shot.Event:Connect(function(shooter,id,key,seq)
 	if shooter~=player or player:GetAttribute("SMHeldId")~=id or not Input.CanLook() or not Weapon.IsAiming() then return end
 	local profile=Profiles[key]
 	if not profile then return end
@@ -53,7 +53,7 @@ fireRemote.OnClientEvent:Connect(function(shooter,id,key)
 	table.insert(impulses,{
 		age=0, duration=heavy and .13 or .085,
 		pitch=math.rad(profile.CameraKick or 3),
-		yaw=math.rad(random:NextNumber(-1,1)*(profile.CameraSideKick or .5)),
+		yaw=math.rad(math.sin(seq*2.4)*(profile.CameraSideKick or .5)),
 		settle=heavy and .30 or .17,
 		roll=math.rad(random:NextNumber(-1,1)*(heavy and .85 or .35)),
 		back=heavy and .13 or .055,
@@ -115,6 +115,13 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 		gaitPhase = 0
 		fov = BASE_FOV
 		aimBlend=0
+		if humanoid and humanoid.Health>0 then
+			for _,shot in impulses do
+				local remaining=1-curve(shot.age/shot.duration)
+				pitch=math.clamp(pitch-shot.pitch*remaining,math.rad(-35),math.rad(65))
+				yaw+=shot.yaw*remaining
+			end
+		end
 		clearRecoil()
 		releaseMouse()
 		return
@@ -191,7 +198,7 @@ RunService:BindToRenderStep("SaintMercerCamera", Enum.RenderPriority.Camera.Valu
 
 	local aiming=capture and not ragdolled and Weapon.IsAiming()
 	local recoilRoll,recoilBack=0,0
-	if aiming then
+	if not ragdolled then
 		for i=#impulses,1,-1 do
 			local shot=impulses[i]
 			local old=curve(shot.age/shot.duration)

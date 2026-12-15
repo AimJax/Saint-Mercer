@@ -13,8 +13,16 @@ local Layout=require(script.Parent:WaitForChild("MobileHUDLayout"))
 local State=require(script.Parent:WaitForChild("CharacterState"))
 local Profiles=require(RS:WaitForChild("WeaponDefinitions"))
 local remote=RS:WaitForChild("SMWeaponFire")
+local G=require(RS:WaitForChild("CombatGeometry"))
+local Sampler=require(RS.MotionSampler)
+local localFlash
+local function pointAt(camera,range)
+	local ray=camera:ViewportPointToRay(camera.ViewportSize.X/2,camera.ViewportSize.Y/2)
+	local hit=G.cast(ray.Origin,ray.Direction*range,{player.Character})
+	return hit and hit.Position or ray.Origin+ray.Direction*range
+end
 local gui=Instance.new("ScreenGui")
-gui.Name="SMFireControls";gui.ResetOnSpawn=false;gui.IgnoreGuiInset=true;gui.DisplayOrder=6;gui.Parent=player:WaitForChild("PlayerGui")
+gui.Name="SMFireControls";gui.ResetOnSpawn=false;gui.ScreenInsets=Enum.ScreenInsets.None;gui.DisplayOrder=6;gui.Parent=player:WaitForChild("PlayerGui")
 local fire=Instance.new("TextButton")
 fire.Name="Fire";fire.AnchorPoint=Vector2.new(1,1);fire.Position=UDim2.new(1,-24,.57,0);fire.Size=UDim2.fromOffset(64,52)
 fire.BackgroundColor3=Color3.fromRGB(58,65,57);fire.TextColor3=Color3.fromRGB(230,230,220);fire.Font=Enum.Font.GothamMedium;fire.TextSize=13;fire.Text="FIRE";fire.Visible=false;fire.Parent=gui
@@ -90,6 +98,41 @@ local function playRemoteGunshot(profile,origin)
 	sound:Play()
 end
 
+local feedback=require(script.Parent:WaitForChild("CombatFeedback")).mount(gui)
+local sequence=0
+local reload=fire:Clone()
+reload.Name="Reload"
+reload.Parent=touchGui
+local function reloadLayout() Layout.Place(touchGui,reload,"Reload") end
+reloadLayout()
+touchGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(reloadLayout)
+local magazine=Instance.new("Sound")
+magazine.Name="SMReloadClick"
+magazine.SoundId="rbxasset://sounds/action_jump_land.mp3"
+magazine.Volume=.27
+magazine.Parent=touchGui
+player:GetAttributeChangedSignal("SMReloadEnd"):Connect(function()
+	local finish=player:GetAttribute("SMReloadEnd")
+	local profile=Profiles[player:GetAttribute("SMHeldWeaponProfile")]
+	if not finish or not profile then return end
+	local cylinder=profile.ReloadStyle=="Cylinder"
+	for i,t in (cylinder and {.12,.41,.58,.75,.9} or {.16,.67,.88}) do
+		task.delay(t*profile.ReloadTime,function()
+			if player:GetAttribute("SMReloadEnd")~=finish then return end
+			magazine.PlaybackSpeed=(cylinder and 2.2 or 1.6)+i*.08
+			magazine:Stop()
+			magazine:Play()
+		end)
+	end
+end)
+local function refill()
+	local id=player:GetAttribute("SMHeldId")
+	local profile=Profiles[player:GetAttribute("SMHeldWeaponProfile")]
+	if not profile or not Input.CanLook() or player:GetAttribute("SMReloadEnd") or (player:GetAttribute("SMRounds") or 0)>=profile.Capacity then return end
+	sequence+=1
+	remote:FireServer(id,"Reload",sequence,workspace:GetServerTimeNow())
+end
+reload.Activated:Connect(refill)
 local nextFire=0
 local function allowed()
 	local char=player.Character
@@ -102,23 +145,36 @@ local function request()
 	local camera=workspace.CurrentCamera
 	local id=player:GetAttribute("SMHeldId")
 	if not ok or not camera or not id or id=="" or os.clock()<nextFire then return end
+	if player:GetAttribute("SMReloadEnd") or player:GetAttribute("SMWeaponTransition") then return end
+	if (player:GetAttribute("SMRounds") or 0)<=0 then refill() return end
+	local root=player.Character:FindFirstChild("HumanoidRootPart")
+	if not root or (root.AssemblyLinearVelocity*Vector3.new(1,0,1)).Magnitude>8 then return end
 	nextFire=os.clock()+profile.FireInterval
-	playLocalGunshot(player:GetAttribute("SMHeldWeaponProfile"))
-	local ray=camera:ViewportPointToRay(camera.ViewportSize.X/2,camera.ViewportSize.Y/2)
-	local params=RaycastParams.new()
-	params.FilterType=Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances={player.Character}
-	local hit=workspace:Raycast(ray.Origin,ray.Direction*300,params)
-	remote:FireServer(id,hit and hit.Position or ray.Origin+ray.Direction*300)
+	local key=player:GetAttribute("SMHeldWeaponProfile")
+	local point=pointAt(camera,profile.Range)
+	sequence+=1
+	local timestamp=workspace:GetServerTimeNow()
+	remote:FireServer(id,point,sequence,timestamp)
+	playLocalGunshot(key)
+	Weapon.Shot:Fire(player,id,key,sequence)
+	localFlash(player,id,key,profile,point)
+	if RunService:IsStudio() then player:SetAttribute("SMPredictedAt",timestamp) end
 end
 UIS.InputBegan:Connect(function(input,processed)
+	if not processed and input.KeyCode==Enum.KeyCode.R then refill() end
 	if not processed and not Input.IsTouch() and input.UserInputType==Enum.UserInputType.MouseButton1 then request() end
 end)
 fire.Activated:Connect(request)
 RunService.Heartbeat:Connect(function()
 	local ok=allowed()
-	reticle.Visible=not not ok
+	reticle.Visible=not not ok and not player:GetAttribute('SMReloadEnd')
 	fire.Visible=not not ok and Input.IsTouch()
+	local rounds=player:GetAttribute("SMRounds")
+	reload.Visible=rounds~=nil and Input.IsTouch() and Input.CanLook()
+	local untilTime=player:GetAttribute("SMReloadEnd")
+	local label=untilTime and string.format("%.1f",math.max(0,untilTime-workspace:GetServerTimeNow())) or tostring(rounds or "")
+	reload.Text="R "..label
+	feedback.ammo.Text=not Input.IsTouch() and Input.CanLook() and rounds and (untilTime and "R  "..label or label.."   R") or ""
 end)
 player.CharacterRemoving:Connect(function() nextFire=0 end)
 -- Cosmetic feedback only. No changes to server damage or shot trajectory.
@@ -166,14 +222,6 @@ local function jointFrames(joint)
 		return a0.Parent,a0.CFrame,a1.CFrame
 	end
 end
-local function jointWorld(joint)
-	local parent,c0=jointFrames(joint)
-	return parent.CFrame*c0*joint.Transform
-end
-local function childFrame(parent,joint)
-	local _,c0,c1=jointFrames(joint)
-	return parent*c0*joint.Transform*c1:Inverse()
-end
 local reported=setmetatable({},{__mode="k"})
 local jointNames={RightShoulder=true,LeftShoulder=true,RightElbow=true,RightWrist=true}
 local function getRig(char,state)
@@ -202,17 +250,11 @@ local function getRig(char,state)
 	print("[WeaponAim] Arm joints ready:",rig.RightShoulder.ClassName)
 	return rig
 end
-local function apply(joint,rotation)
-	local base=jointWorld(joint)
-	local offset=base:ToObjectSpace(rotation*base)
-	joint.Transform*=offset
-	applied[joint]=offset
-end
 Stack.apply(5,function(dt)
 	for shooter,recoil in pairs(impulses) do
 		local char=shooter.Character
 		local h=char and char:FindFirstChildOfClass("Humanoid")
-		if char~=recoil.character or not h or h.Health<=0 or h:GetAttribute("SMRagdolled") or shooter:GetAttribute("SMHeldId")~=recoil.id or shooter:GetAttribute("SMWeaponState")~="Aiming" then
+		if char~=recoil.character or not h or h.Health<=0 or h:GetAttribute("SMRagdolled") or shooter:GetAttribute("SMHeldId")~=recoil.id then
 			impulses[shooter]=nil
 		else
 			recoil.amount*=math.exp(-dt*recoil.decay)
@@ -224,14 +266,14 @@ Stack.apply(5,function(dt)
 		local h=char and char:FindFirstChildOfClass("Humanoid")
 		local root=char and char:FindFirstChild("HumanoidRootPart")
 		local localPlayer=shooter==player
-		local aiming=localPlayer and Weapon.IsAiming() and Input.CanLook() or not localPlayer and shooter:GetAttribute("SMWeaponState")=="Aiming"
+		local aiming=not shooter:GetAttribute("SMReloadEnd") and (localPlayer and Weapon.IsAiming() and Input.CanLook() or not localPlayer and shooter:GetAttribute("SMWeaponState")=="Aiming")
 		local state=poseStates[shooter]
-		if not char or not root or not h or h.Health<=0 or h:GetAttribute("SMRagdolled") or shooter:GetAttribute("SMHeldKind")~="Pistol" then
+		if not char or not root or not h or h.Health<=0 or h:GetAttribute("SMRagdolled") or shooter:GetAttribute("SMHeldKind")~="Pistol" or (not localPlayer and workspace.CurrentCamera and (workspace.CurrentCamera.CFrame.Position-root.Position).Magnitude>180) then
 			poseStates[shooter]=nil
 			continue
 		end
 		if not state or state.character~=char then
-			state={character=char,angle=0,blend=0}
+			state={character=char,angle=0,blend=0,joints=Sampler.rig(char)}
 			poseStates[shooter]=state
 		end
 		state.blend+=((aiming and 1 or 0)-state.blend)*(1-math.exp(-(aiming and 24 or 18)*dt))
@@ -239,30 +281,42 @@ Stack.apply(5,function(dt)
 		local rig=getRig(char,state)
 		if not rig then continue end
 		local right,left,elbow,wrist=rig.RightShoulder,rig.LeftShoulder,rig.RightElbow,rig.RightWrist
-		local parent=jointFrames(right)
-		local hand=childFrame(childFrame(childFrame(parent.CFrame,right),elbow),wrist)
-		local forward=hand:VectorToWorldSpace(Vector3.new(0,-1,0))
-		local axis=root.CFrame.RightVector
-		local basePitch=math.atan2(forward:Dot(root.CFrame.UpVector),forward:Dot(root.CFrame.LookVector))
-		local desired=0
+		local model=char:FindFirstChild("SMHeldItem")
+		local tip=model and model:FindFirstChild("Muzzle",true)
+		local palm=char:FindFirstChild("RightHand")
+		if not tip or not palm then continue end
+		if not state.joints[1] or not state.joints[1].Parent then state.joints=Sampler.rig(char) end
+		local frames=G.frames(root.CFrame,state.joints,{})
+		local torso,hand=frames[2],frames[9]
+		if not torso or not hand then continue end
+		local base=hand*palm.CFrame:ToObjectSpace(tip.WorldCFrame)
+		local function shoulder(j)
+			local _,c0=jointFrames(j)
+			return torso*c0*j.Transform
+		end
+		local a,b=shoulder(right),shoulder(left)
+		local pivot=(a.Position+b.Position)*.5
+		local point
 		if localPlayer then
-			local camera=workspace.CurrentCamera
-			if not camera then continue end
-			local dir=camera.CFrame.LookVector
-			desired=math.atan2(dir:Dot(root.CFrame.UpVector),dir:Dot(root.CFrame.LookVector))
+			local cam=workspace.CurrentCamera
+			if not cam then continue end
+			local profile=Profiles[shooter:GetAttribute("SMHeldWeaponProfile")]
+			if not profile then continue end
+			point=pointAt(cam,profile.Range)
 		else
-			desired=shooter:GetAttribute("SMAimPitch") or 0
+			point=pivot+(root.CFrame*CFrame.Angles(shooter:GetAttribute("SMAimPitch") or 0,0,0)).LookVector*100
 		end
-		local angle=math.clamp(desired-basePitch,-math.rad(75),math.rad(75))
-		if aiming then
-			state.angle+=(angle-state.angle)*(1-math.exp(-(localPlayer and 28 or 16)*dt))
-		end
+		local correction=G.align(pivot,base,point)
 		local recoil=impulses[shooter]
-		angle=(state.angle+math.rad(recoil and recoil.amount or 0))*state.blend
-		local pivot=(jointWorld(right).Position+jointWorld(left).Position)*.5
-		local rotation=CFrame.new(pivot)*CFrame.fromAxisAngle(axis,angle)*CFrame.new(-pivot)
-		apply(right,rotation)
-		apply(left,rotation)
+		local kick=CFrame.fromAxisAngle(root.CFrame.RightVector,math.rad(recoil and recoil.amount or 0))
+		local rotation=CFrame.new(pivot)*CFrame.identity:Lerp(kick*correction,state.blend)*CFrame.new(-pivot)
+		local function set(j,cf)
+			local offset=cf:ToObjectSpace(rotation*cf)
+			j.Transform*=offset
+			applied[j]=offset
+		end
+		set(right,a)
+		set(left,b)
 	end
 end)
 -- Replicate only the cosmetic pitch, never use it to authorize damage.
@@ -340,12 +394,12 @@ local function characterImpact(position,direction,distant)
 	e.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.28),NumberSequenceKeypoint.new(1,1)})
 	e.LightEmission=0;e.Acceleration=Vector3.new(0,-7,0);e.Parent=holder;e:Emit(distant and 2 or 5)
 end
-remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,material,victim,region,dealt)
+local function render(shooter,id,key,origin,endpoint,hit,normal,material,victim,region,dealt,predicted)
 	local profile=Profiles[key]
 	if not profile then return end
 	if shooter~=player then playRemoteGunshot(profile,origin) end
 	local char=shooter.Character
-	if char and shooter:GetAttribute("SMHeldId")==id then
+	if (predicted or shooter~=player) and char and shooter:GetAttribute("SMHeldId")==id then
 		local recoil=impulses[shooter]
 		if not recoil or recoil.character~=char or recoil.id~=id then
 			recoil={character=char,id=id,amount=0,decay=3/profile.AimRecovery}
@@ -379,6 +433,7 @@ remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,
 		anchor=Instance.new("Attachment");anchor.Parent=holder
 	end
 	Debris:AddItem(anchor,.8)
+	if predicted or shooter~=player then
 	size=(key=="revolver_heavy" and .48 or .38)*fxRandom:NextNumber(.9,1.1)
 	local function burst(texture,color,scale,life,speed,spread,count,locked,emission)
 		local e=Instance.new("ParticleEmitter")
@@ -416,6 +471,8 @@ remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,
 		light.Range=key=="revolver_heavy" and 7 or 6;light.Brightness=key=="revolver_heavy" and 2.5 or 2;light.Parent=anchor
 		TweenService:Create(light,TweenInfo.new(.055),{Brightness=0}):Play()
 	end
+	end
+	if predicted then return end
 	-- Render a traveling cosmetic projectile along the confirmed server ray.
 	-- Damage and collision remain entirely server-authoritative.
 	local visualOrigin=anchor.WorldPosition
@@ -475,4 +532,14 @@ remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,
 			if elapsed>=duration+fadeTime then connection:Disconnect();holder:Destroy() end
 		end
 	end)
+end
+localFlash=function(shooter,id,key,profile,point)
+	local model=shooter.Character:FindFirstChild("SMHeldItem")
+	local tip=model and model:FindFirstChild("Muzzle",true)
+	if tip then render(shooter,id,key,tip.WorldPosition,point,false,nil,nil,nil,nil,0,true) end
+end
+remote.OnClientEvent:Connect(function(shooter,id,key,origin,endpoint,hit,normal,material,victim,region,dealt)
+	if shooter~=player and victim~=player.Character and workspace.CurrentCamera and
+		(workspace.CurrentCamera.CFrame.Position-origin).Magnitude>260 and (workspace.CurrentCamera.CFrame.Position-endpoint).Magnitude>125 then return end
+	render(shooter,id,key,origin,endpoint,hit,normal,material,victim,region,dealt,false)
 end)

@@ -26,6 +26,10 @@ heldRemote.Name="SMHeldAction"
 local Profiles=require(RS:WaitForChild("WeaponDefinitions"))
 local Sidearm=require(RS:WaitForChild("HandlingProfiles")).Pistol
 local Animations=require(RS:WaitForChild("AnimationConfig"))
+local History=require(script.Parent:WaitForChild("CombatHistory"))
+local result=Instance.new("RemoteEvent")
+result.Name="SMCombatResult"
+result.Parent=RS
 local Damage=require(script.Parent:WaitForChild("DamageService"))
 local fireRemote=Instance.new("RemoteEvent")
 fireRemote.Name="SMWeaponFire"
@@ -66,7 +70,7 @@ local function publishArmor(inv)
 end
 -- Fictional game balance: installed front plate absorbs up to 80% of
 -- upper-torso damage, limited by its remaining condition.
-local function mitigateArmor(humanoid,region,base,position)
+local function mitigateArmor(humanoid,region,base,position,torsoFrame)
 	if region~="UpperTorso" or humanoid.Health<=0 then return base,0 end
 	local char=humanoid.Parent
 	if not char or char:FindFirstChildOfClass("ForceField") then return base,0 end
@@ -75,7 +79,7 @@ local function mitigateArmor(humanoid,region,base,position)
 	local torso=char:FindFirstChild("UpperTorso")
 	if not targetInv or not torso then return base,0 end
 	-- Basic carrier has front coverage only; use the impact point in torso space.
-	if torso.CFrame:PointToObjectSpace(position).Z>-.05 then return base,0 end
+	if (torsoFrame or torso.CFrame):PointToObjectSpace(position).Z>-.05 then return base,0 end
 	local storage=armorContainer(targetInv)
 	local contents=storage and Containers.Snapshot(storage)
 	if not contents then return base,0 end
@@ -87,7 +91,7 @@ local function mitigateArmor(humanoid,region,base,position)
 				targetInv.revision+=1
 				publishArmor(targetInv)
 				humanoid:SetAttribute("SMLastArmorAbsorbed",absorbed)
-				return base-absorbed,absorbed
+				return base-absorbed,absorbed,plate.Condition<=absorbed
 			end
 		end
 	end
@@ -146,7 +150,16 @@ local function publishStance(inv,requested)
 	inv.player:SetAttribute("SMWeaponState",state)
 	return state
 end
+local function cancelReload(inv)
+	inv.reload=nil
+	inv.player:SetAttribute("SMReloadEnd",nil)
+end
 local function publishHeld(inv)
+	if inv.reload and inv.reload.id~=inv.held then cancelReload(inv) end
+	local active=inv.held and Items.Get(inv.held)
+	local def=active and Definitions[active.DefinitionId]
+	local stats=def and Profiles[def.WeaponProfile]
+	inv.player:SetAttribute("SMRounds",stats and (active.Rounds or stats.Capacity) or nil)
 	local d=carriedHoldable(inv,inv.ready)
 	for slot=1,5 do
 		local id=inv.hotbar[slot]
@@ -251,6 +264,7 @@ local function animateSidearm(inv,id)
 		or (inv.held and inv.held~=id) or inv.stance=="Aiming" then
 		drawHeld(inv,id);return
 	end
+	cancelReload(inv)
 	local drawing=inv.held~=id
 	local entry=Animations[drawing and Sidearm.Draw or Sidearm.Holster]
 	local anim=Instance.new("Animation");anim.AnimationId="rbxassetid://"..entry.Id
@@ -872,9 +886,10 @@ stanceRemote.OnServerEvent:Connect(function(player,id,state,pitch)
 	end
 	if state~="LowReady" and state~="Aiming" and state~="Sprint" then return end
 	local now=os.clock()
-	if now-(inv.lastStance or 0)<.04 and state~="LowReady" then return end
+	if inv.stance==state and now-(inv.lastStance or 0)<.04 then return end
 	inv.lastStance=now
 	inv.stance=publishStance(inv,state)
+	if inv.stance=="Sprint" and inv.reload then cancelReload(inv) end
 	if inv.stance~="Aiming" then player:SetAttribute("SMAimPitch",0) end
 end)
 heldRemote.OnServerEvent:Connect(function(player,action,slot)
@@ -909,56 +924,97 @@ RunService.Heartbeat:Connect(function(dt)
 	elapsed=0
 	for _,inv in pairs(inventories) do reconcileHeld(inv);publishArmor(inv);inv.stance=publishStance(inv,inv.stance) end
 end)
-fireRemote.OnServerEvent:Connect(function(player,id,target)
+local function report(p,seq,status,region,dealt,absorbed,broken,finish,lag,origin,endpoint)
+	local outcome={seq=seq,status=status,region=region,damage=dealt or 0,armor=absorbed or 0,
+		broken=broken==true,finish=finish,rewind=lag or 0}
+	if RunService:IsStudio() then
+		outcome.origin=origin
+		outcome.point=endpoint
+		p:SetAttribute("SMShotResult",status.." "..(region or "").." "..tostring(dealt or 0))
+		p:SetAttribute("SMShotSerial",(p:GetAttribute("SMShotSerial") or 0)+1)
+	end
+	result:FireClient(p,outcome)
+end
+fireRemote.OnServerEvent:Connect(function(player,id,target,seq,stamp)
 	local inv=inventories[player]
-	if not inv or inv.busy or inv.transfer or type(id)~="string" or id~=inv.held or typeof(target)~="Vector3" then return end
-	if target.X~=target.X or target.Y~=target.Y or target.Z~=target.Z or target.Magnitude>1000000 then return end
+	if not inv then return end
 	local now=os.clock()
-	if now-(inv.lastFireRequest or -math.huge)<.035 then return end
+	if now-(inv.lastFireRequest or -math.huge)<.025 then
+		if RunService:IsStudio() then player:SetAttribute("SMShotResult","Throttled") end
+		return
+	end
 	inv.lastFireRequest=now
+	local function reject(reason) report(player,type(seq)=="number" and seq or 0,reason) end
+	if type(seq)~="number" or seq%1~=0 or seq<1 or seq>2147483647 or seq<=(inv.sequence or 0) then return reject("Sequence") end
+	inv.sequence=seq
+	if type(id)~="string" or id~=inv.held or inv.busy or inv.transfer then return reject("Equipment") end
 	local d=carriedHoldable(inv,id)
 	local profile=d and Profiles[d.WeaponProfile]
 	local char=player.Character
 	local h=char and char:FindFirstChildOfClass("Humanoid")
 	local root=char and char:FindFirstChild("HumanoidRootPart")
-	if not profile or not root or not Held.CanDraw(char) or not h or h.FloorMaterial==Enum.Material.Air or inv.stance~="Aiming" then return end
-	-- Do not accept a shot while the character is still decelerating from a run.
-	local velocity=root.AssemblyLinearVelocity
-	if Vector3.new(velocity.X,0,velocity.Z).Magnitude>8 then return end
-	if (h:GetAttribute("SMHardLandingUntil") or 0)>now then return end
+	if not profile or d.HoldType~="Pistol" or not root or not h or not Held.CanDraw(char) then return reject("Unavailable") end
 	local model=char:FindFirstChild("SMHeldItem")
 	local muzzle=model and model:FindFirstChild("Muzzle",true)
-	if not muzzle or not muzzle:IsA("Attachment") or model:GetAttribute("WeaponProfile")~=d.WeaponProfile then return end
-	if now<(inv.nextFireAt or 0) then return end
-	local origin=muzzle.WorldPosition
-	local delta=target-origin
-	if delta.Magnitude<.1 or delta.Unit:Dot(root.CFrame.LookVector)<.15 then return end
-	inv.nextFireAt=now+profile.FireInterval
-	local params=RaycastParams.new()
-	params.FilterType=Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances={char}
-	-- Camera targeting returns a surface point. Extend slightly past that point
-	-- so floating-point and replication differences cannot truncate the ray at the surface.
-	-- Keep the original range cap and first-obstruction collision.
-	local rayLength=math.min(delta.Magnitude+.25,300)
-	local hit=workspace:Raycast(origin,delta.Unit*rayLength,params)
-	local endpoint=hit and hit.Position or origin+delta.Unit*rayLength
-	local dealt,region,victimModel,absorbed=0,nil,nil,0
+	if not muzzle or not muzzle:IsA("Attachment") or model:GetAttribute("WeaponProfile")~=d.WeaponProfile then return reject("Model") end
+	local rounds=Items.Get(id).Rounds or profile.Capacity
+	if inv.reload then return reject("Reloading") end
+	if target=="Reload" then
+		if rounds>=profile.Capacity or inv.stance=="Sprint" then return reject("Cannot reload") end
+		local token={id=id}
+		inv.reload=token
+		player:SetAttribute("SMReloadEnd",workspace:GetServerTimeNow()+profile.ReloadTime)
+		task.delay(profile.ReloadTime,function()
+			if inventories[player]~=inv or inv.reload~=token then return end
+			cancelReload(inv)
+			if player.Character==char and inv.held==id and not inv.transfer and carriedHoldable(inv,id) and Held.CanDraw(char) and inv.stance~="Sprint" then
+				Items.SetRounds(id,profile.Capacity)
+				player:SetAttribute("SMRounds",profile.Capacity)
+			end
+		end)
+		return report(player,seq,"Reload")
+	end
+	if typeof(target)~="Vector3" or not (target.Magnitude<1000000) or type(stamp)~="number" or not (math.abs(workspace:GetServerTimeNow()-stamp)<1) then return reject("Invalid") end
+	if inv.stance~="Aiming" or h.FloorMaterial==Enum.Material.Air then return reject("Posture") end
+	local velocity=root.AssemblyLinearVelocity
+	if Vector3.new(velocity.X,0,velocity.Z).Magnitude>8 or (h:GetAttribute("SMHardLandingUntil") or 0)>now then return reject("Motion") end
+	if rounds<=0 then return reject("Empty") end
+	local delta=target-root.Position
+	if delta.Magnitude<.2 or delta.Magnitude>profile.Range+19 or delta.Unit:Dot(root.CFrame.LookVector)<.15 then return reject("Direction") end
+	-- Absorb a small amount of packet jitter only when the input clock agrees.
+	-- Keep debt on the server deadline so tolerance cannot stack over a burst.
+	local slack=inv.lastShotStamp and stamp-inv.lastShotStamp>=profile.FireInterval-.012 and .065 or .012
+	if now+slack<(inv.nextFireAt or 0) then return reject("Cadence") end
+	local origin,endpoint,hit,rewind,torso=History.cast(player,target,stamp,muzzle,profile.Range)
+	if not origin then return reject("Origin") end
+	inv.lastShotStamp=stamp
+	inv.nextFireAt=math.max(now,inv.nextFireAt or 0)+profile.FireInterval
+	Items.SetRounds(id,rounds-1)
+	player:SetAttribute("SMRounds",rounds-1)
+	local dealt,absorbed,broken=0,0,false
+	local victim,region,modelHit,finish
+	local status=hit and "Obstruction" or "Miss"
 	if hit then
-		local victim,resolvedRegion=Damage.ResolveHit(hit.Instance)
-		region=resolvedRegion
-		if victim then
+		victim,region=Damage.ResolveHit(hit.Instance)
+		if victim and victim.Health>0 then
+			local wasDown=victim:GetAttribute("SMRagdolled")
 			local remaining
-			remaining,absorbed=mitigateArmor(victim,region,profile.Damage,hit.Position)
+			remaining,absorbed,broken=mitigateArmor(victim,region,profile.Damage,hit.Position,torso)
 			dealt=Damage.ApplyFirearm(victim,remaining,region)
-			if dealt>0 then victimModel=victim.Parent end
+			status="Protected"
+			if dealt>0 or absorbed>0 then
+				status="Hit"
+				modelHit=victim.Parent
+				if victim.Health<=0 then finish="Elimination"
+				elseif not wasDown and victim:GetAttribute("SMRagdolled") then finish="Down" end
+			end
 		end
 	end
 	if RunService:IsStudio() then
-		player:SetAttribute("SMShotResult",not hit and "Miss" or region and (region.." | "..string.format("%.1f",dealt)..(absorbed>0 and (" | Armor "..string.format("%.1f",absorbed)) or "")) or ("Surface | "..hit.Instance.Name))
-		player:SetAttribute("SMShotSerial",(player:GetAttribute("SMShotSerial") or 0)+1)
+		player:SetAttribute("SMTestBlocker",status=="Obstruction" and hit.Instance:GetFullName() or nil)
 	end
-	fireRemote:FireAllClients(player,id,d.WeaponProfile,origin,endpoint,hit~=nil,hit and hit.Normal or Vector3.zero,hit and hit.Material or Enum.Material.Air,victimModel,region,dealt,absorbed,hit and hit.Instance.Name)
+	report(player,seq,status,region,dealt,absorbed,broken,finish,rewind,origin,endpoint)
+	fireRemote:FireAllClients(player,id,d.WeaponProfile,origin,endpoint,hit~=nil,hit and hit.Normal or Vector3.zero,hit and hit.Material or Enum.Material.Air,modelHit,region,dealt,absorbed,hit and hit.Instance.Name)
 end)
 fireRemote.Parent=RS
 stanceRemote.Parent=RS

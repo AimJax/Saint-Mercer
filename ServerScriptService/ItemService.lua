@@ -20,6 +20,11 @@ function ItemService.Create(definitionId, quantity)
 	items[id] = item
 	return snapshot(item)
 end
+-- Magazine state follows the unique inventory item through every transfer.
+function ItemService.SetRounds(id,count)
+	local item=items[id]
+	if item and finite(count) and count>=0 and count%1==0 then item.Rounds=count end
+end
 function ItemService.Get(id)
 	if type(id) ~= "string" then return nil end
 	return snapshot(items[id])

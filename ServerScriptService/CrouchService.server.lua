@@ -81,6 +81,13 @@ remote.OnServerEvent:Connect(function(p,c,action)
 		local prone=action=="Prone" and not h:GetAttribute("SMProne")
 		local crouch=action=="Crouch" and (not h:GetAttribute("SMCrouched") or h:GetAttribute("SMProne"))
 		if not clear(s,prone) then return end
+		-- Stamp the actual change even when nobody is currently observing.
+		local clock=workspace:GetServerTimeNow()
+		local from=h:GetAttribute("SMProne") and "Prone" or h:GetAttribute("SMCrouched") and "Crouch" or "Stand"
+		local still=c.HumanoidRootPart.AssemblyLinearVelocity.Magnitude<.5
+		h:SetAttribute("SMFromPose",still and clock-(s.lastPose or 0)>1.3 and from or "")
+		s.lastPose=clock
+		h:SetAttribute("SMPoseAt",clock)
 		h:SetAttribute("SMProne",prone)
 		h:SetAttribute("SMCrouched",prone or crouch)
 	end

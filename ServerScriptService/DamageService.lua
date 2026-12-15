@@ -12,7 +12,7 @@ end
 
 -- Fictional R15 PvP balance; independent of real-world injury mechanics.
 local regions={
-	Head="Head",UpperTorso="UpperTorso",LowerTorso="LowerTorso",HumanoidRootPart="UpperTorso",
+	Head="Head",UpperTorso="UpperTorso",LowerTorso="LowerTorso",
 	LeftUpperArm="Arms",RightUpperArm="Arms",LeftLowerArm="Arms",RightLowerArm="Arms",LeftHand="Arms",RightHand="Arms",
 	LeftUpperLeg="Legs",RightUpperLeg="Legs",LeftLowerLeg="Legs",RightLowerLeg="Legs",LeftFoot="Legs",RightFoot="Legs",
 	Torso="UpperTorso",["Left Arm"]="Arms",["Right Arm"]="Arms",["Left Leg"]="Legs",["Right Leg"]="Legs",
@@ -26,16 +26,8 @@ function DamageService.ResolveHit(part)
 			local h=node:FindFirstChildOfClass("Humanoid")
 			if h then
 				local region=part.Parent==node and regions[part.Name] or nil
-				-- Resolve cosmetic accessories through their actual body weld.
-				if not region and part.Parent:IsA("Accessory") then
-					for _,joint in ipairs(part:GetChildren()) do
-						if joint:IsA("JointInstance") or joint:IsA("WeldConstraint") then
-							local body=joint.Part0==part and joint.Part1 or joint.Part1==part and joint.Part0 or nil
-							if body and body.Parent==node then region=regions[body.Name];if region then break end end
-						end
-					end
-				end
-				return h,region or "UpperTorso"
+				if region then return h,region end
+				return nil
 			end
 		end
 		node=node.Parent

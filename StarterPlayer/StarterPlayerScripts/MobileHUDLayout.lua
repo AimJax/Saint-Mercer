@@ -13,6 +13,7 @@ function Layout.Place(gui,button,kind)
 	-- Reserve the native jump button's entire bottom-right zone.
 	local reserve=math.max(88,math.floor(gui.AbsoluteSize.Y*.26))
 	if kind=="Fire" or kind=="Use" then size=u+12;x=g;y=reserve+u+2*g
+	elseif kind=="Reload" then x=2*u+12+3*g;y=reserve+u+2*g
 	elseif kind=="Aim" then x=u+12+2*g;y=reserve+u+2*g
 	elseif kind=="Prone" then x=2*u+3*g;y=reserve+g
 	elseif kind=="Sprint" then x=g;y=reserve+g

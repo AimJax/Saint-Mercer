@@ -1,6 +1,7 @@
 local Stack=require(script.Parent:WaitForChild("MotionStack"))
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local Weapon = require(script.Parent:WaitForChild("WeaponState"))
 local Pose = require(script.Parent:WaitForChild("LocalPoseState"))
 
 local player = Players.LocalPlayer
@@ -102,7 +103,7 @@ Stack.apply(2,function(dt)
 
 	local targetPitch = 0
 	local targetRoll = 0
-	if allowed and not humanoid:GetAttribute("SMProne") then
+	if allowed and not humanoid:GetAttribute("SMProne") and not (humanoid:GetAttribute("SMCrouched") and Weapon.IsAiming()) then
 		local speed = flatVelocity.Magnitude
 		local factor = math.clamp(speed / 14, 0, 1)
 		local forwardAcceleration = acceleration:Dot(forward)

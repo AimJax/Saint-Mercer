@@ -84,6 +84,37 @@ function Service.Transfer(source,dest,itemId,x,y,rotated)
 	locations[itemId]=dest
 	return true
 end
+-- Validate both layouts before touching either ownership index. No yields.
+function Service.StoreSidearm(source,dest,id)
+	local a,b=containers[source],containers[dest]
+	if not a or not b or a==b or b.Kind~="PistolHolster" or locations[id]~=source then return false end
+	local slot=a.positions[id]
+	local item=Items.Get(id)
+	if not slot or not fits(b,item,1,1,false,nil,{}) then return false end
+	local old=next(b.positions)
+	local replacement
+	if old then
+		if locations[old]~=dest or next(b.positions,old) then return false end
+		local previous=Items.Get(old)
+		local layout=copyPositions(a.positions)
+		layout[id]=nil
+		if fits(a,previous,slot.X,slot.Y,slot.Rotated,nil,layout) then
+			replacement=slot
+		else
+			replacement=Service.FindFree(source,previous,layout)
+		end
+		if not replacement then return false end
+	end
+	a.positions[id]=nil
+	if old then
+		b.positions[old]=nil
+		a.positions[old]=replacement
+		locations[old]=source
+	end
+	b.positions[id]={X=1,Y=1,Rotated=false}
+	locations[id]=dest
+	return true,old
+end
 function Service.Snapshot(id)
 	local c=containers[id]
 	if not c then return nil end

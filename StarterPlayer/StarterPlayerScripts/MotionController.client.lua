@@ -8,6 +8,10 @@ local Input=require(script.Parent:WaitForChild("InputController"))
 local Rules=require(RS:WaitForChild("MotionRules"))
 local Sampler=require(RS:WaitForChild("MotionSampler"))
 local packed=require(RS:WaitForChild("MotionData"))
+local handling=require(RS:WaitForChild("HandlingProfiles"))
+local flightData=require(RS:WaitForChild("FlightMotion"))
+local rise=Sampler.decode(flightData.Rise)
+local descent=Sampler.decode(flightData.Descent)
 local contacts=require(RS:WaitForChild("MotionContacts"))
 local Support=require(script.Parent:WaitForChild("FootSupport"))
 local Blend=require(script.Parent:WaitForChild("GaitBlend"))
@@ -79,9 +83,8 @@ local function steps(s,k,t)
 	s.previous,s.previousT=k,t
 end
 local function weapon(p)
-	local kind=p:GetAttribute("SMHeldKind")
-	if kind=="Rifle" then return kind end
-	if kind=="Pistol" then return p:GetAttribute("SMHeldWeaponProfile")=="revolver_heavy" and "Revolver" or kind end
+	local family=handling[p:GetAttribute("SMHeldKind")]
+	return family and family.Core
 end
 
 -- Optional action cues must never block the pose stack, even when a
@@ -105,10 +108,12 @@ end)
 listen("SMWeaponFire",function(p,id,profile,origin,point,_,_,_,victim,region,dealt,_,part)
 	local s=get(p)
 	if s and p:GetAttribute("SMHeldId")==id then
-		local kind=profile=="revolver_heavy" and "Revolver" or "Pistol"
+		local family=handling[p:GetAttribute("SMHeldKind")]
+		local kind=family and family.Reaction
+		if kind and s.stance=="Prone" then kind=family.ProneReactions[profile] or kind end
 		local prefix=s.stance=="Prone" and "Prone" or ""
 		local suffix=prefix=="" and s.stance=="Crouch" and "Crouch" or ""
-		once(s,"shot",prefix..kind.."Shoot"..suffix)
+		if kind then once(s,"shot",prefix..kind.."Shoot"..suffix) end
 	end
 	local owner=victim and Players:GetPlayerFromCharacter(victim)
 	local target=owner and get(owner)
@@ -146,7 +151,7 @@ local function ground(s,dt,speed,dir,clock)
 	local aim=kind~=nil and not busy and ((s.localView and Weapon.IsAiming()) or (not s.localView and p:GetAttribute("SMWeaponState")=="Aiming"))
 	local phase=Blend.tick(g,dt,speed,crouch,prone,aim,math.abs(dir.X))
 	local moving=if prone then speed>.07 else g.moving
-	if moving and not prone and dir.Z~=0 and (aim or crouch) then
+	if moving and not prone and math.abs(dir.Z)>.35 and (aim or crouch) then
 		local back=dir.Z>.35
 		if s.backward~=nil and s.backward~=back then s.bridge=.115 end
 		s.backward=back
@@ -163,11 +168,13 @@ local function ground(s,dt,speed,dir,clock)
 		end
 		s.lastPosture=clock
 	end
-	if kind~=s.kind or busy then s.shot,s.aimChange=nil,nil end
+	local heldId=p:GetAttribute("SMHeldId")
+	if heldId~=s.heldId or kind~=s.kind or busy then s.shot,s.aimChange=nil,nil end
+	s.heldId=heldId
 	if prone and kind and aim~=s.aim and s.kind==kind then
 		once(s,"aimChange","Prone"..kind..(aim and "AimEnter" or "AimExit"))
 	end
-	if moving and s.change then
+	if moving and s.change and not (s.change.name:sub(1,4)=="Land" and s.change.t<.14 and speed<1.7) then
 		s.bridge=prone and .2 or .12
 		s.posture=prone or s.change.name:find("Prone")~=nil
 		s.change=nil
@@ -225,7 +232,7 @@ local function ground(s,dt,speed,dir,clock)
 			mix(s,"JogV2",phase,jog,arms)
 			if jog>=.5 then dominant,time="JogV2",phase*.72 end
 		end
-		local longitudinal=directional*aimWeight*(1-Blend.curve(.02,1,s.strafe))
+		local longitudinal=directional*aimWeight*(1-g.crouch)*(1-Blend.curve(.02,1,s.strafe))
 		if longitudinal>0 then
 			local k=forward and "AimForward" or "AimBackward"
 			local t=(phase+.266)%1
@@ -245,7 +252,21 @@ local function ground(s,dt,speed,dir,clock)
 	if kind and not busy then
 		local normal=prone and "Prone"..kind or kind
 		local suffix=crouch and not prone and "Crouch" or ""
-		if kind~="Pistol" or prone then
+		-- Resolve the sight line in root space. Preserve the pelvis and leg
+		-- channels of the directional clips, including their contact timing.
+		local lock=Blend.curve(0,1,g.aim)*Blend.curve(0,1,g.low)
+		if lock>0 and not prone and kind==handling.Pistol.Core and s.joints[1] and s.joints[2] and s.joints[3] then
+			local root=s.out[1] or s.joints[1].Transform
+			local waist=s.out[2] or s.joints[2].Transform
+			local neck=s.out[3] or s.joints[3].Transform
+			-- The idle and strafe clips disagree on hip height. Bias toward
+			-- their midpoint without lifting planted feet or freezing the gait.
+			local lift=math.clamp((-.53-root.Y)*.72,-.085,.085)
+			local level=root.Rotation:Inverse()*CFrame.new(0,lift,0)*CFrame.Angles(math.rad(-17),0,0)
+			s.out[2]=waist:Lerp(level,lock)
+			s.out[3]=neck:Lerp(CFrame.Angles(math.rad(17),0,0),lock)
+		end
+		do
 			local sprint=not crouch and p:GetAttribute("SMWeaponState")=="Sprint" and g.fast
 			loop(s,normal..(sprint and "Sprint" or "LowReady")..suffix,clock)
 			local aimed=normal.."Aim"..suffix
@@ -296,19 +317,16 @@ local function update(s,dt)
 		elseif state==HS.Swimming then loop(s,"SwimBreaststroke",now)
 		elseif airborne then
 			s.peak=math.max(s.peak or r.Position.Y,r.Position.Y)
-			-- One clock across launch and apex. A ledge starts in balance,
-			-- skipping jump preparation. Keep the item grip during flight.
-			s.airTime=(s.airTime or (velocity.Y>4 and 0 or .47))+dt
-			local kind=weapon(s.player)
-			local flight=clip("JumpFlight")
-			if s.airTime<flight.length then
-				s.airRole="JumpFlight"
-				Sampler.sample(flight,s.airTime,s.out,nil,kind~=nil)
-			else
-				s.airRole="FistsFall"
-				loop(s,s.airRole,s.airTime-flight.length,kind~=nil)
+			-- Choose the entry once. Walking off a ledge skips the launch.
+			if not s.airTime then
+				s.airTime=(state==HS.Jumping or velocity.Y>4) and 0 or rise.length
 			end
-			if kind and kind~="Pistol" then loop(s,kind.."LowReady",now) end
+			s.airTime+=dt
+			local kind=weapon(s.player)
+			local rising=s.airTime<rise.length
+			s.airRole=rising and "Rise" or "Descent"
+			Sampler.sample(rising and rise or descent,rising and s.airTime or (s.airTime-rise.length)%descent.length,s.out,nil,kind~=nil)
+			if kind and not s.player:GetAttribute("SMWeaponTransition") then loop(s,kind.."LowReady",now) end
 		end
 	else
 		if s.seated then once(s,"change","StandUp");s.seated=false;s.sit=nil end
@@ -319,7 +337,8 @@ local function update(s,dt)
 					once(s,"change","Touchdown")
 				else
 					local band=drop>=10 and "Hard" or "Medium"
-					once(s,"change","Land"..band,"Recover"..band)
+					-- Land already contains the return to standing.
+					once(s,"change","Land"..band)
 				end
 			end
 		end
@@ -347,7 +366,7 @@ local function update(s,dt)
 		local old=s.last[i]
 		local arm=i>=4 and i<=9
 		local airEdge=arm and ((switch and (mode=="flight" or s.mode=="flight")) or (edge and s.action and s.action.name=="Touchdown"))
-		local duration=airEdge and .19 or s.bridge or (switch and .10) or (edge and (s.shot and .025 or .125)) or (arm and s.upper~=upper and .12)
+		local duration=airEdge and (mode=="flight" and .085 or .15) or s.bridge or (switch and .10) or (edge and (s.shot and .025 or .125)) or (arm and s.upper~=upper and .12)
 		if s.pending[i] and s.pending[i].posture and not s.posture and not switch then duration=nil end
 		if duration and old then
 			-- A cancelled prone action can uncover a track which is still
@@ -363,7 +382,8 @@ local function update(s,dt)
 					reach=CFrame.Angles(math.rad(64),0,math.rad(i==4 and -12 or 12))
 				end
 			end
-			s.pending[i]={posture=posture,from=(posture or airEdge) and old,via=reach,delta=target:ToObjectSpace(old),age=0,
+			local impact=switch and s.mode=="flight" and onGround
+			s.pending[i]={posture=posture,from=(posture or airEdge or impact) and old,via=reach,delta=target:ToObjectSpace(old),age=0,
 				length=posture and (arm and .46 or .38) or duration}
 		end
 		local residual=s.pending[i]

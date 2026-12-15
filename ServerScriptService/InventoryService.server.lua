@@ -24,6 +24,7 @@ local GearVisuals=require(script.Parent:WaitForChild("EquipmentVisualService"))
 local heldRemote=Instance.new("RemoteEvent")
 heldRemote.Name="SMHeldAction"
 local Profiles=require(RS:WaitForChild("WeaponDefinitions"))
+local Sidearm=require(RS:WaitForChild("HandlingProfiles")).Pistol
 local Animations=require(RS:WaitForChild("AnimationConfig"))
 local Damage=require(script.Parent:WaitForChild("DamageService"))
 local fireRemote=Instance.new("RemoteEvent")
@@ -188,7 +189,7 @@ local function reconcileHeld(inv)
 	if transfer then
 		local h=transfer.character:FindFirstChildOfClass("Humanoid")
 		if inv.player.Character~=transfer.character or not Held.CanDraw(transfer.character) or sidearmId(inv)~=transfer.id
-			or not h or h:GetAttribute("SMCrouched") or h.FloorMaterial==Enum.Material.Air or h.MoveDirection.Magnitude>.05 then
+			or not h or h:GetAttribute("SMCrouched") or h:GetAttribute("SMProne") or h.FloorMaterial==Enum.Material.Air or h.MoveDirection.Magnitude>.05 then
 			cancelTransfer(inv)
 		end
 	end
@@ -245,13 +246,13 @@ local function animateSidearm(inv,id)
 	local h=char and char:FindFirstChildOfClass("Humanoid")
 	local animator=h and h:FindFirstChildOfClass("Animator")
 	if inv.transfer then return end
-	if not animator or not Held.CanDraw(char) or h:GetAttribute("SMCrouched")
+	if not animator or not Held.CanDraw(char) or h:GetAttribute("SMCrouched") or h:GetAttribute("SMProne")
 		or h.FloorMaterial==Enum.Material.Air or h.MoveDirection.Magnitude>.05
 		or (inv.held and inv.held~=id) or inv.stance=="Aiming" then
 		drawHeld(inv,id);return
 	end
 	local drawing=inv.held~=id
-	local entry=Animations[drawing and "PistolDraw" or "PistolHolster"]
+	local entry=Animations[drawing and Sidearm.Draw or Sidearm.Holster]
 	local anim=Instance.new("Animation");anim.AnimationId="rbxassetid://"..entry.Id
 	local ok,track=pcall(function() return animator:LoadAnimation(anim) end)
 	anim:Destroy()
@@ -618,6 +619,25 @@ remote.OnServerInvoke = function(player, action, request)
 	local item=Items.Get(id)
 	if not item then return snapshot(inv,"Missing item") end
 	local affectedDest
+	local function storeSidearm(dest)
+		local ok,old=Containers.StoreSidearm(source,dest,id)
+		if not ok then return false end
+		if inv.ready==id or (old and inv.ready==old) then
+			inv.ready=nil
+			holster(inv)
+		end
+		affectedDest=dest
+		return true
+	end
+	local open=inv.inspect and inspected(inv)
+	local openItem=open and Items.Get(inv.inspect)
+	local openHolster=openItem and Definitions[openItem.DefinitionId].ContainerType=="PistolHolster" and open
+	if action=="QuickTransfer" and Definitions[item.DefinitionId].HoldType=="Pistol" and (source==inv.container or source==bagContainer(inv)) then
+		if openHolster or (not open and holsterContainer(inv)) then
+			action="StoreInHolster"
+			request.Container=openHolster or nil
+		end
+	end
 	if action=="RemovePlate" then
 		if source~=armorContainer(inv) then return snapshot(inv,"Plate is not in equipped carrier") end
 		local p=Containers.FindFree(inv.container,item)
@@ -639,11 +659,21 @@ remote.OnServerInvoke = function(player, action, request)
 		affectedDest=inv.container
 	elseif action=="StoreInHolster" or action=="StoreInSling" then
 		local dest=action=="StoreInSling" and slingContainer(inv) or nil
-		if action=="StoreInHolster" then dest=holsterContainer(inv) end
+		if action=="StoreInHolster" then
+			dest=holsterContainer(inv)
+			if request.Container then
+				if request.Container~=openHolster then return snapshot(inv,"Holster unavailable") end
+				dest=openHolster
+			end
+		end
 		if not dest then return snapshot(inv,"Equip matching weapon storage first") end
 		if source==dest then return snapshot(inv) end
-		local p=Containers.FindFree(dest,item)
-		if not p or not Containers.Transfer(source,dest,id,p.X,p.Y,p.Rotated) then return snapshot(inv,"Weapon storage occupied or incompatible item") end
+		if action=="StoreInHolster" then
+			if not storeSidearm(dest) then return snapshot(inv,"Incompatible sidearm or no room for exchange") end
+		else
+			local p=Containers.FindFree(dest,item)
+			if not p or not Containers.Transfer(source,dest,id,p.X,p.Y,p.Rotated) then return snapshot(inv,"Weapon storage occupied or incompatible item") end
+		end
 		affectedDest=dest
 		if inv.held==id then holster(inv) end
 	elseif action=="QuickTransfer" then
@@ -654,7 +684,7 @@ remote.OnServerInvoke = function(player, action, request)
 			if bag and bag~=inspect then table.insert(destinations,bag) end
 		else
 			table.insert(destinations,inv.container)
-			if source==inspect and bag then table.insert(destinations,bag) end
+			if (source==inspect or source==holsterContainer(inv)) and bag then table.insert(destinations,bag) end
 		end
 		for _,dest in ipairs(destinations) do
 			local p=Containers.FindFree(dest,item)
@@ -670,10 +700,14 @@ remote.OnServerInvoke = function(player, action, request)
 		local dest=Bags.Get(target)
 		if not dest or Definitions[item.DefinitionId].ContainerType then return snapshot(inv,"Cannot store bag inside bag") end
 		if source==dest then return snapshot(inv) end
-		local p=Containers.FindFree(dest,item)
-		if not p then return snapshot(inv,"No space in bag") end
-		if not Containers.Transfer(source,dest,id,p.X,p.Y,p.Rotated) then return snapshot(inv,"No space in bag") end
-		affectedDest=dest
+		if Definitions[Items.Get(target).DefinitionId].ContainerType=="PistolHolster" then
+			if not storeSidearm(dest) then return snapshot(inv,"Incompatible sidearm or no room for exchange") end
+		else
+			local p=Containers.FindFree(dest,item)
+			if not p then return snapshot(inv,"No space in bag") end
+			if not Containers.Transfer(source,dest,id,p.X,p.Y,p.Rotated) then return snapshot(inv,"No space in bag") end
+			affectedDest=dest
+		end
 	elseif action=="Move" then
 		local dest=request.Container or source
 		affectedDest=dest

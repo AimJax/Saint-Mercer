@@ -336,7 +336,7 @@ local function bind(model)
 			if hard then
 				landingUntil = os.clock() + math.min(tracks.Land.Length, 0.55)
 				h:SetAttribute("SMHardLandingUntil", landingUntil)
-				play("Land")
+				play("Idle") -- MotionController owns the full impact and recovery.
 			else
 				landingUntil = 0
 			end
@@ -407,7 +407,7 @@ RunService.Heartbeat:Connect(function(dt)
 			play("Fall")
 		end
 	elseif now < landingUntil and (resolved == "Recovering" or (smoothedSpeed < 1.5 and humanoid.MoveDirection.Magnitude < 0.05)) then
-		play("Land")
+		play("Idle") -- MotionController owns the full impact and recovery.
 	else
 		landingUntil = 0
 		local gui = player.PlayerGui:FindFirstChild("Wardrobe")

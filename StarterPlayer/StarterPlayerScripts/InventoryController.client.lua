@@ -396,6 +396,9 @@ local function candidate()
 		if inside(section.Grid,drag.Position) then dest=section.Data;targetGrid=section.Grid;break end
 	end
 	if not dest then return "Outside",1,1,w,h end
+	if dest.Kind=="PistolHolster" and definitions[item.DefinitionId].HoldType=="Pistol" then
+		return "Sidearm",1,1,2,1,nil,dest.Id
+	end
 	if w>dest.Width or h>dest.Height or (dest~=data and definitions[item.DefinitionId].ContainerType) then return "Invalid",1,1,w,h,nil,dest.Id end
 	local size=Vector2.new(targetGrid.AbsoluteSize.X/dest.Width,targetGrid.AbsoluteSize.Y/dest.Height)
 	local pointer=drag.Position-targetGrid.AbsolutePosition
@@ -487,7 +490,9 @@ local function updateDrag()
 	elseif slingTarget(drag.Position) and definitions[item.DefinitionId].HoldType=="Rifle" then
 		info.Text="Release to store primary"
 	elseif holsterTarget(drag.Position) and definitions[item.DefinitionId].HoldType=="Pistol" then
-		info.Text="Release to store sidearm"
+		info.Text=data.Holster.Items[1] and "Release to swap sidearms" or "Release to store sidearm"
+	elseif action=="Sidearm" then
+		info.Text="Release to store or swap sidearm"
 	elseif clothingTarget(item,drag.Position) then
 		info.Text="Release to equip "..definitions[item.DefinitionId].Name
 	elseif action=="Drop" then
@@ -556,18 +561,18 @@ local function openMenu(item,pos)
 		local draw=menuButton(context,data.HeldItem==item.Id and "Holster" or "Hold",4+step*3,true)
 		draw.Activated:Connect(function() clearMenus();request("Draw",{Id=item.Id}) end)
 		if not dedicated then
-		local assign=menuButton(context,"Assign hotbar",4+step*4,true)
-		assign.Activated:Connect(function()
-			clearMenus();showClothing(false)
-			dialog=new("Frame",gui,{Size=UDim2.fromScale(1,1),BackgroundTransparency=.5,BackgroundColor3=Color3.new(0,0,0),Active=true,ZIndex=50})
-			local card=new("Frame",dialog,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(280,144),BackgroundColor3=Theme.Panel,ZIndex=51})
-			new("TextLabel",card,{Text="Assign "..definitions[item.DefinitionId].Name,Size=UDim2.new(1,0,0,36),BackgroundTransparency=1,TextColor3=Theme.Text,TextSize=14,ZIndex=52})
-			for i=1,5 do
-				local b=button(card,tostring(i),UDim2.fromOffset(8+(i-1)*54,40),UDim2.fromOffset(48,44));b.ZIndex=52
-				b.Activated:Connect(function() clearMenus();request("AssignHotbar",{Id=item.Id,Slot=i}) end)
-			end
-			local cancel=button(card,"Cancel",UDim2.fromOffset(8,92),UDim2.fromOffset(264,44));cancel.ZIndex=52;cancel.Activated:Connect(clearMenus)
-		end)
+			local assign=menuButton(context,"Assign hotbar",4+step*4,true)
+			assign.Activated:Connect(function()
+				clearMenus();showClothing(false)
+				dialog=new("Frame",gui,{Size=UDim2.fromScale(1,1),BackgroundTransparency=.5,BackgroundColor3=Color3.new(0,0,0),Active=true,ZIndex=50})
+				local card=new("Frame",dialog,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(280,144),BackgroundColor3=Theme.Panel,ZIndex=51})
+				new("TextLabel",card,{Text="Assign "..definitions[item.DefinitionId].Name,Size=UDim2.new(1,0,0,36),BackgroundTransparency=1,TextColor3=Theme.Text,TextSize=14,ZIndex=52})
+				for i=1,5 do
+					local b=button(card,tostring(i),UDim2.fromOffset(8+(i-1)*54,40),UDim2.fromOffset(48,44));b.ZIndex=52
+					b.Activated:Connect(function() clearMenus();request("AssignHotbar",{Id=item.Id,Slot=i}) end)
+				end
+				local cancel=button(card,"Cancel",UDim2.fromOffset(8,92),UDim2.fromOffset(264,44));cancel.ZIndex=52;cancel.Activated:Connect(clearMenus)
+			end)
 		end
 	end
 	if isBag then
@@ -578,6 +583,29 @@ local function openMenu(item,pos)
 		split.Activated:Connect(function() clearMenus();request("Equip",{Id=item.Id,Slot=wearable}) end)
 	elseif item.Quantity>1 then split.Activated:Connect(function() splitPrompt(item) end) end
 	drop.Activated:Connect(function() clearMenus();request("Drop",{Id=item.Id}) end)
+end
+local function holsterActions(storage,y,equipped)
+		local h=mobile() and math.max(cellH,44/scale.Scale) or cellH
+		local x=storage.Width*cellW+8
+		local width=(data.Width*cellW-x-8)/2
+		local stored=storage.Items[1]
+		if stored then
+			local remove=button(scroll,"Remove",UDim2.fromOffset(x,y),UDim2.fromOffset(width,h-2))
+			remove.Activated:Connect(function()
+				if busy or drag then return end
+				selected=nil
+				request("QuickTransfer",{Id=stored.Id})
+			end)
+		end
+		if not storage.Ground then
+			local toggle=button(scroll,equipped and "Unequip" or "Equip",UDim2.fromOffset(x+width+8,y),UDim2.fromOffset(width,h-2))
+			toggle.Activated:Connect(function()
+				if busy or drag then return end
+				selected=nil
+				request(equipped and "Unequip" or "Equip",{Slot="Holster",Id=storage.BagId})
+			end)
+		end
+		return h
 end
 local function drawSection(targetGrid,section)
 	table.insert(sections,{Grid=targetGrid,Data=section})
@@ -653,10 +681,20 @@ render=function()
 		b.Activated:Connect(function()
 			if busy or drag or dialog or context then return end
 			if equipped then
-				local item=find(selected)
+				local item,source=find(selected)
 				if slot=="Armor" and item and definitions[item.DefinitionId].PlateType and data.Armor and #data.Armor.Items<math.floor(data.Armor.Width/2) then request("InstallPlate",{Id=item.Id});return end
 				if slot=="Sling" and item and definitions[item.DefinitionId].HoldType=="Rifle" and not (data.Sling and data.Sling.Items[1]) then request("StoreInSling",{Id=item.Id});return end
-				if slot=="Holster" and item and definitions[item.DefinitionId].HoldType=="Pistol" and not (data.Holster and data.Holster.Items[1]) then request("StoreInHolster",{Id=item.Id});return end
+				if slot=="Holster" and item and definitions[item.DefinitionId].HoldType=="Pistol" and source~=data.Holster then request("StoreInHolster",{Id=item.Id});return end
+				if slot=="Holster" then
+					for _,section in ipairs(sections) do
+						if section.Data==data.Holster then
+							local y=scroll.CanvasPosition.Y+section.Grid.AbsolutePosition.Y-scroll.AbsolutePosition.Y-52*scale.Scale
+							scroll.CanvasPosition=Vector2.new(0,math.max(0,y))
+						end
+					end
+					selected=nil
+					return
+				end
 				selected=nil;request("Unequip",{Slot=slot});return
 			end
 			local item,source=find(selected)
@@ -684,7 +722,7 @@ render=function()
 		local g=new("Frame",scroll,{Position=UDim2.fromOffset(0,total+44),Size=UDim2.fromOffset(storage.Width*cellW,storage.Height*cellH),BackgroundColor3=Theme.Cell,BorderSizePixel=0,Active=true,ClipsDescendants=true})
 		g:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() resizeGridLines(g) end)
 		drawSection(g,storage)
-		total+=44+storage.Height*cellH
+		total+=44+holsterActions(storage,total+44,true)
 	end
 	if data.Sling then
 		local storage=data.Sling
@@ -714,7 +752,7 @@ render=function()
 		local g=new("Frame",scroll,{Position=UDim2.fromOffset(0,total+inspectHeader),Size=UDim2.fromOffset(inspected.Width*cellW,inspected.Height*cellH),BackgroundColor3=Theme.Cell,BorderSizePixel=0,ClipsDescendants=true,Active=true})
 		g:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() resizeGridLines(g) end)
 		drawSection(g,inspected)
-		total+=inspectHeader+inspected.Height*cellH
+		total+=inspectHeader+(inspected.Kind=="PistolHolster" and holsterActions(inspected,total+inspectHeader,false) or inspected.Height*cellH)
 	end
 	scroll.CanvasSize=UDim2.fromOffset(0,total)
 	scroll.ScrollingEnabled=true
@@ -791,19 +829,24 @@ UIS.InputEnded:Connect(function(input)
 			end
 			if data.Holster and source==data.Holster then
 				clearDrag()
-				request("RemoveFromHolster",{Id=d.Id})
+				selected=nil;request("QuickTransfer",{Id=d.Id})
 				return
 			end
-			-- A simple tap/click stores compatible carried sidearms in an empty equipped holster.
-			-- A full holster leaves normal item selection and quick access assignment intact.
+			if source==data and slot=="Holster" then
+				clearDrag();selected=nil;request("Inspect",{Id=d.Id});return
+			end
+			if data.Inspected and data.Inspected.Kind=="PistolHolster" and source==data.Inspected then
+				clearDrag();selected=nil;request("QuickTransfer",{Id=d.Id});return
+			end
 			if definitions[item.DefinitionId].HoldType=="Rifle" and data.Sling and not data.Sling.Items[1] and (source==data or source==data.Backpack) then
 				clearDrag()
 				request("StoreInSling",{Id=d.Id})
 				return
 			end
-			if definitions[item.DefinitionId].HoldType=="Pistol" and data.Holster and not data.Holster.Items[1] and (source==data or source==data.Backpack) then
-				clearDrag()
-				request("StoreInHolster",{Id=d.Id})
+			if definitions[item.DefinitionId].HoldType=="Pistol" and (data.Holster or (data.Inspected and data.Inspected.Kind=="PistolHolster")) and (source==data or source==data.Backpack) then
+				clearDrag();selected=nil
+				local target=data.Inspected and data.Inspected.Kind=="PistolHolster" and data.Inspected.Id or nil
+				request("StoreInHolster",{Id=d.Id,Container=target})
 				return
 			end
 			if slot and source==data then
@@ -846,6 +889,11 @@ UIS.InputEnded:Connect(function(input)
 	end
 	if action=="Drop" then
 		clearDrag(true);request("Drop",{Id=d.Id});return
+	end
+	if action=="Sidearm" then
+		clearDrag(true);selected=nil
+		request("StoreInHolster",{Id=d.Id,Container=dest~= (data.Holster and data.Holster.Id) and dest or nil})
+		return
 	end
 	if action=="Store" then
 		clearDrag(true);request("StoreInBag",{Id=d.Id,Target=target});return
@@ -950,9 +998,9 @@ local function setOpen(open,initial)
 end
 local inspectEvent=RS:WaitForChild("SMInspectBag",10)
 if inspectEvent then inspectEvent.OnClientEvent:Connect(function(result)
-	if busy then return end
-	setOpen(true,result)
-end) end
+		if busy then return end
+		setOpen(true,result)
+	end) end
 -- Refresh shared ground storage only when idle; never interrupt an active drag.
 task.spawn(function()
 	while true do
@@ -961,7 +1009,8 @@ task.spawn(function()
 			busy=true
 			local ok,result=pcall(function() return remote:InvokeServer("Get") end)
 			busy=false
-			if ok and result and gui.Enabled and not drag and (result.Revision~=data.Revision or not result.Inspected) then data=result;render() end
+			if ok and result and gui.Enabled and data and not busy and not drag and not sweep and result.Revision>=data.Revision
+				and (result.Revision>data.Revision or not result.Inspected) then data=result;render() end
 		end
 	end
 end)

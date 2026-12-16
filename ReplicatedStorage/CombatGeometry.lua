@@ -41,6 +41,73 @@ function G.align(pivot,tip,point)
 	return rot
 end
 
+-- Presentation only. A screen hit at or behind the hands cannot be
+-- reached by rotating the shoulders. Keep the camera direction immediate
+-- and bound only the lateral convergence term, in camera space.
+function G.presentation(pivot,tip,point,sample,root,state)
+	local view=sample.camera
+	local fresh=state.sample~=sample
+	local dt=fresh and sample.dt or 0
+	state.sample=sample
+	local forward=view.LookVector
+	local offset=point-pivot
+	local depth=offset:Dot(forward)
+	local lateral=offset-forward*depth
+	local span=tip.Position-pivot
+	local radius=math.max(1,span.Magnitude)
+	local safe=math.max(depth,4*radius,15)
+	local projected=view:VectorToObjectSpace(lateral)/safe
+	-- At depth edges, a single pixel can alternate between wall and sky.
+	-- Cap the parallax change independently of the player's yaw and pitch.
+	local prev=state.parallax
+	if prev then
+		local diff=projected-prev
+		local maxStep=math.min(.027,math.max(0,dt)*1.35)
+		if diff.Magnitude>maxStep then projected=prev+diff.Unit*maxStep end
+	end
+	state.parallax=projected
+	local goal=(forward+view:VectorToWorldSpace(projected)).Unit
+	local localGoal=root:VectorToObjectSpace(goal)
+	local yaw=math.atan2(-localGoal.X,-localGoal.Z)
+	local pitch=math.asin(math.clamp(localGoal.Y,-1,1))
+	-- Joint transforms are displayed after simulation. Horizontal root
+	-- rotation already follows render input. Compensate only continuous
+	-- vertical camera travel, never parallax, recoil or a single-frame jump.
+	local tilt=math.asin(math.clamp(forward.Y,-1,1))
+	if fresh then
+		local delta=tilt-(state.tilt or tilt)
+		local prior=state.delta or 0
+		state.tilt,state.delta,state.lead=tilt,delta,0
+		if prior*delta>0 and dt>0 and dt<.09 and math.abs(delta)<.105 then
+			state.lead=math.sign(delta)*math.min(math.abs(delta),math.abs(prior),dt*1.5,.055)
+		end
+	end
+	if not state.kicking then pitch+=state.lead or 0 end
+	-- A half-turn has two valid arcs. Keep the chosen side until the
+	-- root catches up, and limit only anatomically impossible snaps.
+	if state.yaw and math.abs(yaw)>math.pi*.75 and state.yaw*yaw<0 then yaw=-yaw end
+	yaw=math.clamp(yaw,-.85,.85)
+	if state.yaw then
+		local limit=math.min(.28,math.max(0,dt)*10)
+		yaw=state.yaw+math.clamp(yaw-state.yaw,-limit,limit)
+	end
+	state.yaw=yaw
+	goal=(root*CFrame.Angles(0,yaw,0)*CFrame.Angles(math.clamp(pitch,-1.32,1.15),0,0)).LookVector
+	-- Solve the rotated tip offset analytically instead of iterating
+	-- around a vanishing vector at contact.
+	local axis=tip.LookVector
+	local side=span-axis*span:Dot(axis)
+	local distance=safe*math.sqrt(1+projected:Dot(projected))
+	local ray=side+axis*math.sqrt(math.max(.01,distance*distance-side:Dot(side)))
+	return G.turn(ray.Unit,goal)
+end
+
+function G.crouchWaist(root)
+	-- Counter the authored pelvic height in parent space, preserving foot tracks.
+	local lift=math.clamp(-.53-root.Y,-.235,.235)
+	return root.Rotation:Inverse()*CFrame.new(0,lift,0)*CFrame.Angles(math.rad(-17),0,0)
+end
+
 -- Slab intersection in body-part space. Direction must have unit length.
 function G.box(origin,unit,cf,size,limit)
 	local o=cf:PointToObjectSpace(origin)

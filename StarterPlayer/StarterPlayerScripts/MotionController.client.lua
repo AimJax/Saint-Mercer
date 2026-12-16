@@ -5,6 +5,7 @@ local Stack=require(script.Parent:WaitForChild("MotionStack"))
 local Weapon=require(script.Parent:WaitForChild("WeaponState"))
 local Steps=require(script.Parent:WaitForChild("FootstepController"))
 local Input=require(script.Parent:WaitForChild("InputController"))
+local Geometry=require(RS:WaitForChild("CombatGeometry"))
 local Rules=require(RS:WaitForChild("MotionRules"))
 local Sampler=require(RS:WaitForChild("MotionSampler"))
 local packed=require(RS:WaitForChild("MotionData"))
@@ -265,8 +266,7 @@ local function ground(s,dt,speed,dir,clock)
 			local neck=s.out[3] or s.joints[3].Transform
 			-- The idle and strafe clips disagree on hip height. Bias toward
 			-- their midpoint without lifting planted feet or freezing the gait.
-			local lift=math.clamp((-.53-root.Y)*.72,-.085,.085)
-			local level=root.Rotation:Inverse()*CFrame.new(0,lift,0)*CFrame.Angles(math.rad(-17),0,0)
+			local level=Geometry.crouchWaist(root)
 			s.out[2]=waist:Lerp(level,lock)
 			s.out[3]=neck:Lerp(CFrame.Angles(math.rad(17),0,0),lock)
 		end

@@ -97,6 +97,7 @@ function Input.ToggleCrouch()
 	local character = player.Character
 	local h = character and character:FindFirstChildOfClass("Humanoid")
 	if not h or h.Health <= 0 or h.FloorMaterial == Enum.Material.Air or h.SeatPart then return end
+	Input.ResetSprint()
 	crouchRemote:FireServer(character, "Crouch")
 end
 

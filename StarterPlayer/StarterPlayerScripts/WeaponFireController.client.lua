@@ -250,6 +250,20 @@ local function getRig(char,state)
 	print("[WeaponAim] Arm joints ready:",rig.RightShoulder.ClassName)
 	return rig
 end
+-- Sample once after camera and body yaw. PreSimulation can run several
+-- times before the next view update, especially in a background viewport.
+local viewSample
+RunService:BindToRenderStep("MercerAimSample",Enum.RenderPriority.Last.Value+30,function(dt)
+	local cam=workspace.CurrentCamera
+	local state=poseStates[player]
+	local profile=Profiles[player:GetAttribute("SMHeldWeaponProfile")]
+	if not cam or not profile or not (Weapon.IsAiming() or state and state.blend>.005) then
+		viewSample=nil
+		return
+	end
+	viewSample={camera=cam.CFrame,point=pointAt(cam,profile.Range),dt=dt,character=player.Character}
+end)
+
 Stack.apply(5,function(dt)
 	for shooter,recoil in pairs(impulses) do
 		local char=shooter.Character
@@ -277,7 +291,7 @@ Stack.apply(5,function(dt)
 			poseStates[shooter]=state
 		end
 		state.blend+=((aiming and 1 or 0)-state.blend)*(1-math.exp(-(aiming and 24 or 18)*dt))
-		if not aiming and state.blend<.005 then state.angle=0;state.blend=0;continue end
+		if not aiming and state.blend<.005 then state.parallax=nil;state.yaw=nil;state.tilt=nil;state.delta=nil;state.blend=0;continue end
 		local rig=getRig(char,state)
 		if not rig then continue end
 		local right,left,elbow,wrist=rig.RightShoulder,rig.LeftShoulder,rig.RightElbow,rig.RightWrist
@@ -298,15 +312,18 @@ Stack.apply(5,function(dt)
 		local pivot=(a.Position+b.Position)*.5
 		local point
 		if localPlayer then
-			local cam=workspace.CurrentCamera
-			if not cam then continue end
-			local profile=Profiles[shooter:GetAttribute("SMHeldWeaponProfile")]
-			if not profile then continue end
-			point=pointAt(cam,profile.Range)
+			if not viewSample or viewSample.character~=char then continue end
+			point=viewSample.point
 		else
 			point=pivot+(root.CFrame*CFrame.Angles(shooter:GetAttribute("SMAimPitch") or 0,0,0)).LookVector*100
 		end
-		local correction=G.align(pivot,base,point)
+		local correction
+		if localPlayer then
+			state.kicking=impulses[shooter]~=nil
+			correction=G.presentation(pivot,base,point,viewSample,root.CFrame,state)
+		else
+			correction=G.align(pivot,base,point)
+		end
 		local recoil=impulses[shooter]
 		local kick=CFrame.fromAxisAngle(root.CFrame.RightVector,math.rad(recoil and recoil.amount or 0))
 		local rotation=CFrame.new(pivot)*CFrame.identity:Lerp(kick*correction,state.blend)*CFrame.new(-pivot)

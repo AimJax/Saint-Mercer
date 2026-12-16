@@ -24,19 +24,7 @@ local function clear(s, prone)
 	if not r.Parent then return false end
 	local cf = r.CFrame
 	-- Retain the normal root collider and hip height. Check visual extension and headroom.
-	if prone then
-		local height=s.h.HipHeight+r.Size.Y/2
-		local base=r.Position-Vector3.yAxis*(height-.85)
-		-- Suspension compression on a step down can move the clearance
-		-- sphere into the street behind the character. Reference the actual
-		-- floor only within contact tolerance. Keep the full wall sweep.
-		local floor=workspace:Raycast(r.Position,-Vector3.yAxis*(height+.1),s.params)
-		if floor and floor.Normal.Y>.98 then
-			base+=Vector3.yAxis*math.clamp(height-floor.Distance,0,.08)
-		end
-		return not workspace:Spherecast(base,.6,cf.LookVector * 3,s.params)
-			and not workspace:Spherecast(base,.6,cf.LookVector * -3,s.params)
-	end
+	if prone then return Crawl.blocker(s.h,r,cf,s.params)==nil end
 	return not workspace:Blockcast(CFrame.new(r.Position - Vector3.yAxis), Vector3.new(1.9,.4,1),
 		Vector3.yAxis * 3.35, s.params)
 end
@@ -76,7 +64,10 @@ remote.OnServerEvent:Connect(function(p,c,action)
 	if not s or c~=p.Character or s.h.Parent~=c then return end
 	local h,now=s.h,os.clock()
 	if not grounded(h) or p:GetAttribute("SMWeaponTransition") or (h:GetAttribute("SMHardLandingUntil") or 0)>os.clock() then return end
-	if (action=="Crouch" or action=="Prone") and now>=s.stanceAt then
+	local rise=action=="SprintRise"
+	if rise and (not h:GetAttribute("SMCrouched") or h:GetAttribute("SMExhausted")~=false
+		or (h:GetAttribute("SMStamina") or 0)<=0 or p:GetAttribute("SMReloadEnd")) then return end
+	if (action=="Crouch" or action=="Prone" or rise) and now>=s.stanceAt then
 		s.stanceAt=now+.15
 		local prone=action=="Prone" and not h:GetAttribute("SMProne")
 		local crouch=action=="Crouch" and (not h:GetAttribute("SMCrouched") or h:GetAttribute("SMProne"))
@@ -84,10 +75,12 @@ remote.OnServerEvent:Connect(function(p,c,action)
 		-- Stamp the actual change even when nobody is currently observing.
 		local clock=workspace:GetServerTimeNow()
 		local from=h:GetAttribute("SMProne") and "Prone" or h:GetAttribute("SMCrouched") and "Crouch" or "Stand"
-		local still=c.HumanoidRootPart.AssemblyLinearVelocity.Magnitude<.5
+		s.safe=prone and s.root.CFrame or nil
+		local still=not rise and c.HumanoidRootPart.AssemblyLinearVelocity.Magnitude<.5
 		h:SetAttribute("SMFromPose",still and clock-(s.lastPose or 0)>1.3 and from or "")
 		s.lastPose=clock
 		h:SetAttribute("SMPoseAt",clock)
+		h:SetAttribute("SMRiseAt",rise and from=="Prone" and clock or nil)
 		h:SetAttribute("SMProne",prone)
 		h:SetAttribute("SMCrouched",prone or crouch)
 	end
@@ -100,8 +93,27 @@ game:GetService("RunService").Heartbeat:Connect(function(dt)
 	elapsed=0
 	for p,s in active do
 		local h=s.h
-		if h:GetAttribute("SMProne") and (not grounded(h) or not clear(s,true)) then
+		if not h:GetAttribute("SMProne") then continue end
+		if not grounded(h) then
 			if clear(s,false) then reset(h) end
+			continue
+		end
+		local root=s.root
+		local hit=Crawl.blocker(h,root,root.CFrame,s.params)
+		if not hit then
+			s.safe=root.CFrame
+		else
+			-- Correct only a recent, still valid move into a surface. Never
+			-- teleport to an old sample after a respawn or a platform move.
+			local safe=s.safe
+			local v=root.AssemblyLinearVelocity
+			local n=hit.Normal
+			if v:Dot(n)<0 then root.AssemblyLinearVelocity=v-n*v:Dot(n) end
+			if safe and (safe.Position-root.Position).Magnitude<.8
+				and (root.Position-safe.Position):Dot(n)<=0
+				and not Crawl.blocker(h,root,safe,s.params) then
+				root.CFrame=safe
+			end
 		end
 	end
 end)

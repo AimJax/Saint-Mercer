@@ -58,7 +58,7 @@ local function capture(p,now)
 		if rec.change then sample(pose,rec.change,now-rec.start,false) end
 		if crouch and not prone and aim then
 			local base=pose[1] or rec.joints[1].Transform
-			pose[2]=base.Rotation:Inverse()*CFrame.new(0,math.clamp((-.53-base.Y)*.72,-.085,.085),0)*CFrame.Angles(math.rad(-17),0,0)
+			pose[2]=G.crouchWaist(base)
 			pose[3]=CFrame.Angles(math.rad(17),0,0)
 		end
 		if p:GetAttribute("SMHeldKind")=="Pistol" and not p:GetAttribute("SMWeaponTransition") then

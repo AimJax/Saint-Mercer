@@ -6,6 +6,10 @@ local Weapon = require(script.Parent:WaitForChild("WeaponState"))
 local CharacterState = require(script.Parent:WaitForChild("CharacterState"))
 local Stamina = require(script.Parent:WaitForChild("StaminaController"))
 
+local riseRemote=game.ReplicatedStorage:WaitForChild("SMCrouchRequest")
+local nextRise=0
+local crawlParams=RaycastParams.new()
+crawlParams.RespectCanCollide=true
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local WALK_SPEED = 7
@@ -30,6 +34,8 @@ local jumpWasEnabled = true
 
 local function bindCharacter(model)
 	character = model
+	crawlParams.FilterDescendantsInstances={model}
+	nextRise=0
 	humanoid = nil
 	root = nil
 	local h = model:WaitForChild("Humanoid", 10)
@@ -112,11 +118,41 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 	humanoid.AutoRotate = false
 
 	local direction = humanoid.MoveDirection
+	local raw=direction
+	local halted=false
+	if prone and direction.Magnitude>.05 then
+		-- Test proposed travel, including braking distance. Keep tangent
+		-- motion along a wall and leave retreat available at contact.
+		local advance=.12+math.min(dt,.1)*Crawl.Speed
+		local hit=Crawl.blocker(humanoid,root,root.CFrame+direction*advance,crawlParams)
+		if hit and direction:Dot(hit.Normal)<0 then
+			local normal=Vector3.new(hit.Normal.X,0,hit.Normal.Z)
+			if normal.Magnitude>.1 then
+				normal=normal.Unit
+				direction-=normal*direction:Dot(normal)
+				halted=direction.Magnitude<.08 or Crawl.blocker(humanoid,root,root.CFrame+direction*advance,crawlParams)~=nil
+				if halted then direction=Vector3.zero end
+				humanoid:Move(direction,false)
+			end
+		end
+	end
+	if halted then speed=0 lastDirection=Vector3.zero travelVelocity=Vector3.zero end
 	local moving = direction.Magnitude > 0.05
 	local walking, sprinting = Input.GetGait()
+	if crouched and sprinting and raw.Magnitude>.05 and state=="Grounded" and Input.CanLook()
+		and Stamina.CanSprint() and not player:GetAttribute("SMWeaponTransition")
+		and not player:GetAttribute("SMReloadEnd") and now>=nextRise then
+		-- Idempotent request. Never predict standing or grant speed before approval.
+		nextRise=now+.22
+		riseRemote:FireServer(character,"SprintRise")
+	end
 	local crawlSpeed=humanoid:GetAttribute("SMCrawlSpeed") or Crawl.Speed
 	local target = moving and (prone and crawlSpeed or crouched and 6 or sprinting and Stamina.CanSprint() and SPRINT_SPEED or walking and WALK_SPEED or JOG_SPEED) or 0
 	local aiming=Weapon.IsAiming() and state=="Grounded" and Input.CanLook()
+	if not crouched and humanoid:GetAttribute("SMRiseAt") then
+		local age=workspace:GetServerTimeNow()-humanoid:GetAttribute("SMRiseAt")
+		if age<.36 then target=math.min(target,4+18*math.clamp(age/.36,0,1)^2) end
+	end
 	if aiming then target=math.min(target,crouched and 4 or 6) end
 	humanoid:SetAttribute("SMTargetSpeed", target)
 	local rate = prone and (moving and Crawl.Acceleration or Crawl.Braking) or (target > speed and ACCELERATION or DECELERATION)
@@ -161,7 +197,10 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 			elseif math.abs(angle)>.04 then turnSign=math.sign(angle) end
 			local limit=math.rad(prone and not aiming and 260 or 620)*dt
 			local yaw=math.clamp(angle*(1-math.exp(-TURN_RESPONSE*dt)),-limit,limit)
-			root.CFrame=CFrame.new(root.Position)*CFrame.Angles(0,yaw,0)*root.CFrame.Rotation
+			local nextFrame=CFrame.new(root.Position)*CFrame.Angles(0,yaw,0)*root.CFrame.Rotation
+			if not prone or math.abs(yaw)<.0001 or not Crawl.blocker(humanoid,root,nextFrame,crawlParams) then
+				root.CFrame=nextFrame
+			end
 		end
 	end
 end)

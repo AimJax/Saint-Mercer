@@ -101,7 +101,7 @@ local function refresh()
 	crouch.BackgroundColor3 = crouched and active or neutral
 	crouch.BackgroundTransparency = crouched and 0.25 or 0.55
 	walk.Visible = onFoot
-	sprint.Visible = onFoot and not low
+	sprint.Visible = onFoot
 	if not onFoot or not gui.Enabled then releaseSprint() end
 	sprint.BackgroundTransparency = sprinting and 0.25 or 0.55
 	walk.BackgroundTransparency = walking and 0.25 or 0.55

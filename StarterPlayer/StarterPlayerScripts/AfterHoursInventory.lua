@@ -101,21 +101,13 @@ local function mount()
 		local stripe=frame(mark,(48-w)/2,5*i,w,4,white,0,2)
 		stripe.BackgroundColor3=T.Coral:Lerp(i<4 and T.Pink or T.Violet,i<4 and i/4 or (i-2)/6)
 	end
-	local brand=label(canvas,"SAINT MERCER",112,59,300,26,20,T.Text,T.Heavy)
-	brand.TextStrokeTransparency=.65
-	local subtitle=label(canvas,"A F T E R   H O U R S",113,84,260,21,13,T.Text,T.Bold)
-	subtitle.TextStrokeTransparency=.65
 	local function clearCoreBar()
 		-- CoreGui buttons occupy the upper left on shorter desktop displays.
 		local shift=math.clamp((222-canvas.AbsolutePosition.X)/scale.Scale-51,0,275)
 		if (shade.AbsoluteSize.Y-810*scale.Scale)/2+59*scale.Scale>=game.GuiService:GetGuiInset().Y+6 then shift=0 end
 		mark.Position=off(51+shift,66)
-		brand.Position=off(112+shift,59)
-		subtitle.Position=off(113+shift,84)
 	end
 	scale:GetPropertyChangedSignal("Scale"):Connect(clearCoreBar)
-	local title=label(canvas,"INVENTORY",410,53,620,60,43,T.Text,T.Heavy,center)
-	title.TextStrokeTransparency=.78
 	local close=btn(canvas,"Close     "..B.label(B.Inventory),1252,68,140,39,function() setOpen(false) end,T.Midnight)
 	close.BackgroundTransparency=.16
 	label(left,"Belongings",20,14,245,34,25,T.Text,T.Bold)

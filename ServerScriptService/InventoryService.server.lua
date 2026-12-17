@@ -511,7 +511,7 @@ for _, player in ipairs(Players:GetPlayers()) do setup(player) end
 remote.OnServerInvoke = function(player, action, request)
 	local inv = inventories[player]
 	if not inv then return nil end
-	if inv.busy then return snapshot(inv,"Equipment update in progress") end
+	if inv.busy or (action~="Get" and os.clock()<(inv.punchUntil or 0)) then return snapshot(inv,"Equipment update in progress") end
 	local now = os.clock()
 	if now-inv.last < 0.12 then return snapshot(inv,"Slow down") end
 	inv.last=now
@@ -903,7 +903,7 @@ stanceRemote.OnServerEvent:Connect(function(player,id,state,pitch)
 end)
 heldRemote.OnServerEvent:Connect(function(player,action,slot)
 	local inv=inventories[player]
-	if not inv or inv.busy or inv.transfer or type(action)~="string" then return end
+	if not inv or os.clock()<(inv.punchUntil or 0) or inv.busy or inv.transfer or type(action)~="string" then return end
 	local now=os.clock()
 	if now-(inv.lastHeld or 0)<.18 then return end
 	inv.lastHeld=now
@@ -1028,5 +1028,6 @@ end)
 fireRemote.Parent=RS
 stanceRemote.Parent=RS
 heldRemote.Parent=RS
+require(script.Parent:WaitForChild("MeleeService"))(inventories)
 remote.Parent=RS
 if RunService:IsStudio() then require(script.Parent:WaitForChild("InventoryLab"))(inventories,snapshot,holster) end

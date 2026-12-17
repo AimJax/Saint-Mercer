@@ -1,6 +1,7 @@
 local studio=game:GetService("RunService"):IsStudio()
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
+local Melee=require(script.Parent:WaitForChild("MeleePose"))
 local Stack=require(script.Parent:WaitForChild("MotionStack"))
 local Weapon=require(script.Parent:WaitForChild("WeaponState"))
 local Steps=require(script.Parent:WaitForChild("FootstepController"))
@@ -276,6 +277,20 @@ local function ground(s,dt,speed,dir,clock)
 			local aimed=normal.."Aim"..suffix
 			if clip(aimed) then mix(s,aimed,clock/clip(aimed).length,Blend.curve(0,1,g.aim)) end
 		end
+		-- Cancel inherited gait yaw in root space before additive camera tracking.
+		local steady=Blend.curve(0,1,g.aim)*(1-Blend.curve(0,1,g.low))
+		if steady>.001 and not prone and s.joints[3] then
+			local frames=Geometry.frames(CFrame.identity,s.joints,s.out)
+			local head=frames[3]
+			if head then
+				local yaw=math.atan2(-head.LookVector.X,-head.LookVector.Z)
+				local neck=s.joints[3]
+				local mount=neck:IsA("Motor6D") and neck.C1 or neck.Attachment1.CFrame
+				local basis=head.Rotation*mount.Rotation
+				local correction=basis:Inverse()*CFrame.Angles(0,-.96*yaw*steady,0)*basis
+				s.out[3]=(s.out[3] or neck.Transform)*correction
+			end
+		end
 		playOnce(s,"aimChange",dt)
 		playOnce(s,"shot",dt)
 	end
@@ -355,6 +370,7 @@ local function update(s,dt)
 		s.peak,s.airTime=nil,nil
 		ground(s,dt,speed,speed>.01 and r.CFrame:VectorToObjectSpace(flat.Unit) or Vector3.zero,now)
 	end
+	Melee.apply(s,dt,onGround and not s.kind and s.stance=="Stand")
 	s.state=state
 	if studio and s.localView then
 		if h:GetAttribute("SMTrace") then local g=s.g;h:SetAttribute("SMBlendTrace",string.format("%.4f|%.3f|%.3f",g.phase,g.weight,g.crouch)) end
@@ -426,7 +442,22 @@ local function update(s,dt)
 	s.bridge,s.posture=nil,nil
 	s.mode,s.upper,s.action=mode,upper,action
 end
+local boxers={}
+if studio then
+	local function attach(c)
+		local h=c:WaitForChild("Humanoid",5)
+		if not h or not c.Parent then return end
+		boxers[c]={char=c,h=h,joints=Sampler.rig(c),out={},base={},phase=0}
+	end
+	game.CollectionService:GetInstanceAddedSignal("SMBoxer"):Connect(attach)
+	game.CollectionService:GetInstanceRemovedSignal("SMBoxer"):Connect(function(c) boxers[c]=nil end)
+	for _,c in game.CollectionService:GetTagged("SMBoxer") do attach(c) end
+end
 Stack.undo(1,function()
+	for c,s in boxers do
+		for i,v in s.base do if s.joints[i].Parent then s.joints[i].Transform=v end end
+		table.clear(s.base)
+	end
 	for _,s in states do
 		for i,base in s.base do
 			local j=s.joints[i]
@@ -444,6 +475,31 @@ Stack.apply(1,function(dt)
 		local s=get(p)
 		if not s or not s.root.Parent then states[p]=nil;continue end
 		update(s,dt)
+	end
+	for c,s in boxers do
+		if s.h.Health<=0 then continue end
+		-- Tags may replicate before a streamed avatar's constraints.
+		if not s.complete then
+			if os.clock()<(s.scan or 0) then continue end
+			s.scan=os.clock()+.25
+			s.joints=Sampler.rig(c)
+			s.complete=true
+			for i=1,15 do if not s.joints[i] then s.complete=false break end end
+			if not s.complete then continue end
+		end
+		table.clear(s.out)
+		if c.Name=="Footwork" and c.PrimaryPart then
+			local vx=c.PrimaryPart.AssemblyLinearVelocity.X
+			s.phase=(s.phase+dt*math.abs(vx)/5)%1
+			local walk=clip(vx>0 and "StrafeLeft" or "StrafeRight")
+			if walk then Sampler.sample(walk,s.phase*walk.length,s.out) end
+		end
+		Melee.apply(s,dt,true)
+		for i,v in s.out do
+			if not s.joints[i] or not s.joints[i].Parent then s.complete=false continue end
+			s.base[i]=s.joints[i].Transform
+			s.joints[i].Transform=v
+		end
 	end
 	debug.profileend()
 end)

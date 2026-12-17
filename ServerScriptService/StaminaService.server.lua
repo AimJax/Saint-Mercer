@@ -60,6 +60,24 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 for _, player in ipairs(Players:GetPlayers()) do setup(player) end
 
+-- Atomic server-only access to the same ledger as jumping and sprinting.
+local spend=Instance.new("BindableFunction")
+spend.Name="SpendMelee"
+spend.OnInvoke=function(player,cost,delay)
+	local record=records[player]
+	if not record or record.character~=player.Character or record.exhausted then return false end
+	if record.value<cost then
+		record.exhausted=true
+		publish(record)
+		return false
+	end
+	record.value-=cost
+	record.rest=os.clock()+delay
+	if record.value<=0 then record.exhausted=true end
+	publish(record)
+	return true
+end
+spend.Parent=script
 local elapsed = 0
 RunService.Heartbeat:Connect(function(dt)
 	elapsed += dt
@@ -79,6 +97,7 @@ RunService.Heartbeat:Connect(function(dt)
 				if speed >= 16 then
 					record.value = math.max(0, record.value - SPRINT_DRAIN * step)
 					if record.value <= 0 then record.exhausted = true end
+				elseif record.rest and os.clock()<record.rest then continue
 				elseif speed < 1 then
 					record.value = math.min(100, record.value + 10 * step)
 				elseif speed <= 8 or record.exhausted then

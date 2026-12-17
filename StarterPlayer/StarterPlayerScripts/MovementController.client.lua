@@ -93,7 +93,8 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 	CharacterState.Publish(humanoid, state)
 	local prone = humanoid:GetAttribute("SMProne")
 	local crouched = humanoid:GetAttribute("SMCrouched") == true
-	local canJump = not crouched and requestedJump and CharacterState.CanJump(state, humanoid) and Input.CanLook() and now - lastJumpAt >= JUMP_COOLDOWN and Stamina.TryJump()
+	local fight=humanoid:GetAttribute("SMFightSpeed")
+	local canJump = not humanoid:GetAttribute("SMPunching") and not crouched and requestedJump and CharacterState.CanJump(state, humanoid) and Input.CanLook() and now - lastJumpAt >= JUMP_COOLDOWN and Stamina.TryJump()
 	humanoid.Jump = canJump
 	if canJump then lastJumpAt = os.clock() end
 	if CharacterState.BlocksMovement(state) then
@@ -152,6 +153,11 @@ RunService:BindToRenderStep("SaintMercerMovement", Enum.RenderPriority.Character
 	if not crouched and humanoid:GetAttribute("SMRiseAt") then
 		local age=workspace:GetServerTimeNow()-humanoid:GetAttribute("SMRiseAt")
 		if age<.36 then target=math.min(target,4+18*math.clamp(age/.36,0,1)^2) end
+	end
+	if fight and state=="Grounded" and not crouched then
+		aiming=true
+		target=math.min(target,fight)
+		speed=math.min(speed,fight+1)
 	end
 	if aiming then target=math.min(target,crouched and 4 or 6) end
 	humanoid:SetAttribute("SMTargetSpeed", target)

@@ -126,7 +126,7 @@ function View.avatar(parent,player)
 	v.LightDirection=Vector3.new(-.4,-.65,-1)
 	v.Ambient=Color3.fromRGB(166,155,181)
 	local world=Instance.new("WorldModel",v)
-	local yaw=rad(-13)
+	local yaw=0
 	local model,connection,removed,pending
 	local distance
 	local function orbit()
@@ -166,6 +166,7 @@ function View.avatar(parent,player)
 	return {
 		open=function()
 			close()
+			yaw=0
 			local c=player.Character
 			if not c then return end
 			connection=c.ChildAdded:Connect(invalidate)

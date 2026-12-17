@@ -59,16 +59,78 @@ function View.item(parent,id,rotated,w,h)
 	return true
 end
 
+-- Build a static display rig. Animation transforms and live body CFrames are
+-- deliberately excluded. Equipment welds retain their local mounting offsets.
+local rad=math.rad
+local relaxed={
+	LeftShoulder=CFrame.Angles(rad(-3),0,rad(-4)),
+	RightShoulder=CFrame.Angles(rad(-3),0,rad(4)),
+	LeftElbow=CFrame.Angles(rad(9),0,0),
+	RightElbow=CFrame.Angles(rad(9),0,0),
+	LeftHip=CFrame.Angles(0,rad(5),rad(-2)),
+	RightHip=CFrame.Angles(0,rad(-5),rad(2)),
+	LeftAnkle=CFrame.Angles(0,0,rad(2)),
+	RightAnkle=CFrame.Angles(0,0,rad(-2)),
+}
+local function stand(copy)
+	local held=copy:FindFirstChild("SMHeldItem")
+	if held then held:Destroy() end
+	local graph={}
+	local function link(a,b,offset)
+		if not a or not b then return end
+		graph[a]=graph[a] or {}
+		graph[b]=graph[b] or {}
+		graph[a][b]=offset
+		graph[b][a]=offset:Inverse()
+	end
+	for _,o in copy:GetDescendants() do
+		if o:IsA("BasePart") then
+			o.Anchored=true o.LocalTransparencyModifier=0 o.CanCollide=false
+		elseif o:IsA("Humanoid") then
+			o.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
+		elseif o:IsA("AnimationConstraint") or o:IsA("RigidConstraint") then
+			local a,b=o.Attachment0,o.Attachment1
+			if a and b then
+				link(a.Parent,b.Parent,a.CFrame*(relaxed[o.Name] or CFrame.identity)*b.CFrame:Inverse())
+			end
+		elseif o:IsA("JointInstance") then
+			link(o.Part0,o.Part1,o.C0*(relaxed[o.Name] or CFrame.identity)*o.C1:Inverse())
+		elseif o:IsA("WeldConstraint") and o.Part0 and o.Part1 then
+			link(o.Part0,o.Part1,o.Part0.CFrame:ToObjectSpace(o.Part1.CFrame))
+		end
+		if o:IsA("Constraint") or o:IsA("JointInstance") or o:IsA("WeldConstraint") or o:IsA("Animator")
+			or o:IsA("LuaSourceContainer") or o:IsA("Sound") or o:IsA("BillboardGui") or o:IsA("ParticleEmitter")
+			or o:IsA("Highlight") or o:IsA("Trail") or o:IsA("ForceField") then o:Destroy() end
+	end
+	local seen={}
+	local function place(part,cf)
+		if seen[part] or not part:IsDescendantOf(copy) then return end
+		seen[part]=true
+		part.CFrame=cf
+		if graph[part] then
+			for child,offset in graph[part] do
+				if not seen[child] then place(child,cf*offset) end
+			end
+		end
+	end
+	place(copy.HumanoidRootPart,CFrame.Angles(0,math.pi,0))
+	-- Omit transient effects or partially replicated parts with no mount.
+	for _,o in copy:GetDescendants() do
+		if o:IsA("BasePart") and not seen[o] then o:Destroy() end
+	end
+end
+
 function View.avatar(parent,player)
 	local v,cam=viewport(parent,"Character")
 	v.Size=UDim2.fromScale(1,1)
 	v.LightDirection=Vector3.new(-.4,-.65,-1)
 	v.Ambient=Color3.fromRGB(166,155,181)
 	local world=Instance.new("WorldModel",v)
-	local yaw=math.rad(-13)
-	local model,origin,connection,removed,dirty
-	local function pose()
-		if model then model:PivotTo(CFrame.Angles(0,yaw,0)*origin) end
+	local yaw=rad(-13)
+	local model,connection,removed,pending
+	local distance
+	local function orbit()
+		cam.CFrame=CFrame.Angles(0,-yaw,0)*CFrame.new(0,0,distance)
 	end
 	local function rebuild()
 		local c=player.Character
@@ -78,34 +140,26 @@ function View.avatar(parent,player)
 		local copy=c:Clone()
 		c.Archivable=old
 		if not copy then return end
-		for _,o in copy:GetDescendants() do
-			if o:IsA("LuaSourceContainer") or o:IsA("Sound") or o:IsA("BillboardGui") or o:IsA("ParticleEmitter") or o:IsA("Highlight") or o:IsA("Trail") or o:IsA("ForceField") then o:Destroy()
-			elseif o:IsA("BasePart") then o.Anchored=true o.LocalTransparencyModifier=0 o.CanCollide=false
-			elseif o:IsA("Humanoid") then o.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None end
-		end
-		local root=copy.HumanoidRootPart
-		copy:PivotTo(CFrame.Angles(0,math.pi,0)*root.CFrame:ToObjectSpace(copy:GetPivot()))
+		stand(copy)
 		local cf,size=copy:GetBoundingBox()
-		origin=CFrame.new(-cf.Position)*copy:GetPivot()
-		cam.CFrame=CFrame.new(0,0,math.max(size.Y,size.X*1.26)*.59/math.tan(math.rad(14)))
+		-- Keep the rotation axis through the torso, even with asymmetric gear.
+		copy:PivotTo(CFrame.new(0,-cf.Position.Y,0)*copy:GetPivot())
+		distance=math.max(size.Y,size.X*1.26)*.59/math.tan(rad(14))
 		if model then model:Destroy() end
-		model=copy pose() copy.Parent=world
-		dirty=false
+		model=copy orbit() copy.Parent=world
 		v:SetAttribute("BuildMs",(os.clock()-start)*1000)
 		v:SetAttribute("Builds",(v:GetAttribute("Builds") or 0)+1)
 	end
-	local queued=false
 	local function invalidate(o)
-		if o and not (o:IsA("Model") or o:IsA("Accessory") or o:IsA("Clothing") or o:IsA("BasePart") or o:IsA("BodyColors")) then return end
-		dirty=true
-		if queued then return end
-		queued=true
-		task.delay(.075,function()
-			queued=false
-			if connection and dirty then rebuild() end
+		if pending or o.Name=="SMHeldItem" then return end
+		if not (o:IsA("Model") or o:IsA("Accessory") or o:IsA("Clothing") or o:IsA("BasePart") or o:IsA("BodyColors")) then return end
+		pending=task.delay(.075,function()
+			pending=nil
+			if connection then rebuild() end
 		end)
 	end
 	local function close()
+		if pending then task.cancel(pending) pending=nil end
 		if connection then connection:Disconnect() removed:Disconnect() connection=nil end
 		if model then model:Destroy() model=nil end
 	end
@@ -119,8 +173,12 @@ function View.avatar(parent,player)
 			rebuild()
 		end,
 		close=close,
-		rotate=function(dx) yaw+=dx*.012 pose() end,
-		refresh=invalidate,
+		angle=function() return yaw end,
+		rotate=function(value)
+			if value==yaw or not model then return end
+			yaw=value
+			orbit()
+		end,
 	}
 end
 return View

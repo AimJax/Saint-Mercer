@@ -521,7 +521,6 @@ local function mount()
 		elseif act=="Get" then hint()
 		else
 			if act=="Inspect" then toEnd() end
-			if act=="Equip" or act=="Unequip" or act=="Draw" or act=="Holster" then avatar.refresh() end
 			T.cue("done")
 			local messages={Drop="Dropped nearby",Inspect="Container opened",CloseInspect="Container closed",InstallPlate="Plate installed",ReplacePlate="Plate exchanged",AssignHotbar="Shortcut assigned",Equip="Equipped",Unequip="Returned to personal storage",StoreInHolster="Sidearm stored",RemoveFromHolster="Sidearm removed",Holster="Put away",Draw="Now holding item"}
 			notify(messages[act] or "Inventory updated")
@@ -631,19 +630,22 @@ local function mount()
 		if fits(source,item,item.X,item.Y,not item.Rotated) then request("Move",{Id=item.Id,X=item.X,Y=item.Y,Rotated=not item.Rotated})
 		else notify("No room to rotate here. Drag and press "..B.label(B.Rotate).." to turn.",true) end
 	end
+	local angleAtPress,radiansPerPixel
+	local function updateTurn()
+		avatar.rotate(angleAtPress+(input:GetMouseLocation().X-turn)*radiansPerPixel)
+	end
 	input.InputBegan:Connect(function(i)
 		if not gui.Enabled or input:GetFocusedTextBox() then return end
 		if i.KeyCode==B.Rotate then rotate() end
-		if i.UserInputType==Enum.UserInputType.MouseButton1 and inside(avatarArea,pointer()) then turn=pointer().X end
-	end)
-	input.InputChanged:Connect(function(i)
-		if turn and i.UserInputType==Enum.UserInputType.MouseMovement then
-			local x=pointer().X avatar.rotate((x-turn)/scale.Scale) turn=x
+		if i.UserInputType==Enum.UserInputType.MouseButton1 and (inside(avatarArea,pointer()) or inside(spin,pointer())) then
+			turn=input:GetMouseLocation().X
+			angleAtPress=avatar.angle()
+			radiansPerPixel=.012/scale.Scale
 		end
 	end)
 	input.InputEnded:Connect(function(i)
 		if i.UserInputType~=Enum.UserInputType.MouseButton1 then return end
-		turn=nil
+		if turn then updateTurn() turn=nil end
 		local d=drag
 		if not d then return end
 		if not d.active and (pointer()-d.start).Magnitude<5 then clearDrag() selectItem(d.item.Id) return end
@@ -727,7 +729,7 @@ local function mount()
 	run.RenderStepped:Connect(function(dt)
 		if not gui.Enabled then return end
 		if not canOpen() then setOpen(false) return end
-		if drag then hoverDrag(dt) end
+		if turn then updateTurn() elseif drag then hoverDrag(dt) end
 		elapsed+=dt
 		if elapsed>.75 and data and data.Inspected and data.Inspected.Ground and not busy and not drag then
 			elapsed=0 task.spawn(request,"Get")

@@ -95,19 +95,7 @@ local function mount()
 	local avatar=View.avatar(avatarArea,player)
 	local actionBox=frame(canvas,551,590,406,161,T.Panel,.04,17)
 	actionBox.Name="Actions"
-	local mark=frame(canvas,51,66,47,47)
-	for i=0,8 do
-		local w=math.sqrt(1-((i-4)/4.65)^2)*48
-		local stripe=frame(mark,(48-w)/2,5*i,w,4,white,0,2)
-		stripe.BackgroundColor3=T.Coral:Lerp(i<4 and T.Pink or T.Violet,i<4 and i/4 or (i-2)/6)
-	end
-	local function clearCoreBar()
-		-- CoreGui buttons occupy the upper left on shorter desktop displays.
-		local shift=math.clamp((222-canvas.AbsolutePosition.X)/scale.Scale-51,0,275)
-		if (shade.AbsoluteSize.Y-810*scale.Scale)/2+59*scale.Scale>=game.GuiService:GetGuiInset().Y+6 then shift=0 end
-		mark.Position=off(51+shift,66)
-	end
-	scale:GetPropertyChangedSignal("Scale"):Connect(clearCoreBar)
+	local rustle=make("Sound",gui,{Name="InventoryRustle",SoundId="rbxassetid://9113837381",Volume=.38})
 	local close=btn(canvas,"Close     "..B.label(B.Inventory),1252,68,140,39,function() setOpen(false) end,T.Midnight)
 	close.BackgroundTransparency=.16
 	label(left,"Belongings",20,14,245,34,25,T.Text,T.Bold)
@@ -130,7 +118,7 @@ local function mount()
 		if bad then T.cue("error") end
 	end
 	local function hint()
-		notify("Drag to move     •     "..B.label(B.Rotate).."  Rotate     •     Shift + click  Quick transfer     •     Right-click  Actions")
+		notify("Click gear to equip / unequip     •     Drag to move     •     "..B.label(B.Rotate).."  Rotate     •     Shift + click  Quick transfer     •     Right-click  Actions")
 	end
 	local function inside(o,p)
 		local a=o.AbsolutePosition local b=a+o.AbsoluteSize
@@ -185,6 +173,80 @@ local function mount()
 		end
 		notify("Find compatible equipment for "..slotNames[slot]:lower())
 	end
+	-- Resolve nested plate and weapon controls before their parent slots.
+	local details={}
+	local function itemAt(p)
+		if inside(scroll,p) then
+			for id,tile in tiles do if inside(tile,p) then return id end end
+		elseif inside(gear,p) then
+			for button,id in details do if inside(button,p) then return id end end
+			for slot,b in slots do
+				if inside(b,p) then
+					local item=data.Equipped[slot]
+					if slot=="Holster" or slot=="Sling" then item=content(slot) or item end
+					return item and item.Id,slot
+				end
+			end
+		elseif inside(quickPanel,p) then
+			for i,b in quick do if inside(b,p) then return data.Hotbar[tostring(i)],nil,i end end
+		end
+	end
+	local tip=frame(canvas,0,0,294,100,T.Midnight,.025,11)
+	tip.Name="ItemTooltip" tip.Visible=false tip.ZIndex=30
+	stroke(tip,T.Line,1)
+	local title=label(tip,"",13,8,268,24,16,T.Text,T.Bold)
+	local body=label(tip,"",13,35,268,20,14,T.Muted)
+	local keys=label(tip,"",13,0,268,20,13,T.Pink,T.Bold)
+	body.TextWrapped=true
+	for _,o in {title,body,keys} do o.ZIndex=31 end
+	local hoverId,hoverQuick,since,lastPoint,lastScroll,lastOrigin
+	local function dismiss()
+		tip.Visible=false hoverId=nil lastPoint=nil
+	end
+	local function describe(item,source,slot)
+		local d=defs[item.DefinitionId]
+		local wearable=d.EquipmentSlot or d.ClothingSlot
+		local w,h=dims(item)
+		local lines={d.Category..(slot and "  /  Equipped" or wearable and "  /  Unequipped" or source==data.Armor and "  /  Installed" or "")}
+		if d.Description and d.Description~="" then table.insert(lines,d.Description) end
+		table.insert(lines,string.format("%d x %d   /   %.2f kg",w,h,d.Weight*item.Quantity)..(d.MaxStack>1 and "   /   Qty "..item.Quantity or ""))
+		if item.Condition and (d.PlateType or item.Condition<d.MaxCondition) then
+			table.insert(lines,"Condition "..math.round(item.Condition).." / "..d.MaxCondition)
+		end
+		if d.ProtectionRating then table.insert(lines,"Protection "..d.ProtectionRating) end
+		local storage=slot and data[slot]
+		if storage and storage.Items then table.insert(lines,string.format("%d x %d storage   /   %d items",storage.Width,storage.Height,#storage.Items)) end
+		title.Text=d.Name body.Text=table.concat(lines,"\n")
+		local height=game.TextService:GetTextSize(body.Text,14,T.Font,Vector2.new(268,400)).Y+6
+		body.Size=off(268,height)
+		keys.Text=hoverQuick and "Click select   /   Right-click clear" or "Click "..(slot and "unequip" or source==data and wearable and "equip" or "select").."   /   Right-click actions"
+		keys.Position=off(13,39+height)
+		tip.Size=off(294,68+height)
+	end
+	local function hover()
+		local p=pointer()
+		local origin=canvas.AbsolutePosition
+		local moved=p~=lastPoint or scroll.CanvasPosition~=lastScroll or origin~=lastOrigin
+		if moved then
+			lastPoint,lastScroll,lastOrigin=p,scroll.CanvasPosition,origin
+			local id,_,hot=itemAt(p)
+			if id~=hoverId or hot~=hoverQuick then
+				hoverId,hoverQuick,since=id,hot,os.clock()
+				tip.Visible=false
+			end
+		end
+		if not hoverId or (tip.Visible and not moved) then return end
+		if not tip.Visible then
+			if os.clock()-since<.25 then return end
+			local item,source,slot=find(hoverId)
+			if not item then dismiss() return end
+			describe(item,source,slot)
+			tip.Visible=true
+		end
+		local q=(p-origin)/scale.Scale
+		local h=tip.Size.Y.Offset
+		tip.Position=off(math.clamp(q.X>1120 and q.X-312 or q.X+18,6,1140),math.clamp(q.Y+16,6,804-h))
+	end
 	local focusId
 	local function split(item)
 		actionBox:ClearAllChildren() T.round(actionBox,17)
@@ -204,8 +266,8 @@ local function mount()
 		local item,source,slot=find(selected)
 		if not item then
 			label(actionBox,"Your inventory",20,13,365,29,22,T.Text,T.Bold)
-			label(actionBox,"Select an item to see what you can do.",20,49,370,24,15,T.Muted)
-			label(actionBox,"Drag gear onto a matching slot to equip it.",20,75,370,24,15,T.Muted)
+			label(actionBox,"Hover for info. Right-click for actions.",20,49,370,24,15,T.Muted)
+			label(actionBox,"Click gear to equip or unequip.",20,75,370,24,15,T.Muted)
 			accent(actionBox,20,119,98,4)
 			return
 		end
@@ -291,7 +353,8 @@ local function mount()
 			if a[1]=="Drop" then b.TextColor3=T.Danger end
 		end
 	end
-	selectItem=function(id,slot)
+	selectItem=function(id,slot,silent)
+		dismiss()
 		selected=id chosenSlot=slot
 		for key,b in tiles do
 			local line=b:FindFirstChildOfClass("UIStroke")
@@ -301,7 +364,8 @@ local function mount()
 			local line=b:FindFirstChildOfClass("UIStroke")
 			if line then line.Enabled=key==slot or data.Equipped[key] and data.Equipped[key].Id==selected or content(key) and content(key).Id==selected or false end
 		end
-		actions() T.cue()
+		actions()
+		if not silent then T.cue() end
 		actionBox.BackgroundTransparency=.22
 		T.animate(actionBox,{BackgroundTransparency=.04},T.Time.select)
 	end
@@ -365,18 +429,14 @@ local function mount()
 				if i.UserInputType==Enum.UserInputType.MouseButton1 then begin(item,i)
 				elseif i.UserInputType==Enum.UserInputType.MouseButton2 then selectItem(item.Id) end
 			end)
-			tile.MouseEnter:Connect(function()
-				if not drag then notify(def.Name.."     /     "..a.." × "..b.."     /     "..string.format("%.2f kg",def.Weight*item.Quantity)) end
-			end)
-			tile.MouseLeave:Connect(function() if not drag and feedback.TextColor3~=T.Danger then hint() end end)
 		end
 		return y+41+cell*section.Height+16
 	end
 	local function equipment()
-		equip:ClearAllChildren() table.clear(slots)
+		equip:ClearAllChildren() table.clear(slots) table.clear(details)
 		for j,slot in order do
 			local item=data.Equipped[slot]
-			local b=btn(equip,"",(j-1)%2*194,math.floor((j-1)/2)*61,186,54,function() selectSlot(slot) end,item and T.Button or T.Cell)
+			local b=btn(equip,"",(j-1)%2*194,math.floor((j-1)/2)*61,186,54,nil,item and T.Button or T.Cell)
 			b.Name=slot slots[slot]=b
 			local mark=frame(b,7,9,34,34)
 			T.Icon(mark,slot=="Backpack" and "Inventory" or slot)
@@ -387,9 +447,7 @@ local function mount()
 		label(equip,"PROTECTION",0,252,370,23,13,T.Muted,T.Bold)
 		local carrier=data.Equipped.Armor
 		local plate=content("Armor")
-		local b=btn(equip,"",0,281,380,85,function()
-			if carrier then selectItem(carrier.Id,"Armor") else selectSlot("Armor") end
-		end,T.Button)
+		local b=btn(equip,"",0,281,380,85,nil,T.Button)
 		slots.Armor=b b.Name="Armor"
 		stroke(b,T.Pink).Enabled=carrier~=nil and (selected==carrier.Id or plate~=nil and plate.Id==selected)
 		label(b,carrier and defs[carrier.DefinitionId].Name or "Armor carrier",14,8,265,23,16,T.Text,T.Bold)
@@ -397,7 +455,7 @@ local function mount()
 		label(b,carrier and (#data.Armor.Items.." / "..capacity) or "Empty",281,9,84,21,14,T.Muted,T.Bold,right)
 		local pct=plate and math.round(plate.Condition) or 0
 		label(b,plate and "Plate condition  "..pct.."%" or carrier and "Empty plate slot" or "Equip a carrier to install a plate",14,34,239,21,13,T.Muted)
-		if plate then btn(b,"Inspect plate",250,31,115,27,function() selectItem(plate.Id,"Armor") end,T.Active) end
+		if plate then details[btn(b,"Inspect plate",250,31,115,27,nil,T.Active)]=plate.Id end
 		frame(b,14,65,352,6,T.Midnight,0,3)
 		if pct>0 then frame(b,14,65,352*pct/100,6,T.Armor,0,3) end
 		label(equip,"WEAPONS",0,375,330,23,13,T.Muted,T.Bold)
@@ -406,7 +464,7 @@ local function mount()
 			local child=content(slot)
 			local key=B.label(j==1 and B.Primary or B.Sidearm)
 			local drawn=child and child.Id==data.HeldItem
-			local row=btn(equip,"",0,406+(j-1)*72,380,64,function() selectSlot(slot) end,drawn and T.Active or T.Button)
+			local row=btn(equip,"",0,406+(j-1)*72,380,64,nil,drawn and T.Active or T.Button)
 			row.Name=slot slots[slot]=row
 			stroke(row,T.Pink).Enabled=obj~=nil and (selected==obj.Id or child~=nil and child.Id==selected)
 			local tag=label(row,key,12,14,34,36,17,T.Text,T.Bold,center)
@@ -414,7 +472,7 @@ local function mount()
 			label(row,slotNames[slot]..(child and (drawn and "   /   Drawn" or "   /   Stowed") or ""),60,7,240,23,15,T.Text,T.Bold)
 			local name=child and defs[child.DefinitionId].Name or obj and "Empty slot" or j==1 and "Equip a weapon sling" or "Equip a pistol holster"
 			label(row,name,60,32,244,21,13,T.Muted)
-			if child then btn(row,"Gear",300,16,68,31,function() selectItem(obj.Id,slot) end,T.Midnight) end
+			if child then details[btn(row,"Gear",300,16,68,31,nil,T.Midnight)]=obj.Id end
 		end
 	end
 	-- Retain one hidden grid. Never enable it until a fresh server snapshot matches.
@@ -434,6 +492,7 @@ local function mount()
 	end
 	render=function()
 		if not gui.Enabled or not data then return end
+		dismiss()
 		local start=os.clock()
 		local key=fingerprint(data)
 		scroll.Visible=true quickPanel.Visible=true equip.Visible=true
@@ -444,7 +503,7 @@ local function mount()
 					if s and s.Id==info.s.Id then info.s=s break end
 				end
 			end
-			selectItem(selected,chosenSlot)
+			selectItem(selected,chosenSlot,true)
 			if run:IsStudio() then gui:SetAttribute("RenderMs",(os.clock()-start)*1000) end
 			return
 		end
@@ -520,6 +579,10 @@ local function mount()
 	end
 	local function target(p,d)
 		local item=d.item
+		if d.worn then
+			if inside(scroll,p) then return scroll,"Unequip",{Id=item.Id,Slot=d.worn},"Return to personal storage" end
+			return nil,nil,nil,"Drag to belongings to unequip"
+		end
 		local def=defs[item.DefinitionId]
 		for idx,b in quick do if inside(b,p) then
 			if d.hot then return b,"SwapHotbar",{Slot=d.hot,Target=idx},"Swap shortcuts" end
@@ -574,11 +637,12 @@ local function mount()
 		drag=nil ghost.Visible=false highlight.Visible=false
 	end
 	begin=function(item,ev,hot)
-		if busy or drag then return end
-		if input:IsKeyDown(B.Sprint) or input:IsKeyDown(Enum.KeyCode.RightShift) then
+		if busy or drag or turn then return end
+		dismiss()
+		if input:IsKeyDown(Enum.KeyCode.LeftShift) or input:IsKeyDown(B.Sprint) or input:IsKeyDown(Enum.KeyCode.RightShift) then
 			request("QuickTransfer",{Id=item.Id}) return
 		end
-		drag={item=item,rot=item.Rotated or false,start=pointer(),hot=hot}
+		drag={revision=data.Revision,item=item,rot=item.Rotated or false,start=pointer(),hot=hot}
 	end
 	local function hoverDrag(dt)
 		local p=pointer()
@@ -629,6 +693,18 @@ local function mount()
 	input.InputBegan:Connect(function(i)
 		if not gui.Enabled or input:GetFocusedTextBox() then return end
 		if i.KeyCode==B.Rotate then rotate() end
+		local leftClick=i.UserInputType==Enum.UserInputType.MouseButton1
+		if leftClick or i.UserInputType==Enum.UserInputType.MouseButton2 then
+			dismiss()
+			if data and not busy and not turn and not drag and inside(gear,pointer()) then
+				local id,key=itemAt(pointer())
+				local item,_,slot=find(id)
+				if item and leftClick and not input:IsKeyDown(Enum.KeyCode.LeftShift) and not input:IsKeyDown(Enum.KeyCode.RightShift) then
+					drag={item=item,start=pointer(),worn=slot,detail=true,revision=data.Revision}
+				elseif item then selectItem(id,slot)
+				elseif key then selectSlot(key) end
+			end
+		end
 		if i.UserInputType==Enum.UserInputType.MouseButton1 and (inside(avatarArea,pointer()) or inside(spin,pointer())) then
 			turn=input:GetMouseLocation().X
 			angleAtPress=avatar.angle()
@@ -640,7 +716,20 @@ local function mount()
 		if turn then updateTurn() turn=nil end
 		local d=drag
 		if not d then return end
-		if not d.active and (pointer()-d.start).Magnitude<5 then clearDrag() selectItem(d.item.Id) return end
+		if not data or d.revision~=data.Revision then clearDrag() return end
+		if not d.active and (pointer()-d.start).Magnitude<5 then
+			clearDrag()
+			if itemAt(pointer())~=d.item.Id then return end
+			local item,source,slot=find(d.item.Id)
+			if not item then return end
+			local def=defs[item.DefinitionId]
+			local targetSlot=def.EquipmentSlot or def.ClothingSlot
+			if not d.hot and targetSlot and (slot or source==data) then
+				request(slot and "Unequip" or "Equip",{Id=item.Id,Slot=targetSlot})
+			else selectItem(item.Id) end
+			return
+		end
+		if d.detail and not d.worn then clearDrag() return end
 		local _,act,f,msg=target(pointer(),d)
 		clearDrag()
 		if act then request(act,f) else notify(msg,true) end
@@ -652,7 +741,7 @@ local function mount()
 	local childConnection
 	local function cleanup()
 		if diagnostics then if diagnostics.Parent then diagnostics.Enabled=true end diagnostics=nil end
-		clearDrag() turn=nil selected=nil chosenSlot=nil
+		dismiss() clearDrag() turn=nil selected=nil chosenSlot=nil
 		if childConnection then childConnection:Disconnect() childConnection=nil end
 		for o,value in hidden do if o.Parent then o.LocalTransparencyModifier=value end end
 		table.clear(hidden)
@@ -684,14 +773,14 @@ local function mount()
 		if hud and hud.Enabled then diagnostics=hud hud.Enabled=false end
 		blur.Enabled=true T.animate(blur,{Size=T.Blur},T.Time.open)
 		resize()
-		task.defer(clearCoreBar)
 		canvas.Position=UDim2.new(.5,0,.5,10)
 		T.animate(canvas,{Position=UDim2.fromScale(.5,.5)},T.Time.open)
 		avatar.open()
 		for _,o in player.Character:GetDescendants() do hidePart(o) end
 		childConnection=player.Character.DescendantAdded:Connect(hidePart)
 		scroll.CanvasPosition=Vector2.zero
-		T.cue()
+		rustle:Stop()
+		rustle:Play()
 		if initial then
 			data=initial render() toEnd()
 			if initial.Error then notify(initial.Error,true) else hint() end
@@ -708,7 +797,10 @@ local function mount()
 	gui.Destroying:Connect(function() serial+=1 cleanup() blur:Destroy() end)
 	script.Destroying:Connect(function() if gui.Parent then gui:Destroy() end end)
 	player.CharacterRemoving:Connect(function() setOpen(false) end)
-	input.WindowFocusReleased:Connect(function() turn=nil clearDrag() end)
+	input.InputChanged:Connect(function(i)
+		if drag and not drag.active and i.UserInputType==Enum.UserInputType.MouseMovement and (pointer()-drag.start).Magnitude>=5 then drag.active=true end
+	end)
+	input.WindowFocusReleased:Connect(function() dismiss() turn=nil clearDrag() end)
 	game.GuiService.MenuOpened:Connect(function() setOpen(false) end)
 	trigger.Event:Connect(function() setOpen(true) end)
 	game.ContextActionService:BindActionAtPriority("SMInventoryToggle",function(_,state)
@@ -721,7 +813,7 @@ local function mount()
 	run.RenderStepped:Connect(function(dt)
 		if not gui.Enabled then return end
 		if not canOpen() then setOpen(false) return end
-		if turn then updateTurn() elseif drag then hoverDrag(dt) end
+		if turn then updateTurn() elseif drag then hoverDrag(dt) elseif data then hover() end
 		elapsed+=dt
 		if elapsed>.75 and data and data.Inspected and data.Inspected.Ground and not busy and not drag then
 			elapsed=0 task.spawn(request,"Get")

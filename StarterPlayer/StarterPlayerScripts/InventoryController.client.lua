@@ -817,7 +817,8 @@ UIS.InputEnded:Connect(function(input)
 		local item,source=find(d.Id)
 		if gui.Enabled and item and (d.Position-d.Start).Magnitude<=(d.Touch and 10 or 6) then
 			local slot=wearableSlot(item)
-			if input.UserInputType==Enum.UserInputType.Touch and os.clock()-d.StartedAt>=.45 then
+			-- Tap for details. A stationary hold keeps the dedicated quick actions below.
+			if d.Touch and os.clock()-d.StartedAt<.45 then
 				clearDrag()
 				openMenu(item,d.Position)
 				return

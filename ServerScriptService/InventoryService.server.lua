@@ -319,6 +319,12 @@ local function nearby(inv,part)
 	params.RespectCanCollide=true
 	return not workspace:Raycast(root.Position,part.Position-root.Position,params)
 end
+local function canUseWorld(inv,part)
+	if not inv or inv.busy or inv.transfer or inv.player:GetAttribute("SMReloadEnd") then return false end
+	local char=inv.player.Character
+	local h=char and char:FindFirstChildOfClass("Humanoid")
+	return h and not h.SeatPart and nearby(inv,part)
+end
 local function canInspect(inv,id)
 	if type(id)~="string" then return false end
 	local item=Items.Get(id)
@@ -344,8 +350,8 @@ local function changed(inv,source,dest)
 end
 -- Exchange one installed plate with the held spare in its exact former grid space.
 -- All layout checks precede mutation; no yielding occurs during the transaction.
-local function usePlate(inv)
-	local id=inv.held
+local function usePlate(inv,spare)
+	local id=spare or inv.held
 	local item=Items.Get(id)
 	local source=Containers.GetLocation(id)
 	local dest=armorContainer(inv)
@@ -394,8 +400,7 @@ local function usePlate(inv)
 		end
 	end
 	changed(inv,source,dest)
-	inv.ready=nil
-	holster(inv)
+	if not spare or inv.held==id then inv.ready=nil holster(inv) end
 	reconcileHeld(inv)
 	publishArmor(inv)
 	return true
@@ -652,7 +657,11 @@ remote.OnServerInvoke = function(player, action, request)
 			request.Container=openHolster or nil
 		end
 	end
-	if action=="RemovePlate" then
+	if action=="ReplacePlate" then
+		if not usePlate(inv,id) then return snapshot(inv,"Choose a better plate and stand still") end
+		cue(inv,"ArmorInsert")
+		return snapshot(inv)
+	elseif action=="RemovePlate" then
 		if source~=armorContainer(inv) then return snapshot(inv,"Plate is not in equipped carrier") end
 		local p=Containers.FindFree(inv.container,item)
 		if not p or not Containers.Transfer(source,inv.container,id,p.X,p.Y,p.Rotated) then return snapshot(inv,"No room in personal storage") end
@@ -784,10 +793,10 @@ remote.OnServerInvoke = function(player, action, request)
 		end
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.ActionText = "Pick up"
-		prompt.KeyboardKeyCode = Enum.KeyCode.G
+		prompt.KeyboardKeyCode = Enum.KeyCode.Unknown
 		prompt.Style = Enum.ProximityPromptStyle.Custom
 		prompt:SetAttribute("SMItemPrompt", true)
-		prompt.Exclusivity = Enum.ProximityPromptExclusivity.OnePerButton
+		prompt.Exclusivity = Enum.ProximityPromptExclusivity.AlwaysShow
 		prompt.ObjectText = part.Name .. (item.Quantity > 1 and " ×" .. item.Quantity or "")
 		prompt.RequiresLineOfSight = false
 		prompt.MaxActivationDistance = 7
@@ -806,15 +815,15 @@ remote.OnServerInvoke = function(player, action, request)
 			inspectPrompt:SetAttribute("SMInspect",true)
 			inspectPrompt.ActionText="Inspect"
 			inspectPrompt.ObjectText=part.Name
-			inspectPrompt.KeyboardKeyCode=Enum.KeyCode.F
+			inspectPrompt.KeyboardKeyCode=Enum.KeyCode.Unknown
 			inspectPrompt.GamepadKeyCode=Enum.KeyCode.ButtonY
 			inspectPrompt.RequiresLineOfSight=false
 			inspectPrompt.MaxActivationDistance=7
-			inspectPrompt.Exclusivity=Enum.ProximityPromptExclusivity.OnePerButton
+			inspectPrompt.Exclusivity=Enum.ProximityPromptExclusivity.AlwaysShow
 			inspectPrompt.Parent=part
 			inspectPrompt.Triggered:Connect(function(taker)
 				local viewer=inventories[taker]
-				if claimed or not viewer or viewer.busy or not nearby(viewer,part) then return end
+				if claimed or not canUseWorld(viewer,part) then return end
 				viewer.inspect=id
 				viewer.revision+=1
 				opened:FireClient(taker,snapshot(viewer))
@@ -829,14 +838,14 @@ remote.OnServerInvoke = function(player, action, request)
 		end)
 		prompt.Triggered:Connect(function(taker)
 			local dest = inventories[taker]
-			local char = taker.Character
-			local th = char and char:FindFirstChildOfClass("Humanoid")
-			local tr = char and char:FindFirstChild("HumanoidRootPart")
-			if claimed or not dest or dest.busy or not th or th.Health <= 0 or th:GetAttribute("SMRagdolled") or not tr or (tr.Position-part.Position).Magnitude > 8 or not nearby(dest,part) then return end
+			if claimed or not canUseWorld(dest,part) then return end
 			local current = Items.Get(id)
 			if not current then return end
 			local placement = Containers.FindFree(dest.container,current)
-			if not placement then return end
+			if not placement then
+				opened:FireClient(taker,snapshot(dest,"Not enough personal storage for this item"))
+				return
+			end
 			local positions=Containers.GetPositions(dest.container)
 			positions[id]=placement
 			if not Containers.Replace(dest.container,positions) then return end
@@ -1020,3 +1029,4 @@ fireRemote.Parent=RS
 stanceRemote.Parent=RS
 heldRemote.Parent=RS
 remote.Parent=RS
+if RunService:IsStudio() then require(script.Parent:WaitForChild("InventoryLab"))(inventories,snapshot,holster) end

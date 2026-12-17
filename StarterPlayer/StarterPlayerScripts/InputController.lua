@@ -1,3 +1,4 @@
+local Bind=require(game:GetService("ReplicatedStorage"):WaitForChild("MercerBindings"))
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -66,7 +67,7 @@ CAS:BindActionAtPriority("SMJumpOnce", function(_, state)
 		Input.RequestJump()
 	end
 	return Enum.ContextActionResult.Sink
-end, false, Enum.ContextActionPriority.High.Value + 1, Enum.KeyCode.Space, Enum.KeyCode.ButtonA)
+end, false, Enum.ContextActionPriority.High.Value + 1, Bind.Jump, Enum.KeyCode.ButtonA)
 
 local function bindJumpButton()
 	local touchGui = playerGui:FindFirstChild("TouchGui")
@@ -172,16 +173,16 @@ UIS.InputBegan:Connect(function(input, processed)
 		menuOpen=GuiService.MenuIsOpen
 	end
 	if processed then return end
-	if input.KeyCode == Enum.KeyCode.U then
+	if input.KeyCode == Bind.Wardrobe then
 		Input.RequestWardrobe()
 	elseif Input.CanLook() then
-		if input.KeyCode == Enum.KeyCode.LeftAlt then
+		if input.KeyCode == Bind.Walk then
 			Input.ToggleWalk()
-		elseif input.KeyCode == Enum.KeyCode.LeftControl then
+		elseif input.KeyCode == Bind.Prone then
 			Input.ToggleProne()
-		elseif input.KeyCode == Enum.KeyCode.C then
+		elseif input.KeyCode == Bind.Crouch then
 			Input.ToggleCrouch()
-		elseif input.KeyCode == Enum.KeyCode.LeftShift then
+		elseif input.KeyCode == Bind.Sprint then
 			sprintHeld = true
 			changed:Fire()
 		end
@@ -189,7 +190,7 @@ UIS.InputBegan:Connect(function(input, processed)
 end)
 
 UIS.InputEnded:Connect(function(input)
-	if input.KeyCode == Enum.KeyCode.LeftShift then
+	if input.KeyCode == Bind.Sprint then
 		sprintHeld = false
 		changed:Fire()
 	end

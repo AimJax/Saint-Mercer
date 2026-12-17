@@ -1,3 +1,4 @@
+local Bind=require(game:GetService("ReplicatedStorage"):WaitForChild("MercerBindings"))
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
 local UIS=game:GetService("UserInputService")
@@ -35,7 +36,7 @@ CAS:BindActionAtPriority("SMAim",function(_,state)
 	if not firearm() or not Input.CanLook() or Input.IsTouch() then return Enum.ContextActionResult.Pass end
 	if state==Enum.UserInputState.Begin then requested=true end
 	return Enum.ContextActionResult.Sink
-end,false,Enum.ContextActionPriority.High.Value+3,Enum.UserInputType.MouseButton2)
+end,false,Enum.ContextActionPriority.High.Value+3,Bind.Aim)
 aim.Activated:Connect(function()
 	if firearm() and Input.CanLook() then requested=not requested end
 end)

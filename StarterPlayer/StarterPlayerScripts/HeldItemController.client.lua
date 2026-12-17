@@ -1,3 +1,4 @@
+local Bind=require(game:GetService("ReplicatedStorage"):WaitForChild("MercerBindings"))
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
 local UIS=game:GetService("UserInputService")
@@ -24,7 +25,7 @@ local function button(name,size,position)
 	return b
 end
 local slots={}
-local keys={Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four,Enum.KeyCode.Five}
+local keys=Bind.Quick
 local use=button("Use",UDim2.fromOffset(88,44),UDim2.new(.5,0,1,-80))
 local sidearm=button("Sidearm",UDim2.fromOffset(120,32),UDim2.new(.5,0,1,-72))
 local primary=button("Primary",UDim2.fromOffset(120,32),UDim2.new(.5,0,1,-72))
@@ -33,6 +34,12 @@ local function action(name,slot)
 	if not Input.CanLook() then return end
 	remote:FireServer(name,slot)
 end
+local openBag=button("BagHint",UDim2.fromOffset(134,36),UDim2.new(0,88,1,-20))
+openBag.Text=Bind.label(Bind.Inventory).."   Inventory"
+openBag.Activated:Connect(function()
+	local show=inventory:FindFirstChild("OpenDesktop")
+	if show then show:Fire() end
+end)
 local function refresh()
 	local held=player:GetAttribute("SMHeldId") or ""
 	local kind=player:GetAttribute("SMHeldKind") or ""
@@ -40,6 +47,7 @@ local function refresh()
 	gui.Enabled=not editing
 	gui.DisplayOrder=5
 	local mobile=touch()
+	openBag.Visible=not mobile and inventory:GetAttribute("AfterHours")==true
 	local unit,gap=Layout.Metrics(gui)
 	local width=mobile and math.min(unit,math.max(30,math.floor((gui.AbsoluteSize.X-2*(2*unit+30))/5)-4)) or math.min(68,math.max(44,(gui.AbsoluteSize.X-40)/5-4))
 	for i,b in ipairs(slots) do
@@ -49,7 +57,7 @@ local function refresh()
 		b.BackgroundTransparency=mobile and (id~="" and id==held and .28 or .65) or .15
 		b.Position=UDim2.new(.5,(i-3)*(width+4),1,-12)
 		b.BackgroundColor3=id~="" and id==held and Theme.Active or Theme.Button
-		b.Text=tostring(i).."\n"..(name~="" and (mobile and (name=="Armor Plate" and "Plate" or name=="Heavy Revolver" and "Rev." or name=="9mm Pistol" and "9mm" or name=="Test Rifle" and "Rifle" or name) or name) or "+")
+		b.Text=Bind.label(keys[i]).."\n"..(name~="" and (mobile and (name=="Armor Plate" and "Plate" or name=="Heavy Revolver" and "Rev." or name=="9mm Pistol" and "9mm" or name=="Test Rifle" and "Rifle" or name) or name) or "+")
 		b.TextSize=mobile and 10 or 11
 		b.Visible=true
 		b.Active=not editing
@@ -60,13 +68,13 @@ local function refresh()
 	sidearm.BackgroundColor3=pistol~="" and pistol==held and Theme.Active or Theme.Button
 	sidearm.Size=UDim2.fromOffset(math.max(112,width*2+4),touch() and 44 or 32)
 	sidearm.TextSize=11
-	sidearm.Text=(touch() and "SIDEARM" or "Z  |  SIDEARM").."\n"..pistolName
+	sidearm.Text=(touch() and "SIDEARM" or Bind.label(Bind.Sidearm).."   SIDEARM").."\n"..pistolName
 	-- Match hotbar active tint: highlighted means drawn.
 	sidearm.Active=not editing
 	local rifle=player:GetAttribute("SMPrimaryId") or ""
 	primary.Visible=not editing and rifle~=""
 	primary.Size=sidearm.Size;primary.TextSize=11
-	primary.Text=(touch() and "PRIMARY" or "X  |  PRIMARY").."\n"..(player:GetAttribute("SMPrimaryName") or "")
+	primary.Text=(touch() and "PRIMARY" or Bind.label(Bind.Primary).."   PRIMARY").."\n"..(player:GetAttribute("SMPrimaryName") or "")
 	primary.BackgroundColor3=rifle~="" and rifle==held and Theme.Active or Theme.Button
 	primary.Active=not editing
 	local both=sidearm.Visible and primary.Visible
@@ -75,7 +83,7 @@ local function refresh()
 	primary.Position=UDim2.new(.5,both and offset or 0,1,-72)
 	use.Position=UDim2.new(.5,0,1,(sidearm.Visible or primary.Visible) and (touch() and -120 or -108) or -80)
 	use.Visible=not editing and (kind=="Flashlight" or kind=="ArmorPlate")
-	use.Text=kind=="ArmorPlate" and (touch() and "PLATE" or "[LMB] Plate") or (touch() and "LIGHT" or "[L] Light")
+	use.Text=kind=="ArmorPlate" and (touch() and "PLATE" or "[LMB] Plate") or (touch() and "LIGHT" or "[LMB] Light")
 	if mobile then
 		-- One row, only occupied shortcuts. Inventory is the editor for empty slots.
 		local visible={}
@@ -98,7 +106,32 @@ local function refresh()
 		Layout.Place(gui,use,"Use");Layout.Style(use,false);use.TextSize=10
 	else
 		use.AnchorPoint=Vector2.new(.5,1);use.Size=UDim2.fromOffset(88,44);use.BackgroundTransparency=.15
-		sidearm.BackgroundTransparency=.15;primary.BackgroundTransparency=.15
+		local function chip(b,x,w,key,id,name)
+			local selected=id~="" and id==held
+			b.Visible=true b.AnchorPoint=Vector2.new(0,1)
+			b.Size=UDim2.fromOffset(w,40) b.Position=UDim2.new(.5,x,1,-18)
+			b.BackgroundColor3=selected and Theme.Active or Theme.Midnight
+			b.BackgroundTransparency=selected and .02 or id~="" and .14 or .39
+			b.TextColor3=id~="" and Theme.Text or Theme.Muted
+			b.TextSize=12 b.Font=Theme.Bold b.TextWrapped=false b.TextTruncate=Enum.TextTruncate.AtEnd
+			b.Text=Bind.label(key)..(name~="" and "  "..name or "")
+			b:FindFirstChildOfClass("UIStroke").Enabled=false
+			Theme.round(b,9)
+		end
+		chip(primary,-258,124,Bind.Primary,rifle,rifle~="" and "Primary" or "Sling")
+		chip(sidearm,-128,134,Bind.Sidearm,pistol,pistol~="" and (pistolName=="Heavy Revolver" and "Revolver" or pistolName) or "Holster")
+		for i,b in slots do
+			local name=player:GetAttribute("SMHotbarName"..i) or ""
+			chip(b,12+(i-1)*50,46,keys[i],player:GetAttribute("SMHotbarId"..i) or "","")
+			if name~="" then
+				b.Text=Bind.label(keys[i]).."\n"..(name=="Armor Plate" and "Plate" or name=="Flashlight" and "Light" or name:sub(1,5))
+				b.TextSize=10
+			end
+		end
+		use.Position=UDim2.new(.5,0,1,-64)
+		openBag.BackgroundColor3=Theme.Midnight openBag.BackgroundTransparency=.22
+		openBag:FindFirstChildOfClass("UIStroke").Enabled=false
+		Theme.round(openBag,10)
 	end
 end
 for i=1,5 do
@@ -119,22 +152,22 @@ CAS:BindActionAtPriority("SMHeldSidearm",function(_,state)
 	if inventory.Enabled or UIS:GetFocusedTextBox() or (player:GetAttribute("SMSidearmId") or "")=="" then return Enum.ContextActionResult.Pass end
 	if state==Enum.UserInputState.Begin then action("Sidearm") end
 	return Enum.ContextActionResult.Sink
-end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.Z)
+end,false,Enum.ContextActionPriority.High.Value+2,Bind.Sidearm)
 primary.Activated:Connect(function() action("Primary") end)
 CAS:BindActionAtPriority("SMHeldPrimary",function(_,state)
 	if inventory.Enabled or UIS:GetFocusedTextBox() or (player:GetAttribute("SMPrimaryId") or "")=="" then return Enum.ContextActionResult.Pass end
 	if state==Enum.UserInputState.Begin then action("Primary") end
 	return Enum.ContextActionResult.Sink
-end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.X)
+end,false,Enum.ContextActionPriority.High.Value+2,Bind.Primary)
 use.Activated:Connect(function() if Input.CanLook() then action("Use") end end)
 UIS.InputBegan:Connect(function(input,processed)
-	if not processed and not touch() and Input.CanLook() and input.UserInputType==Enum.UserInputType.MouseButton1 and player:GetAttribute("SMHeldKind")=="ArmorPlate" then action("Use") end
+	if not processed and not touch() and Input.CanLook() and input.UserInputType==Bind.Fire and (player:GetAttribute("SMHeldKind")=="ArmorPlate" or player:GetAttribute("SMHeldKind")=="Flashlight") then action("Use") end
 end)
 CAS:BindActionAtPriority("SMHeldUse",function(_,state)
 	if inventory.Enabled or UIS:GetFocusedTextBox() or player:GetAttribute("SMHeldKind")~="Flashlight" then return Enum.ContextActionResult.Pass end
 	if state==Enum.UserInputState.Begin then action("Use") end
 	return Enum.ContextActionResult.Sink
-end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.L)
+end,false,Enum.ContextActionPriority.High.Value+2,Bind.Light)
 for _,attribute in ipairs({"SMHeldId","SMHeldKind","SMSidearmId","SMSidearmName","SMPrimaryId","SMPrimaryName"}) do player:GetAttributeChangedSignal(attribute):Connect(refresh) end
 inventory:GetPropertyChangedSignal("Enabled"):Connect(refresh)
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(refresh)

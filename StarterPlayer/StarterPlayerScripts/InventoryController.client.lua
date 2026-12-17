@@ -1,3 +1,4 @@
+local Bind=require(game:GetService("ReplicatedStorage"):WaitForChild("MercerBindings"))
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
 local UIS=game:GetService("UserInputService")
@@ -11,6 +12,11 @@ local pg=player:WaitForChild("PlayerGui")
 local remote=RS:WaitForChild("SMInventory",10)
 if not remote then warn("[Inventory] SMInventory remote missing; check InventoryService"); return end
 local definitions=require(RS:WaitForChild("ItemDefinitions"))
+-- The touch layout shares the same inventory service and revision protocol.
+if not UIS.TouchEnabled then
+	require(script.Parent:WaitForChild("AfterHoursInventory")).mount()
+	return
+end
 local function new(class,parent,props)
 	local o=Instance.new(class)
 	for k,v in pairs(props) do o[k]=v end
@@ -35,7 +41,7 @@ local hotbar=new("Frame",panel,{Name="QuickAccess",BackgroundTransparency=1,Size
 local hotTitle=new("TextLabel",hotbar,{Text="QUICK ACCESS",Size=UDim2.fromOffset(480,20),BackgroundTransparency=1,TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
 local hotSlots={}
 for i=1,5 do
-	local b=button(hotbar,tostring(i).."\n+",UDim2.fromOffset((i-1)*97,22),UDim2.fromOffset(92,58))
+	local b=button(hotbar,Bind.label(Bind.Quick[i]).."\n+",UDim2.fromOffset((i-1)*97,22),UDim2.fromOffset(92,58))
 	b.Name="QuickSlot"..i;b.TextWrapped=true;b.TextSize=12;b.AutoButtonColor=false
 	new("UICorner",b,{CornerRadius=UDim.new(0,3)})
 	new("UIStroke",b,{Color=Theme.Line,Transparency=.4,Thickness=1})
@@ -323,7 +329,7 @@ local function refreshHotbar()
 	for i,b in ipairs(hotSlots) do
 		local id=data and data.Hotbar and data.Hotbar[tostring(i)]
 		local item=id and find(id)
-		b.Text=tostring(i).."\n"..(item and definitions[item.DefinitionId].Name or "+")
+		b.Text=Bind.label(Bind.Quick[i]).."\n"..(item and definitions[item.DefinitionId].Name or "+")
 		b.BackgroundColor3=item and (data.HeldItem==id and Theme.Active or Theme.Tile) or Theme.Button
 	end
 end
@@ -568,7 +574,7 @@ local function openMenu(item,pos)
 				local card=new("Frame",dialog,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(280,144),BackgroundColor3=Theme.Panel,ZIndex=51})
 				new("TextLabel",card,{Text="Assign "..definitions[item.DefinitionId].Name,Size=UDim2.new(1,0,0,36),BackgroundTransparency=1,TextColor3=Theme.Text,TextSize=14,ZIndex=52})
 				for i=1,5 do
-					local b=button(card,tostring(i),UDim2.fromOffset(8+(i-1)*54,40),UDim2.fromOffset(48,44));b.ZIndex=52
+					local b=button(card,Bind.label(Bind.Quick[i]),UDim2.fromOffset(8+(i-1)*54,40),UDim2.fromOffset(48,44));b.ZIndex=52
 					b.Activated:Connect(function() clearMenus();request("AssignHotbar",{Id=item.Id,Slot=i}) end)
 				end
 				local cancel=button(card,"Cancel",UDim2.fromOffset(8,92),UDim2.fromOffset(264,44));cancel.ZIndex=52;cancel.Activated:Connect(clearMenus)
@@ -636,7 +642,7 @@ local function drawSection(targetGrid,section)
 		new("UIStroke",tile,{Color=Theme.Line,Thickness=1,Transparency=.35,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
 		for i=1,5 do
 			if data.Hotbar and data.Hotbar[tostring(i)]==item.Id then
-				new("TextLabel",tile,{Text=tostring(i),Position=UDim2.new(1,-18,0,2),Size=UDim2.fromOffset(16,16),BackgroundColor3=Theme.Active,TextColor3=Theme.Text,TextSize=10,ZIndex=4})
+				new("TextLabel",tile,{Text=Bind.label(Bind.Quick[i]),Position=UDim2.new(1,-18,0,2),Size=UDim2.fromOffset(16,16),BackgroundColor3=Theme.Active,TextColor3=Theme.Text,TextSize=10,ZIndex=4})
 			end
 		end
 		tile.InputBegan:Connect(function(input)
@@ -1020,7 +1026,7 @@ CAS:BindActionAtPriority("SMInventoryToggle",function(_,state)
 	if UIS:GetFocusedTextBox() then return Enum.ContextActionResult.Pass end
 	if state==Enum.UserInputState.Begin then setOpen(not gui.Enabled) end
 	return Enum.ContextActionResult.Sink
-end,false,Enum.ContextActionPriority.High.Value+2,Enum.KeyCode.Tab)
+end,false,Enum.ContextActionPriority.High.Value+2,Bind.Inventory)
 UIS.InputBegan:Connect(function(input,processed)
 	if gui.Enabled and input.UserInputType==Enum.UserInputType.Touch and not drag and not touchPan and not dialog and not context and canScroll() and inside(scroll,point(input)) then
 		local p=point(input)
@@ -1039,7 +1045,7 @@ UIS.InputBegan:Connect(function(input,processed)
 		local p=point(input);local a=context.AbsolutePosition;local b=a+context.AbsoluteSize
 		if p.X<a.X or p.Y<a.Y or p.X>b.X or p.Y>b.Y then clearMenus() end
 	end
-	if gui.Enabled and not UIS:GetFocusedTextBox() and input.KeyCode==Enum.KeyCode.R then rotateItem() end
+	if gui.Enabled and not UIS:GetFocusedTextBox() and input.KeyCode==Bind.Rotate then rotateItem() end
 end)
 RunService:BindToRenderStep("SaintMercerInventory",Enum.RenderPriority.Camera.Value+2,function()
 	if not gui.Enabled then return end

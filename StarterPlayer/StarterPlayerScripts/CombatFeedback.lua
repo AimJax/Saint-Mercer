@@ -90,7 +90,13 @@ function Feedback.indicator(gui,pos)
 	end
 end
 function Feedback.mount(gui)
-	local ui={ammo=label(gui,UDim2.new(.5,0,1,-133))}
+	local T=require(script.Parent.UITheme)
+	local ui={ammo=label(gui,UDim2.new(1,-95,1,-39))}
+	local a=ui.ammo
+	a.Font=T.Bold a.TextSize=17 a.TextColor3=T.Text a.BackgroundColor3=T.Midnight
+	a.Size=UDim2.fromOffset(144,40)
+	T.round(a)
+	a:GetPropertyChangedSignal("Text"):Connect(function() a.BackgroundTransparency=a.Text=="" and 1 or .15 end)
 	local show=Feedback.indicator(gui,UDim2.fromScale(.5,.5))
 	local last=0
 	game.ReplicatedStorage:WaitForChild("SMCombatResult").OnClientEvent:Connect(function(out)

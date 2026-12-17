@@ -1,101 +1,140 @@
-local Players=game:GetService("Players")
-local PPS=game:GetService("ProximityPromptService")
-local UIS=game:GetService("UserInputService")
-local Theme=require(script.Parent:WaitForChild("UITheme"))
-local pg=Players.LocalPlayer:WaitForChild("PlayerGui")
-local active={}
-local function remove(prompt)
-	local entry=active[prompt]
-	if not entry then return end
-	active[prompt]=nil
-	if entry.pressed then prompt:InputHoldEnd() end
-	for _,connection in ipairs(entry.connections) do connection:Disconnect() end
-	entry.gui:Destroy()
-	if entry.anchor then entry.anchor:Destroy() end
+local p=game.Players.LocalPlayer
+local UIS=game.UserInputService
+local PPS=game.ProximityPromptService
+local T=require(script.Parent.UITheme)
+local Input=require(script.Parent.InputController)
+local B=require(game.ReplicatedStorage:WaitForChild("MercerBindings"))
+local gui=Instance.new("ScreenGui")
+gui.Name="SMContext"
+gui.ResetOnSpawn=false
+gui.DisplayOrder=7
+gui.Parent=p:WaitForChild("PlayerGui")
+local prompt=T.round(Instance.new("TextButton"),12)
+prompt.BackgroundColor3=T.Midnight
+prompt.BackgroundTransparency=.09
+prompt.AutoButtonColor=false
+prompt.Text=""
+prompt.Visible=false
+prompt.AnchorPoint=Vector2.new(.5,1)
+prompt.Size=UDim2.fromOffset(288,60)
+prompt.Position=UDim2.new(.5,0,.69,0)
+prompt.Parent=gui
+local function label(x,y,w,h,size,color)
+	local l=Instance.new("TextLabel")
+	l.Size=UDim2.fromOffset(w,h) l.Position=UDim2.fromOffset(x,y)
+	l.BackgroundTransparency=1 l.TextColor3=color l.TextSize=size l.Font=T.Bold l.Text=""
+	l.TextXAlignment=Enum.TextXAlignment.Left l.TextTruncate=Enum.TextTruncate.AtEnd
+	l.Parent=prompt
+	return l
 end
-PPS.PromptHidden:Connect(remove)
-PPS.PromptShown:Connect(function(prompt,inputType)
-	if not prompt:GetAttribute("SMItemPrompt") or prompt.Style~=Enum.ProximityPromptStyle.Custom then return end
-	remove(prompt)
-	local touch=inputType==Enum.ProximityPromptInputType.Touch or (UIS.TouchEnabled and UIS.PreferredInput==Enum.PreferredInput.Touch)
-	local inspect=prompt:GetAttribute("SMInspect")==true
-	local billboard=Instance.new("BillboardGui")
-	billboard.Name="SMItemPrompt"
-	billboard.Adornee=prompt.Parent
-	billboard.Size=UDim2.fromOffset(touch and 160 or 148,touch and 44 or 24)
-	-- Project the center of the full asset onto the billboard, then lift
-	-- it vertically in screen space so orbiting the camera cannot shift
-	-- the label sideways relative to the asset.
-	local part=prompt.Parent
-	local anchor
-	if part:IsA("BasePart") then
-		local low=Vector3.new(math.huge,math.huge,math.huge)
-		local high=-low
-		local function include(p)
-			local cf,size=p.CFrame,p.Size
-			for _,x in ipairs({-1,1}) do
-				for _,y in ipairs({-1,1}) do
-					for _,z in ipairs({-1,1}) do
-						local v=cf:PointToWorldSpace(Vector3.new(x*size.X,y*size.Y,z*size.Z)*.5)
-						low=Vector3.new(math.min(low.X,v.X),math.min(low.Y,v.Y),math.min(low.Z,v.Z))
-						high=Vector3.new(math.max(high.X,v.X),math.max(high.Y,v.Y),math.max(high.Z,v.Z))
-					end
-				end
-			end
+local key=T.round(label(10,10,40,40,17,T.Midnight),8)
+key.BackgroundColor3=T.Text key.BackgroundTransparency=0 key.TextXAlignment=Enum.TextXAlignment.Center
+local title=label(61,7,218,24,15,T.Text)
+local hint=label(61,31,218,19,12,T.Muted)
+local meter=T.round(Instance.new("Frame"),2)
+meter.BackgroundColor3=Color3.new(1,1,1) meter.BorderSizePixel=0 meter.Position=UDim2.new(0,10,1,-4) meter.Parent=prompt
+T.gradient(meter)
+local seen={}
+local current,alternate,press,began
+local function cancel()
+	press=nil began=nil meter.Visible=false
+end
+cancel()
+PPS.PromptShown:Connect(function(o)
+	if o:GetAttribute("SMItemPrompt") or o:GetAttribute("SMWorldAction") then seen[o]=true end
+end)
+PPS.PromptHidden:Connect(function(o) seen[o]=nil end)
+local function eligible()
+	local c=p.Character
+	local h=c and c:FindFirstChildOfClass("Humanoid")
+	return Input.CanLook() and h and h.Health>0 and not h.SeatPart and not h:GetAttribute("SMRagdolled")
+		and not p:GetAttribute("SMWeaponTransition") and not p:GetAttribute("SMReloadEnd")
+		and (h:GetAttribute("SMHardLandingUntil") or 0)<=os.clock() and c:FindFirstChild("HumanoidRootPart")
+end
+local params=RaycastParams.new()
+params.RespectCanCollide=true
+local function score(o,root,cam)
+	local parent=o.Parent
+	if not o.Enabled or not parent or not o:IsDescendantOf(workspace) then return end
+	local a=parent:IsA("Attachment") and parent.WorldPosition or parent:GetPivot().Position
+	local dist=(a-root.Position).Magnitude
+	if dist>o.MaxActivationDistance then return end
+	local _,visible=cam:WorldToViewportPoint(a)
+	if not visible then return end
+	local ray=a-cam.CFrame.Position
+	if ray.Magnitude<.01 then return end
+	params.FilterDescendantsInstances={p.Character,parent:IsA("Attachment") and parent.Parent or parent}
+	if workspace:Raycast(cam.CFrame.Position,ray,params) then return end
+	local focus=cam.CFrame.LookVector:Dot(ray.Unit)
+	return focus*3-dist/o.MaxActivationDistance+(o:GetAttribute("SMItemPrompt") and .2 or 0)+((o==current or o==alternate) and .09 or 0)+(o:GetAttribute("SMInteractionPriority") or 0)
+end
+local function update()
+	local root=eligible()
+	local best,value,alt=nil,-math.huge,nil
+	if root then
+		for o in seen do
+			if not o.Parent then seen[o]=nil continue end
+			if o:GetAttribute("SMInspect") then continue end
+			local n=score(o,root,workspace.CurrentCamera)
+			if n and n>value then best,value=o,n end
 		end
-		include(part)
-		for _,child in ipairs(part:GetDescendants()) do
-			if child:IsA("BasePart") then include(child) end
+		if best then
+			local open=best.Parent:FindFirstChild("InspectBag")
+			if open and seen[open] and open.Enabled then alt,best=best,open end
 		end
-		anchor=Instance.new("Attachment")
-		anchor.Name="SMLocalPromptAnchor"
-		anchor.Position=part.CFrame:PointToObjectSpace((low+high)*.5)
-		anchor.Parent=part
-		billboard.Adornee=anchor
 	end
-	billboard.StudsOffsetWorldSpace=Vector3.zero
-	billboard.StudsOffset=Vector3.zero
-	billboard.SizeOffset=Vector2.new(0,(touch and 1.0 or 1.65)+(inspect and 1.05 or 0))
-	billboard.AlwaysOnTop=true
-	billboard.Active=true
-	billboard.Parent=pg
-	local button=Instance.new("TextButton")
-	button.Size=UDim2.fromScale(1,1)
-	button.BackgroundTransparency=1
-	button.Text=""
-	button.AutoButtonColor=false
-	button.Parent=billboard
-	local label=Instance.new("TextLabel")
-	label.Size=UDim2.fromScale(1,1)
-	label.BackgroundTransparency=1
-	label.Font=Enum.Font.GothamMedium
-	label.TextSize=touch and 15 or 12
-	label.TextColor3=Theme.Text
-	label.TextStrokeColor3=Theme.Panel
-	label.TextStrokeTransparency=.15
-	label.TextTruncate=Enum.TextTruncate.AtEnd
-	label.TextXAlignment=Enum.TextXAlignment.Center
-	label.TextYAlignment=Enum.TextYAlignment.Center
-	local key=inputType==Enum.ProximityPromptInputType.Gamepad and prompt.GamepadKeyCode.Name or prompt.KeyboardKeyCode.Name
-	label.Text=touch and (inspect and "Inspect bag" or "Pick up "..prompt.ObjectText) or "["..key.."]  "..(inspect and "Inspect" or prompt.ObjectText)
-	if touch then
-		button.BackgroundColor3=Theme.Panel
-		button.BackgroundTransparency=.32
-		local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(0,4);corner.Parent=button
-	end
-	label.Parent=button
-	local entry={gui=billboard,anchor=anchor,connections={},pressed=false}
-	active[prompt]=entry
-	local function release()
-		if entry.pressed then entry.pressed=false;prompt:InputHoldEnd() end
-	end
-	table.insert(entry.connections,button.InputBegan:Connect(function(input)
-		if input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1 then
-			if not entry.pressed then entry.pressed=true;entry.input=input;prompt:InputHoldBegin() end
+	if current~=best then
+		cancel()
+		current=best
+		prompt.Visible=best~=nil
+		if best then
+			prompt.Position=UDim2.new(.5,0,.69,6)
+			T.animate(prompt,{Position=UDim2.new(.5,0,.69,0)},.13)
 		end
-	end))
-	table.insert(entry.connections,UIS.InputEnded:Connect(function(input)
-		if input==entry.input or (entry.input and entry.input.UserInputType==Enum.UserInputType.MouseButton1 and input.UserInputType==Enum.UserInputType.MouseButton1) then release() end
-	end))
-	table.insert(entry.connections,prompt.Destroying:Connect(function() remove(prompt) end))
+	end
+	alternate=alt
+	if not best then return end
+	local touch=Input.IsTouch()
+	local long=began and alt and os.clock()-began>=B.AlternateHold
+	key.Text=touch and "Tap" or B.label(B.Interact)
+	title.Text=long and "Release to pick up" or alt and "Open "..best.ObjectText or best.ActionText
+	hint.Text=alt and (long and best.ObjectText or (touch and "Hold to pick up" or "Hold "..key.Text.." to pick up")) or (best.ObjectText~="" and best.ObjectText or "Interact")
+	if began and alt then
+		meter.Visible=true
+		meter.Size=UDim2.new(0,268*math.min(1,(os.clock()-began)/B.AlternateHold),0,3)
+	end
+end
+local function start()
+	if current and not press and eligible() then press=current began=os.clock() end
+end
+local function finish()
+	local old=press
+	if not old then return end
+	update()
+	if press~=old or current~=old then cancel() return end
+	local o=alternate and os.clock()-began>=B.AlternateHold and alternate or old
+	cancel()
+	if o and o.Parent and seen[o] and eligible() then
+		o:InputHoldBegin()
+		task.defer(function() if o.Parent then o:InputHoldEnd() end end)
+		T.cue("done")
+	end
+end
+UIS.InputBegan:Connect(function(i,used)
+	if not used and i.KeyCode==B.Interact then start() end
+end)
+local pointer
+prompt.InputBegan:Connect(function(i)
+	if i.UserInputType==Enum.UserInputType.Touch or i.UserInputType==Enum.UserInputType.MouseButton1 then pointer=i start() end
+end)
+UIS.InputEnded:Connect(function(i)
+	if i.KeyCode==B.Interact or i==pointer then pointer=nil finish() end
+end)
+UIS.WindowFocusReleased:Connect(cancel)
+UIS.TextBoxFocused:Connect(cancel)
+local elapsed=0
+game.RunService.Heartbeat:Connect(function(dt)
+	elapsed+=dt
+	if not current and not next(seen) or elapsed<(press and .025 or .075) then return end
+	elapsed=0 update()
 end)

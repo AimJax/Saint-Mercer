@@ -1,15 +1,75 @@
 local Theme={}
-Theme.Panel=Color3.fromRGB(21,25,22)
-Theme.Cell=Color3.fromRGB(31,37,32)
-Theme.Tile=Color3.fromRGB(53,64,54)
-Theme.Button=Color3.fromRGB(37,45,38)
-Theme.Active=Color3.fromRGB(112,126,85)
-Theme.Line=Color3.fromRGB(125,139,115)
-Theme.Text=Color3.fromRGB(214,220,208)
-Theme.Muted=Color3.fromRGB(157,169,151)
-Theme.Danger=Color3.fromRGB(166,77,70)
-Theme.Stamina=Color3.fromRGB(169,183,144)
-Theme.Health=Color3.fromRGB(190,89,79)
+local rgb=Color3.fromRGB
+Theme.Midnight=Color3.fromHex("191520")
+Theme.Coral=Color3.fromHex("FA675C")
+Theme.Pink=Color3.fromHex("EA599D")
+Theme.Violet=Color3.fromHex("9C66ED")
+Theme.Text=Color3.fromHex("FFF4E9")
+Theme.Panel=Theme.Midnight
+Theme.Cell=rgb(56,48,65)
+Theme.Tile=rgb(79,68,91)
+Theme.Button=rgb(65,55,76)
+Theme.Hover=rgb(102,83,111)
+Theme.Active=rgb(136,68,108)
+Theme.Line=rgb(164,145,173)
+Theme.Muted=rgb(205,193,211)
+Theme.Disabled=rgb(139,129,151)
+Theme.Danger=rgb(255,119,111)
+Theme.Stamina=rgb(118,226,187)
+Theme.Health=Theme.Coral
+Theme.Armor=rgb(123,192,255)
+Theme.Blur=17
+Theme.Gap=8
+Theme.Radius=9
+Theme.Type={small=13,body=16,title=23,display=44}
+Theme.Time={hover=.09,open=.18,close=.13,select=.12}
+Theme.Font=Enum.Font.GothamMedium
+Theme.Bold=Enum.Font.GothamBold
+Theme.Heavy=Enum.Font.GothamBlack
+Theme.Sound="rbxasset://sounds/volume_slider.ogg"
+local tween=game:GetService("TweenService")
+function Theme.animate(obj,props,t)
+	local a=tween:Create(obj,TweenInfo.new(t or Theme.Time.hover,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),props)
+	a:Play()
+	return a
+end
+function Theme.round(o,n)
+	local u=o:FindFirstChildOfClass("UICorner") or Instance.new("UICorner")
+	u.CornerRadius=UDim.new(0,n or Theme.Radius)
+	u.Parent=o
+	return o
+end
+function Theme.gradient(o)
+	local g=Instance.new("UIGradient")
+	g.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Theme.Coral),ColorSequenceKeypoint.new(.52,Theme.Pink),ColorSequenceKeypoint.new(1,Theme.Violet)})
+	g.Parent=o
+	return g
+end
+function Theme.hover(b)
+	local old
+	b.MouseEnter:Connect(function()
+		if b.Active then old=b.BackgroundColor3 Theme.animate(b,{BackgroundColor3=old:Lerp(Theme.Text,.15)}) end
+	end)
+	b.MouseLeave:Connect(function()
+		if old then Theme.animate(b,{BackgroundColor3=old}) old=nil end
+	end)
+end
+local lastSound=0
+local cue
+function Theme.cue(kind)
+	if os.clock()-lastSound<.09 then return end
+	lastSound=os.clock()
+	if not cue then
+		cue=Instance.new("Sound")
+		cue.Name="MercerUI"
+		cue.SoundId=Theme.Sound
+		cue.Volume=.105
+		cue.Parent=game.SoundService
+	end
+	cue.PlaybackSpeed=kind=="error" and .68 or kind=="done" and 1.45 or 1.12
+	cue.TimePosition=0
+	cue:Play()
+end
 local paths={
 Walk={{12,4,12,8},{12,8,8,13},{12,8,16,11},{12,8,12,15},{12,15,7,22},{12,15,17,22}},
 Sprint={{15,5,11,12},{11,12,17,15},{17,15,12,22},{11,12,5,17},{5,17,1,17},{15,5,20,10},{20,10,23,6},{15,5,9,6},{9,6,5,10}},
@@ -27,7 +87,7 @@ Utility={{4,5,20,5},{4,12,20,12},{4,19,20,19}},
 Close={{5,5,19,19},{19,5,5,19}}
 }
 function Theme.Icon(button,name)
-	button.Text=""
+	if button:IsA("TextButton") then button.Text="" end
 	local existing=button:FindFirstChild("SMIcon")
 	if existing then existing:Destroy() end
 	local holder=Instance.new("Frame")

@@ -36,7 +36,7 @@ local armorTrack=track:Clone()
 armorTrack.Name="Armor"
 armorTrack.Parent=gui
 local armorFill=armorTrack:FindFirstChildOfClass("Frame")
-armorFill.BackgroundColor3=Color3.fromRGB(76,145,216)
+armorFill.BackgroundColor3=Theme.Armor
 local armorSizeTween,armorFadeTween,armorTrackTween
 local armorShown=false
 local lastArmorRatio,lastArmorSerial,lastArmorCount
@@ -49,6 +49,7 @@ local humanoid
 local connections = {}
 local sizeTween, fadeTween, trackTween
 local shown = false
+for _,v in {track,fill,healthTrack,healthFill,armorTrack,armorFill} do Theme.round(v,5) end
 local function layout()
 	healthTrack.Position = UDim2.new(0, 14, Input.IsTouch() and 0.36 or 0.65, 0)
 	track.Position = UDim2.new(0, 28, Input.IsTouch() and 0.36 or 0.65, 0)
@@ -56,6 +57,13 @@ local function layout()
 	healthTrack.Size = track.Size
 	armorTrack.Size=track.Size
 	armorTrack.Position=UDim2.new(0,42,Input.IsTouch() and 0.36 or 0.65,0)
+	for i,v in {healthTrack,track,armorTrack} do
+		v.Rotation=Input.IsTouch() and 0 or 90
+		if not Input.IsTouch() then
+			v.Size=UDim2.fromOffset(7,128)
+			v.Position=UDim2.new(0,84,1,-64-(i-1)*12)
+		end
+	end
 end
 
 local function refreshArmor()

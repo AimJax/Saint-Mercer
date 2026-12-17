@@ -1,3 +1,4 @@
+local Bind=require(game:GetService("ReplicatedStorage"):WaitForChild("MercerBindings"))
 local Stack=require(script.Parent:WaitForChild("MotionStack"))
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
@@ -161,20 +162,20 @@ local function request()
 	if RunService:IsStudio() then player:SetAttribute("SMPredictedAt",timestamp) end
 end
 UIS.InputBegan:Connect(function(input,processed)
-	if not processed and input.KeyCode==Enum.KeyCode.R then refill() end
-	if not processed and not Input.IsTouch() and input.UserInputType==Enum.UserInputType.MouseButton1 then request() end
+	if not processed and input.KeyCode==Bind.Reload then refill() end
+	if not processed and not Input.IsTouch() and input.UserInputType==Bind.Fire then request() end
 end)
 fire.Activated:Connect(request)
 RunService.Heartbeat:Connect(function()
-	local ok=allowed()
+	local ok,profile=allowed()
 	reticle.Visible=not not ok and not player:GetAttribute('SMReloadEnd')
 	fire.Visible=not not ok and Input.IsTouch()
 	local rounds=player:GetAttribute("SMRounds")
 	reload.Visible=rounds~=nil and Input.IsTouch() and Input.CanLook()
 	local untilTime=player:GetAttribute("SMReloadEnd")
 	local label=untilTime and string.format("%.1f",math.max(0,untilTime-workspace:GetServerTimeNow())) or tostring(rounds or "")
-	reload.Text="R "..label
-	feedback.ammo.Text=not Input.IsTouch() and Input.CanLook() and rounds and (untilTime and "R  "..label or label.."   R") or ""
+	reload.Text=Bind.label(Bind.Reload).." "..label
+	feedback.ammo.Text=not Input.IsTouch() and Input.CanLook() and rounds and (untilTime and "Reload  "..label or label.."  /  "..tostring(profile and profile.Capacity or "").."    "..Bind.label(Bind.Reload)) or ""
 end)
 player.CharacterRemoving:Connect(function() nextFire=0 end)
 -- Cosmetic feedback only. No changes to server damage or shot trajectory.

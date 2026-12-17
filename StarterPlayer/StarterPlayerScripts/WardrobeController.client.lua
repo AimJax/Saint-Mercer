@@ -9,6 +9,7 @@ local player = Players.LocalPlayer
 local database = require(ReplicatedStorage:WaitForChild("ClothingDatabase"))
 local playerGui = player:WaitForChild("PlayerGui")
 local inventory = playerGui:WaitForChild("SMInventoryUI")
+if inventory:GetAttribute("AfterHours") then return end
 local slotAction = inventory:WaitForChild("ClothingSlotAction")
 
 local gui = Instance.new("ScreenGui")

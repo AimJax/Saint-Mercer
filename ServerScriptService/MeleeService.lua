@@ -77,7 +77,7 @@ return function(inventories)
 		if block and other then
 			local inv=inventories[other]
 			block=available(inv,victim) and os.clock()>=(inv.punchUntil or 0)
-				and spend:Invoke(other,config.BlockCost,config.Rest)
+				and spend:Invoke(other,config.BlockCost)
 			if not block then h:SetAttribute("SMGuard",nil) end
 		end
 		local amount=config.Chain[index].Damage
@@ -95,7 +95,6 @@ return function(inventories)
 	end
 	local function guard(inv,h,c)
 		if inv.guard or h:GetAttribute("SMExhausted") then return end
-		if not spend:Invoke(inv.player,config.GuardDrain*config.GuardStep,config.Rest) then return end
 		local token={}
 		inv.guard=token
 		h:SetAttribute("SMGuard",true)
@@ -103,7 +102,7 @@ return function(inventories)
 			while inv.guard==token do
 				task.wait(config.GuardStep)
 				if inv.guard~=token then return end
-				if not available(inv,c) or not spend:Invoke(inv.player,config.GuardDrain*config.GuardStep,config.Rest) then
+				if not available(inv,c) or h:GetAttribute("SMExhausted") or not h:GetAttribute("SMGuard") then
 					release(inv)
 				end
 			end
@@ -165,10 +164,10 @@ return function(inventories)
 		if now<ready-.065 then return reject("Recovery") end
 		local index=now<=ready+config.Grace and inv.chain and inv.chain%3+1 or 1
 		local strike=config.Chain[index]
-		if not spend:Invoke(p,strike.Cost,config.Rest) then return reject("Stamina") end
+		local delay=math.max(ready-now,0)
+		if not spend:Invoke(p,strike.Cost,delay+strike.Recovery) then return reject("Stamina") end
 		release(inv)
 		local token={}
-		local delay=math.max(ready-now,0)
 		inv.chain,inv.swing,inv.punchUntil=index,token,now+delay+strike.Recovery
 		nearby("Swing",c,index,workspace:GetServerTimeNow()+delay)
 		trace(p,"Windup "..index.." / "..h:GetAttribute("SMStamina"))

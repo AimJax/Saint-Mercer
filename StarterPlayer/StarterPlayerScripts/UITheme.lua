@@ -54,6 +54,30 @@ function Theme.hover(b)
 		if old then Theme.animate(b,{BackgroundColor3=old}) old=nil end
 	end)
 end
+-- Equip and Unequip share one local voice across both inventory layouts.
+-- Restart a short region on rapid swaps instead of stacking sound instances.
+local equipment
+function Theme.prepareEquipment()
+	if equipment then return end
+	equipment=game.SoundService:FindFirstChild("MercerEquipmentRustle") or Instance.new("Sound")
+	equipment.Name="MercerEquipmentRustle"
+	equipment.SoundId="rbxassetid://9113837381"
+	equipment.Volume=.24
+	equipment.PlaybackRegionsEnabled=true
+	equipment.PlaybackRegion=NumberRange.new(.34,.84)
+	equipment.Parent=game.SoundService
+end
+
+function Theme.equipmentReceipt(action,request,result)
+	if action~="Equip" and action~="Unequip" then return false end
+	if request and result and not result.Error and result.Revision>request.Revision then
+		equipment:Stop()
+		equipment.TimePosition=equipment.PlaybackRegion.Min
+		equipment:Play()
+	end
+	return true
+end
+
 local lastSound=0
 local cue
 function Theme.cue(kind)

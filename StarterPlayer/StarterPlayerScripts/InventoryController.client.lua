@@ -13,6 +13,7 @@ local remote=RS:WaitForChild("SMInventory",10)
 if not remote then warn("[Inventory] SMInventory remote missing; check InventoryService"); return end
 local definitions=require(RS:WaitForChild("ItemDefinitions"))
 -- The touch layout shares the same inventory service and revision protocol.
+Theme.prepareEquipment()
 if not UIS.TouchEnabled then
 	require(script.Parent:WaitForChild("AfterHoursInventory")).mount()
 	return
@@ -225,6 +226,7 @@ local function request(action,fields)
 	local ok,result=pcall(function() return remote:InvokeServer(action,fields) end)
 	busy=false
 	if ok and result then
+		Theme.equipmentReceipt(action,fields,result)
 		data=result;render()
 		if action=="Inspect" and result.Inspected then
 			task.defer(function() if gui.Enabled and data==result then scroll.CanvasPosition=Vector2.new(0,math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y)) end end)

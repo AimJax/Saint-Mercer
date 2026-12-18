@@ -110,12 +110,12 @@ local function mount()
 	spin.BackgroundTransparency=.36 spin.TextSize=13
 	local feedback=label(canvas,"",48,760,1344,33,15,T.Text,T.Bold,center)
 	feedback.TextStrokeTransparency=.42
-	local function notify(txt,bad)
+	local function notify(txt,bad,quiet)
 		feedback.Text=txt or ""
 		feedback.TextColor3=bad and T.Danger or T.Text
 		feedback.TextTransparency=1
 		T.animate(feedback,{TextTransparency=0})
-		if bad then T.cue("error") end
+		if bad and not quiet then T.cue("error") end
 	end
 	local function hint()
 		notify("Click gear to equip / unequip     •     Drag to move     •     "..B.label(B.Rotate).."  Rotate     •     Shift + click  Quick transfer     •     Right-click  Actions")
@@ -365,7 +365,11 @@ local function mount()
 			if line then line.Enabled=key==slot or data.Equipped[key] and data.Equipped[key].Id==selected or content(key) and content(key).Id==selected or false end
 		end
 		actions()
-		if not silent then T.cue() end
+		if not silent then
+			local item=find(id)
+			local def=item and defs[item.DefinitionId]
+			if not (def and (def.EquipmentSlot or def.ClothingSlot)) then T.cue() end
+		end
 		actionBox.BackgroundTransparency=.22
 		T.animate(actionBox,{BackgroundTransparency=.04},T.Time.select)
 	end
@@ -563,16 +567,17 @@ local function mount()
 		if fields then fields.Revision=data.Revision end
 		local ok,result=pcall(remote.InvokeServer,remote,act,fields)
 		busy=false
+		local wearable=T.equipmentReceipt(act,fields,ok and result)
 		if epoch~=serial or not gui.Enabled then return end
-		if not ok or not result then notify("Connection lost. Try again.",true) return end
+		if not ok or not result then notify("Connection lost. Try again.",true,wearable) return end
 		if act=="Get" and data and result.Revision==data.Revision and data.Inspected and result.Inspected and not result.Error then return end
 		data=result
 		render()
-		if result.Error then notify(errors[result.Error] or result.Error,true)
+		if result.Error then notify(errors[result.Error] or result.Error,true,wearable)
 		elseif act=="Get" then hint()
 		else
 			if act=="Inspect" then toEnd() end
-			T.cue("done")
+			if not wearable then T.cue("done") end
 			local messages={Drop="Dropped nearby",Inspect="Container opened",CloseInspect="Container closed",InstallPlate="Plate installed",ReplacePlate="Plate exchanged",AssignHotbar="Shortcut assigned",Equip="Equipped",Unequip="Returned to personal storage",StoreInHolster="Sidearm stored",RemoveFromHolster="Sidearm removed",Holster="Put away",Draw="Now holding item"}
 			notify(messages[act] or "Inventory updated")
 		end
@@ -732,7 +737,10 @@ local function mount()
 		if d.detail and not d.worn then clearDrag() return end
 		local _,act,f,msg=target(pointer(),d)
 		clearDrag()
-		if act then request(act,f) else notify(msg,true) end
+		if act then request(act,f) else
+			local def=defs[d.item.DefinitionId]
+			notify(msg,true,def.EquipmentSlot or def.ClothingSlot)
+		end
 	end)
 	local hidden={}
 	local function hidePart(o)

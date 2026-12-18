@@ -54,7 +54,7 @@ for key,profile in pairs(Profiles) do
 	if profile.GunshotSoundId then
 		local pool={index=0,sounds={}}
 		voices[key]=pool
-		for i=1,6 do
+		for i=1,(profile.FireMode=="Auto" and 4 or 2) do
 			local sound=Instance.new("Sound")
 			sound.Name="SMLocalGunshot_"..key
 			configureVoice(sound,profile,true)
@@ -76,7 +76,7 @@ local function playLocalGunshot(key)
 	local sound=pool.sounds[pool.index]
 	sound:Stop()
 	sound.TimePosition=0
-	sound.PlaybackSpeed=audioRandom:NextNumber(.97,1.03)
+	sound.PlaybackSpeed=Profiles[key].Pitch*audioRandom:NextNumber(.97,1.03)
 	SoundService:PlayLocalSound(sound)
 end
 local function playRemoteGunshot(profile,origin)
@@ -92,7 +92,7 @@ local function playRemoteGunshot(profile,origin)
 	sound.RollOffMode=Enum.RollOffMode.InverseTapered
 	sound.RollOffMinDistance=profile.GunshotMinDistance
 	sound.RollOffMaxDistance=profile.GunshotMaxDistance
-	sound.PlaybackSpeed=audioRandom:NextNumber(.97,1.03)
+	sound.PlaybackSpeed=profile.Pitch*audioRandom:NextNumber(.97,1.03)
 	sound.Parent=holder
 	sound.Ended:Connect(function() holder:Destroy() end)
 	Debris:AddItem(holder,8)
@@ -135,6 +135,12 @@ local function refill()
 end
 reload.Activated:Connect(refill)
 local nextFire=0
+local trigger
+player:GetAttributeChangedSignal("SMHeldId"):Connect(function()
+	trigger=nil
+	local profile=Profiles[player:GetAttribute("SMHeldWeaponProfile")]
+	if profile then nextFire=math.max(nextFire,os.clock()+profile.RaiseTime) end
+end)
 local function allowed()
 	local char=player.Character
 	local h=char and char:FindFirstChildOfClass("Humanoid")
@@ -147,7 +153,14 @@ local function request()
 	local id=player:GetAttribute("SMHeldId")
 	if not ok or not camera or not id or id=="" or os.clock()<nextFire then return end
 	if player:GetAttribute("SMReloadEnd") or player:GetAttribute("SMWeaponTransition") then return end
-	if (player:GetAttribute("SMRounds") or 0)<=0 then refill() return end
+	if (player:GetAttribute("SMRounds") or 0)<=0 then
+		trigger=nil
+		nextFire=os.clock()+.25
+		magazine.PlaybackSpeed=2.65
+		magazine:Play()
+		refill()
+		return
+	end
 	local root=player.Character:FindFirstChild("HumanoidRootPart")
 	if not root or (root.AssemblyLinearVelocity*Vector3.new(1,0,1)).Magnitude>8 then return end
 	nextFire=os.clock()+profile.FireInterval
@@ -161,13 +174,30 @@ local function request()
 	localFlash(player,id,key,profile,point)
 	if RunService:IsStudio() then player:SetAttribute("SMPredictedAt",timestamp) end
 end
+local function press(input)
+	if trigger then return end
+	local ok,p=allowed()
+	if not ok then return end
+	if p.FireMode=="Auto" then trigger=input end
+	request()
+end
+UIS.InputEnded:Connect(function(input)
+	if input==trigger or input.UserInputType==Bind.Fire then trigger=nil end
+end)
+UIS.WindowFocusReleased:Connect(function() trigger=nil end)
 UIS.InputBegan:Connect(function(input,processed)
 	if not processed and input.KeyCode==Bind.Reload then refill() end
-	if not processed and not Input.IsTouch() and input.UserInputType==Bind.Fire then request() end
+	if not processed and not Input.IsTouch() and input.UserInputType==Bind.Fire then press(input) end
 end)
-fire.Activated:Connect(request)
+fire.InputBegan:Connect(function(input)
+	if input.UserInputType==Enum.UserInputType.Touch then press(input) end
+end)
 RunService.Heartbeat:Connect(function()
 	local ok,profile=allowed()
+	if trigger then
+		if not ok or profile.FireMode~="Auto" or player:GetAttribute("SMReloadEnd") then trigger=nil
+		else request() end
+	end
 	reticle.Visible=not not ok and not player:GetAttribute('SMReloadEnd')
 	fire.Visible=not not ok and Input.IsTouch()
 	local rounds=player:GetAttribute("SMRounds")
@@ -283,7 +313,7 @@ Stack.apply(5,function(dt)
 		local localPlayer=shooter==player
 		local aiming=not shooter:GetAttribute("SMReloadEnd") and (localPlayer and Weapon.IsAiming() and Input.CanLook() or not localPlayer and shooter:GetAttribute("SMWeaponState")=="Aiming")
 		local state=poseStates[shooter]
-		if not char or not root or not h or h.Health<=0 or h:GetAttribute("SMRagdolled") or shooter:GetAttribute("SMHeldKind")~="Pistol" or (not localPlayer and workspace.CurrentCamera and (workspace.CurrentCamera.CFrame.Position-root.Position).Magnitude>180) then
+		if not char or not root or not h or h.Health<=0 or h:GetAttribute("SMRagdolled") or not Profiles[shooter:GetAttribute("SMHeldWeaponProfile")] or (not localPlayer and workspace.CurrentCamera and (workspace.CurrentCamera.CFrame.Position-root.Position).Magnitude>180) then
 			poseStates[shooter]=nil
 			continue
 		end
@@ -334,6 +364,21 @@ Stack.apply(5,function(dt)
 			applied[j]=offset
 		end
 		set(right,a)
+		-- Rotate the support arm toward the fore-end without moving the torso or muzzle.
+		if shooter:GetAttribute("SMHeldKind")=="Rifle" and frames[6] then
+			local body=model.PrimaryPart
+			local center=body and body:GetAttribute("Center")
+			if center then
+				local weapon=hand*palm.CFrame:ToObjectSpace(body.CFrame)*CFrame.new(-center)
+				local target=weapon:PointToWorldSpace(Vector3.new(-.035,.035,-.28))
+				local reach=G.turn(frames[6].Position-b.Position,target-b.Position)
+				local support=CFrame.new(b.Position)*CFrame.identity:Lerp(reach,state.blend)*CFrame.new(-b.Position)
+				local offset=b:ToObjectSpace(rotation*support*b)
+				left.Transform*=offset
+				applied[left]=offset
+				continue
+			end
+		end
 		set(left,b)
 	end
 end)
@@ -452,7 +497,27 @@ local function render(shooter,id,key,origin,endpoint,hit,normal,material,victim,
 	end
 	Debris:AddItem(anchor,.8)
 	if predicted or shooter~=player then
-	size=(key=="revolver_heavy" and .48 or .38)*fxRandom:NextNumber(.9,1.1)
+	local eject=model and model:FindFirstChild("Eject",true)
+	if not distant and eject and profile.ReloadStyle~="Cylinder" then
+		local function casing()
+			if not eject.Parent then return end
+			local shell=Instance.new("Part")
+			shell.Size=Vector3.new(.13,.055,.055)
+			shell.Shape=Enum.PartType.Cylinder
+			shell.Color=profile.ReloadStyle=="Tube" and Color3.fromRGB(160,56,36) or Color3.fromRGB(191,152,85)
+			shell.Material=Enum.Material.Metal
+			shell.CanCollide=false
+			shell.CanTouch=false
+			shell.CanQuery=false
+			shell.CFrame=eject.WorldCFrame
+			shell.Parent=workspace
+			shell.AssemblyLinearVelocity=eject.WorldCFrame.RightVector*8+Vector3.yAxis*6
+			shell.AssemblyAngularVelocity=Vector3.new(15,8,23)
+			Debris:AddItem(shell,.36)
+		end
+		if profile.FireMode=="Pump" then task.delay(.38,casing) else casing() end
+	end
+	size=(.38*profile.FlashScale^.5)*fxRandom:NextNumber(.9,1.1)
 	local function burst(texture,color,scale,life,speed,spread,count,locked,emission)
 		local e=Instance.new("ParticleEmitter")
 		e.Texture="rbxasset://textures/particles/"..texture

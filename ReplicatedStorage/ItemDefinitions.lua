@@ -9,12 +9,17 @@ local definitions = {
 	pistol_holster = {Name = "Pistol Holster", Category = "Equipment", EquipmentSlot = "Holster", ContainerType = "PistolHolster", Width = 1, Height = 2, Weight = 0.25, MaxStack = 1, MaxCondition = 100},
 	weapon_sling = {Name = "Weapon Sling", Category = "Equipment", EquipmentSlot = "Sling", ContainerType = "RifleSling", Width = 1, Height = 2, Weight = 0.2, MaxStack = 1, MaxCondition = 100},
 	armor_plate = {Name = "Armor Plate", HoldType = "ArmorPlate", PlateType = "Standard", ProtectionRating = 1, Category = "Armor", Width = 2, Height = 2, Weight = 2.5, MaxStack = 1, MaxCondition = 100},
-	test_rifle = {Name = "Test Rifle", HoldType = "Rifle", Category = "Weapon", Width = 4, Height = 2, Weight = 3.2, MaxStack = 1, MaxCondition = 100},
-	pistol_9mm = {Name = "9mm Pistol", HoldType = "Pistol", WeaponProfile = "pistol_9mm", Category = "Weapon", Width = 2, Height = 1, Weight = 0.8, MaxStack = 1, MaxCondition = 100},
-	revolver_heavy = {Name = "Heavy Revolver", HoldType = "Pistol", WeaponProfile = "revolver_heavy", Category = "Weapon", Width = 2, Height = 1, Weight = 1.3, MaxStack = 1, MaxCondition = 100},
-	test_magazine = {Name = "Test Magazine", Category = "Magazine", Width = 1, Height = 2, Weight = 0.12, MaxStack = 1, MaxCondition = 100},
-	test_ammunition = {Name = "Test Ammunition", Category = "Ammunition", Width = 1, Height = 1, Weight = 0.012, MaxStack = 120, MaxCondition = 100},
+	arsenal_crate = {Name="Arsenal Supply Crate",Category="Container",ContainerType="Arsenal",Width=8,Height=15,Weight=0,MaxStack=1,MaxCondition=1},
 }
+for id,p in require(script.Parent.WeaponDefinitions) do
+	definitions[id]={Name=p.Name,HoldType=p.HoldType,WeaponProfile=id,Category="Weapon",Width=p.Width,Height=p.Height,Weight=p.Weight,MaxStack=1,MaxCondition=100}
+	if p.Magazine then
+		definitions[p.Magazine]={Name=p.Name:match("^%S+").." mag ("..p.Capacity..")",Category="Magazine",Width=1,Height=2,Weight=.12+p.Capacity*.012,MaxStack=1,MaxCondition=100}
+	end
+end
+for id,name in {ammo_9="9mm",ammo_44=".44",ammo_45=".45",test_ammunition="5.56",ammo_308=".308",ammo_shell="Slugs"} do
+	definitions[id]={Name=name,Category="Ammunition",Width=1,Height=1,Weight=.012,MaxStack=120,MaxCondition=100}
+end
 -- Wearable definitions use the same IDs as the appearance database.
 for id, clothing in pairs(ClothingDatabase.Items) do
 	if not clothing.BaseOnly then

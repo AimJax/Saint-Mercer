@@ -78,6 +78,7 @@ new("UIStroke",toggle,{Color=Theme.Line,Transparency=.35,Thickness=1,ApplyStroke
 new("UICorner",toggle,{CornerRadius=UDim.new(0,4)})
 local slotAction=new("BindableEvent",gui,{Name="ClothingSlotAction"})
 local data,selected,drag,busy=nil,nil,nil,false
+local supplyY
 local bagGrid
 local function multiple() return data and (data.Backpack or data.Inspected or data.Holster or data.Sling or data.Armor) end
 local function canScroll() return data~=nil and scroll.AbsoluteCanvasSize.Y>scroll.AbsoluteWindowSize.Y+1 end
@@ -750,7 +751,8 @@ render=function()
 		bagGrid=nil
 	end
 	if inspected then
-		local title=(inspected.Kind=="PlateCarrier" or inspected.Kind=="AdvancedPlateCarrier") and "OPEN ARMOR CARRIER" or inspected.Kind=="RifleSling" and "OPEN SLING" or inspected.Kind=="PistolHolster" and "OPEN HOLSTER" or (inspected.Ground and "GROUND BAG" or "OPEN BAG")
+		supplyY=total*scale.Scale
+		local title=inspected.Kind=="Arsenal" and "ARSENAL SUPPLY CRATE" or (inspected.Kind=="PlateCarrier" or inspected.Kind=="AdvancedPlateCarrier") and "OPEN ARMOR CARRIER" or inspected.Kind=="RifleSling" and "OPEN SLING" or inspected.Kind=="PistolHolster" and "OPEN HOLSTER" or (inspected.Ground and "GROUND BAG" or "OPEN BAG")
 		local inspectHeader=mobile() and math.max(44,44/scale.Scale+20) or 44
 		new("TextLabel",scroll,{Position=UDim2.fromOffset(0,total+8),Size=UDim2.fromOffset(math.max(80,data.Width*cellW-(mobile() and 44/scale.Scale or 32)-8),26),BackgroundTransparency=1,Text=string.format("%s   |   %.2f kg   |   %d x %d",title,inspected.Weight,inspected.Width,inspected.Height),TextColor3=Theme.Muted,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left})
 		local dismissWidth=mobile() and 44/scale.Scale or 32
@@ -1001,7 +1003,7 @@ local function setOpen(open,initial)
 	if open then
 		if initial then
 			data=initial;render()
-			task.defer(function() if gui.Enabled and data==initial then scroll.CanvasPosition=Vector2.new(0,math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y)) end end)
+			task.defer(function() if gui.Enabled and data==initial then scroll.CanvasPosition=Vector2.new(0,data.Inspected and data.Inspected.Kind=="Arsenal" and supplyY or math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y)) end end)
 		else request("Get") end
 	elseif data and data.Inspected and not busy then request("CloseInspect",{}) end
 end

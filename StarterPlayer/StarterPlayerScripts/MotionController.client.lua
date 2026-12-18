@@ -294,7 +294,19 @@ local function ground(s,dt,speed,dir,clock)
 		playOnce(s,"aimChange",dt)
 		playOnce(s,"shot",dt)
 	end
-	if busy or prone then s.item=nil else playOnce(s,"item",dt) end
+	local finish=p:GetAttribute("SMReloadEnd")
+	if finish and kind and not busy then
+		local profile=require(RS.WeaponDefinitions)[p:GetAttribute("SMHeldWeaponProfile")]
+		if profile then
+			local family=profile.ReloadStyle=="Cylinder" and "Revolver" or profile.HoldType
+			local c=clip((prone and "Prone" or "")..family.."Reload")
+			if c then
+				local progress=math.clamp(1-(finish-workspace:GetServerTimeNow())/profile.ReloadTime,0,1)
+				Sampler.sample(c,c.length*progress,s.out)
+			end
+		end
+		s.item=nil
+	elseif busy or prone then s.item=nil else playOnce(s,"item",dt) end
 	playOnce(s,"hit",dt)
 end
 local function update(s,dt)

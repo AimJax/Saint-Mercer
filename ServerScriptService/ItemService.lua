@@ -34,6 +34,14 @@ function ItemService.GetWeight(id)
 	if not item then return nil end
 	return Definitions[item.DefinitionId].Weight * item.Quantity
 end
+function ItemService.Consume(id,n)
+	local item=items[id]
+	if not item or not finite(n) or n%1~=0 or n<1 or n>item.Quantity then return false end
+	item.Quantity-=n
+	item.Revision+=1
+	if item.Quantity==0 then items[id]=nil end
+	return true
+end
 function ItemService.SetCondition(id, condition)
 	local item = type(id) == "string" and items[id]
 	if not item then return nil, "UnknownItem" end

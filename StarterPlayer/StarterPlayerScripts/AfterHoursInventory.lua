@@ -52,7 +52,7 @@ local function dims(item,rotated)
 end
 local slotNames={Headwear="Headwear",Facewear="Face",Top="Top",Outerwear="Outerwear",Bottom="Bottoms",Hands="Gloves",Footwear="Footwear",Backpack="Backpack",Armor="Armor carrier",Holster="Sidearm",Sling="Primary"}
 local order={"Headwear","Facewear","Top","Outerwear","Bottom","Hands","Footwear","Backpack"}
-local short={test_ammunition="Ammo",test_magazine="Mag",pistol_holster="Holster",weapon_sling="Sling",flashlight="Light",water_bottle="Water",test_rifle="Rifle",revolver_heavy="Revolver",pistol_9mm="9mm",armor_carrier="Carrier"}
+local short={pistol_holster="Holster",weapon_sling="Sling",flashlight="Light",water_bottle="Water",armor_carrier="Carrier"}
 local errors={["No space"]="Item does not fit here",["Slow down"]="One moment. Try again.",["Invalid or stale request"]="Storage changed. Select the item again.",["Invalid hotbar assignment"]="Use a carried quick-access item",["Unavailable"]="You can't do that right now",["Bag unavailable"]="Move closer to the container"}
 local function mount()
 	local gui=make("ScreenGui",nil,{Name="SMInventoryUI",ResetOnSpawn=false,ScreenInsets=Enum.ScreenInsets.None,DisplayOrder=15,Enabled=false})
@@ -373,6 +373,7 @@ local function mount()
 		actionBox.BackgroundTransparency=.22
 		T.animate(actionBox,{BackgroundTransparency=.04},T.Time.select)
 	end
+	local supplyY
 	local function grid(section,name,y)
 		local used=0
 		for _,item in section.Items do local w,h=dims(item) used+=w*h end
@@ -405,7 +406,7 @@ local function mount()
 			local nameText=(tiny or w<145) and (short[id] or def.Name) or def.Name
 			local has=View.item(tile,id,item.Rotated,w-8,h-24)
 			if not has then
-				local symbol=def.Category=="Clothing" and def.ClothingSlot or id=="test_ammunition" and "Ammo" or id=="test_magazine" and "Mag" or nil
+				local symbol=def.Category=="Clothing" and def.ClothingSlot or def.Category=="Ammunition" and "Ammo" or def.Category=="Magazine" and "Mag" or nil
 				if symbol and def.Category=="Clothing" then
 					local icon=frame(tile,w/2-22,h/2-31,44,44)
 					T.Icon(icon,symbol)
@@ -418,7 +419,7 @@ local function mount()
 				end
 			end
 			label(tile,nameText,1,h-20,w-2,19,tiny and 10 or w<125 and 12 or 14,T.Text,T.Bold,center)
-			if item.Quantity>1 then
+			if item.Quantity>1 or item.Rounds~=nil then
 				local qty=label(tile,"×"..item.Quantity,w-26,1,25,14,10,T.Text,T.Bold,right)
 				qty.BackgroundTransparency=.05 qty.BackgroundColor3=T.Tile
 			end
@@ -522,7 +523,8 @@ local function mount()
 		else label(scroll,"Backpack   /   Equip a bag for more room",2,y,440,29,14,T.Muted) y+=44 end
 		if data.Inspected then
 			local source=data.Inspected
-			y=grid(source,(source.Ground and "Nearby  /  " or "Open  /  ")..(source.Kind=="PistolHolster" and "Holster" or source.Kind=="RifleSling" and "Sling" or source.Kind=="PlateCarrier" and "Carrier" or "Backpack"),y)
+			supplyY=y
+			y=grid(source,(source.Ground and "Nearby  /  " or "Open  /  ")..(source.Kind=="Arsenal" and "Arsenal Supply Crate" or source.Kind=="PistolHolster" and "Holster" or source.Kind=="RifleSling" and "Sling" or source.Kind=="PlateCarrier" and "Carrier" or "Backpack"),y)
 		end
 		scroll.CanvasSize=off(0,y)
 		label(quickPanel,"QUICK ACCESS",0,0,180,24,13,T.Muted,T.Bold)
@@ -553,7 +555,7 @@ local function mount()
 	local lastRequest=-1
 	local function toEnd()
 		task.defer(function()
-			scroll.CanvasPosition=Vector2.new(0,math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y))
+			scroll.CanvasPosition=Vector2.new(0,data and data.Inspected and data.Inspected.Kind=="Arsenal" and supplyY*scale.Scale or math.max(0,scroll.AbsoluteCanvasSize.Y-scroll.AbsoluteWindowSize.Y))
 		end)
 	end
 	request=function(act,fields)

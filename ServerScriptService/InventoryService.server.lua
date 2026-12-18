@@ -236,6 +236,9 @@ end
 local function drawHeld(inv,id)
 	local d=carriedHoldable(inv,id)
 	if not d or not Held.CanDraw(inv.player.Character) then return false end
+	local previous=Profiles[inv.player:GetAttribute("SMHeldWeaponProfile")]
+	local nextProfile=Profiles[d.WeaponProfile]
+	inv.readyAt=os.clock()+(previous and previous.LowerTime or 0)+(nextProfile and inv.held~=id and nextProfile.RaiseTime or 0)
 	if inv.held==id then holster(inv);if d.HoldType=="Rifle" then cue(inv,"RifleHolster") end;return true end
 	local alreadyAssigned=false
 	for i=1,5 do if inv.hotbar[i]==id then alreadyAssigned=true end end
@@ -447,6 +450,19 @@ local function snapshot(inv, reason)
 	result.Error=reason
 	return result
 end
+local arsenal
+if QA then
+	local id,storage,box=require(script.Parent.ArsenalSupply)(drops,function(player,part,key,container,refill)
+		local inv=inventories[player]
+		if not canUseWorld(inv,part) then return false end
+		inv.inspect=key
+		if refill then refill() changed(inv,container,container) else inv.revision+=1 end
+		opened:FireClient(player,snapshot(inv))
+		return true
+	end)
+	arsenal=storage
+	worldBags[id]=box
+end
 local function setup(player)
 	if inventories[player] then return end
 	local inv = {player=player,container=assert(Containers.Create("Personal",player.UserId)),equipped={},hotbar={},revision=0,last=0,busy=false}
@@ -637,8 +653,19 @@ remote.OnServerInvoke = function(player, action, request)
 	local id=request.Id
 	local item=Items.Get(id)
 	if not item then return snapshot(inv,"Missing item") end
+	-- Never exchange a player's property into a test supply slot.
+	if arsenal then
+		if request.Container==arsenal or (action=="Merge" and type(request.Target)=="string" and Containers.GetLocation(request.Target)==arsenal) then
+			return snapshot(inv,"Supply crate is withdrawal only")
+		end
+		if source==arsenal and action~="Move" and action~="QuickTransfer" and action~="StoreInSling" and action~="StoreInHolster" and action~="StoreInBag" then
+			return snapshot(inv,"Take supplies before using them")
+		end
+		if source==arsenal and action=="Move" and not request.Container then return snapshot(inv,"Select personal storage") end
+	end
 	local affectedDest
 	local function storeSidearm(dest)
+		if source==arsenal and next(Containers.GetPositions(dest)) then return false end
 		local ok,old=Containers.StoreSidearm(source,dest,id)
 		if not ok then return false end
 		if inv.ready==id or (old and inv.ready==old) then
@@ -703,7 +730,7 @@ remote.OnServerInvoke = function(player, action, request)
 		local bag,inspect=bagContainer(inv),inspected(inv)
 		local destinations={}
 		if source==inv.container then
-			if inspect then table.insert(destinations,inspect) end
+			if inspect and inspect~=arsenal then table.insert(destinations,inspect) end
 			if bag and bag~=inspect then table.insert(destinations,bag) end
 		else
 			table.insert(destinations,inv.container)
@@ -785,6 +812,13 @@ remote.OnServerInvoke = function(player, action, request)
 		part.Anchored = true
 		part.CanCollide = false
 		part.Position = floor.Position + Vector3.new(0,0.18,0)
+		local weapon=Profiles[item.DefinitionId]
+		if weapon then
+			local display=Instance.new("Model")
+			display.Name="DroppedWeapon"
+			display.Parent=part
+			if require(script.Parent.ArsenalModels)(display,part,item.DefinitionId,CFrame.Angles(0,0,math.pi/2)) then part.Transparency=1 end
+		end
 		if Definitions[item.DefinitionId].ContainerType=="StandardBackpack" then
 			local torso=player.Character:FindFirstChild("UpperTorso")
 			local size=torso and torso.Size or Vector3.new(2,1.6,1)
@@ -793,7 +827,7 @@ remote.OnServerInvoke = function(player, action, request)
 		end
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.ActionText = "Pick up"
-		prompt.KeyboardKeyCode = Enum.KeyCode.Unknown
+		prompt.KeyboardKeyCode = Enum.KeyCode.F13
 		prompt.Style = Enum.ProximityPromptStyle.Custom
 		prompt:SetAttribute("SMItemPrompt", true)
 		prompt.Exclusivity = Enum.ProximityPromptExclusivity.AlwaysShow
@@ -815,7 +849,7 @@ remote.OnServerInvoke = function(player, action, request)
 			inspectPrompt:SetAttribute("SMInspect",true)
 			inspectPrompt.ActionText="Inspect"
 			inspectPrompt.ObjectText=part.Name
-			inspectPrompt.KeyboardKeyCode=Enum.KeyCode.Unknown
+			inspectPrompt.KeyboardKeyCode=Enum.KeyCode.F14
 			inspectPrompt.GamepadKeyCode=Enum.KeyCode.ButtonY
 			inspectPrompt.RequiresLineOfSight=false
 			inspectPrompt.MaxActivationDistance=7
@@ -944,6 +978,33 @@ local function report(p,seq,status,region,dealt,absorbed,broken,finish,lag,origi
 	end
 	result:FireClient(p,outcome)
 end
+-- Resolve reserves again at completion. A transferred stack can never be consumed remotely.
+local function reserve(inv,profile,needed,commit)
+	local loaded=0
+	for _,kind in {profile.Ammo,profile.Magazine} do
+		for _,storage in {inv.container,bagContainer(inv)} do
+			local layout=Containers.GetPositions(storage)
+			for id in layout do
+				local item=Items.Get(id)
+				if not item or item.DefinitionId~=kind then continue end
+				if not commit then return true end
+				local mag=kind==profile.Magazine
+				local available=mag and (item.Rounds or profile.Capacity) or item.Quantity
+				local take=math.min(needed-loaded,available)
+				if take==available then
+					layout[id]=nil
+					assert(Containers.Replace(storage,layout))
+					Items.Destroy(id)
+				elseif mag then Items.SetRounds(id,available-take)
+				else assert(Items.Consume(id,take)) end
+				loaded+=take
+				if loaded==needed then return loaded end
+			end
+		end
+	end
+	return commit and loaded or false
+end
+local rng=Random.new()
 fireRemote.OnServerEvent:Connect(function(player,id,target,seq,stamp)
 	local inv=inventories[player]
 	if not inv then return end
@@ -962,14 +1023,16 @@ fireRemote.OnServerEvent:Connect(function(player,id,target,seq,stamp)
 	local char=player.Character
 	local h=char and char:FindFirstChildOfClass("Humanoid")
 	local root=char and char:FindFirstChild("HumanoidRootPart")
-	if not profile or d.HoldType~="Pistol" or not root or not h or not Held.CanDraw(char) then return reject("Unavailable") end
+	if not profile or (d.HoldType~="Pistol" and d.HoldType~="Rifle") or not root or not h or not Held.CanDraw(char) then return reject("Unavailable") end
 	local model=char:FindFirstChild("SMHeldItem")
 	local muzzle=model and model:FindFirstChild("Muzzle",true)
 	if not muzzle or not muzzle:IsA("Attachment") or model:GetAttribute("WeaponProfile")~=d.WeaponProfile then return reject("Model") end
+	if now<(inv.readyAt or 0) then return reject("Drawing") end
 	local rounds=Items.Get(id).Rounds or profile.Capacity
 	if inv.reload then return reject("Reloading") end
 	if target=="Reload" then
 		if rounds>=profile.Capacity or inv.stance=="Sprint" then return reject("Cannot reload") end
+		if not reserve(inv,profile,profile.Capacity-rounds,false) then return reject("No compatible ammo") end
 		local token={id=id}
 		inv.reload=token
 		player:SetAttribute("SMReloadEnd",workspace:GetServerTimeNow()+profile.ReloadTime)
@@ -977,8 +1040,11 @@ fireRemote.OnServerEvent:Connect(function(player,id,target,seq,stamp)
 			if inventories[player]~=inv or inv.reload~=token then return end
 			cancelReload(inv)
 			if player.Character==char and inv.held==id and not inv.transfer and carriedHoldable(inv,id) and Held.CanDraw(char) and inv.stance~="Sprint" then
-				Items.SetRounds(id,profile.Capacity)
-				player:SetAttribute("SMRounds",profile.Capacity)
+				if inv.busy then return end
+				local count=rounds+reserve(inv,profile,profile.Capacity-rounds,true)
+				Items.SetRounds(id,count)
+				player:SetAttribute("SMRounds",count)
+				inv.revision+=1
 			end
 		end)
 		return report(player,seq,"Reload")
@@ -994,6 +1060,10 @@ fireRemote.OnServerEvent:Connect(function(player,id,target,seq,stamp)
 	-- Keep debt on the server deadline so tolerance cannot stack over a burst.
 	local slack=inv.lastShotStamp and stamp-inv.lastShotStamp>=profile.FireInterval-.012 and .065 or .012
 	if now+slack<(inv.nextFireAt or 0) then return reject("Cadence") end
+	local angle=rng:NextNumber(0,math.pi*2)
+	local radius=math.tan(math.rad(profile.Spread))*delta.Magnitude*math.sqrt(rng:NextNumber())
+	local basis=CFrame.lookAt(root.Position,target)
+	target+=radius*(basis.RightVector*math.cos(angle)+basis.UpVector*math.sin(angle))
 	local origin,endpoint,hit,rewind,torso=History.cast(player,target,stamp,muzzle,profile.Range)
 	if not origin then return reject("Origin") end
 	inv.lastShotStamp=stamp

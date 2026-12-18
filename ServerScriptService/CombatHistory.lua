@@ -6,7 +6,7 @@ local G=require(RS.CombatGeometry)
 local sampler=require(RS.MotionSampler)
 local data=require(RS.MotionData)
 local rules=require(RS.MotionRules)
-local core=require(RS.HandlingProfiles).Pistol.Core
+local handling=require(RS.HandlingProfiles)
 local clips,records={},{}
 local H={}
 local function sample(out,key,t,loop)
@@ -61,8 +61,9 @@ local function capture(p,now)
 			pose[2]=G.crouchWaist(base)
 			pose[3]=CFrame.Angles(math.rad(17),0,0)
 		end
-		if p:GetAttribute("SMHeldKind")=="Pistol" and not p:GetAttribute("SMWeaponTransition") then
-			sample(pose,(prone and "Prone" or "")..core..(aim and "Aim" or "LowReady")..(crouch and not prone and "Crouch" or ""),now,true)
+		local family=handling[p:GetAttribute("SMHeldKind")]
+		if family and not p:GetAttribute("SMWeaponTransition") then
+			sample(pose,(prone and "Prone" or "")..family.Core..(aim and "Aim" or "LowReady")..(crouch and not prone and "Crouch" or ""),now,true)
 		end
 	end
 	local f=not rag and G.frames(root.CFrame,rec.joints,pose) or {}

@@ -24,6 +24,7 @@ function View.release()
 	table.clear(active)
 end
 local angles={pistol_9mm={0,-87,99},revolver_heavy={0,-87,99},test_rifle={0,-87,9},flashlight={0,-83,70},backpack={-14,32,0},armor_carrier={-9,22,0},pistol_holster={-12,-38,0},weapon_sling={0,30,0}}
+for key in require(rs.WeaponDefinitions) do angles[key]={0,-87,90} end
 function View.item(parent,id,rotated,w,h)
 	local source=rs:FindFirstChild("SMItemViews")
 	local template=source and source:FindFirstChild(id)

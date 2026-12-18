@@ -1,3 +1,4 @@
+local mountWeapon=require(script.Parent.ArsenalModels)
 local RS=game:GetService("ReplicatedStorage")
 local Items=require(script.Parent:WaitForChild("ItemService"))
 local Service={}
@@ -95,6 +96,10 @@ function Service.SetSidearm(character,definitionId)
 	model:SetAttribute("DefinitionId",definitionId)
 	local w,h=anchor.Size.X,anchor.Size.Y
 	local offset=CFrame.new(w*.57,-h*.36,-.06)
+	if mountWeapon(model,anchor,definitionId,offset*CFrame.new(0,.31,.21)*CFrame.Angles(-math.pi/2,0,0)) then
+		model.Parent=character
+		return
+	end
 	if definitionId=="revolver_heavy" then
 		piece(model,anchor,"Grip",Vector3.new(.29,.40,.32),offset*CFrame.new(0,.40,.10),Color3.fromRGB(69,46,33))
 		piece(model,anchor,"Cylinder",Vector3.new(.36,.34,.36),offset*CFrame.new(0,.15,-.09),Color3.fromRGB(87,91,96))
@@ -121,6 +126,10 @@ function Service.SetPrimary(character,definitionId)
 	model:SetAttribute("DefinitionId",definitionId)
 	model:SetAttribute("Backpack",backpack)
 	local offset=CFrame.new(0,0,anchor.Size.Z/2+(backpack and 1.05 or .34))*CFrame.Angles(0,0,math.rad(-32))
+	if mountWeapon(model,anchor,definitionId,offset*CFrame.new(0,.43,0)*CFrame.Angles(-math.pi/2,0,0)) then
+		model.Parent=character
+		return
+	end
 	piece(model,anchor,"Receiver",Vector3.new(.32,1.45,.28),offset,dark)
 	piece(model,anchor,"Stock",Vector3.new(.28,.65,.25),offset*CFrame.new(0,.98,0),dark)
 	piece(model,anchor,"Front",Vector3.new(.19,.68,.19),offset*CFrame.new(0,-1.05,0),Color3.fromRGB(72,77,79))

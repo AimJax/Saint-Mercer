@@ -97,8 +97,9 @@ local function update()
 	local touch=Input.IsTouch()
 	local long=began and alt and os.clock()-began>=B.AlternateHold
 	key.Text=touch and "Tap" or B.label(B.Interact)
-	title.Text=long and "Release to pick up" or alt and "Open "..best.ObjectText or best.ActionText
-	hint.Text=alt and (long and best.ObjectText or (touch and "Hold to pick up" or "Hold "..key.Text.." to pick up")) or (best.ObjectText~="" and best.ObjectText or "Interact")
+	local arsenal=alt and alt.ActionText=="Restock Arsenal"
+	title.Text=arsenal and (long and "Release to restock" or best.ObjectText) or long and "Release to pick up" or alt and "Open "..best.ObjectText or best.ActionText
+	hint.Text=arsenal and (touch and "Tap to open / Hold to Restock Arsenal" or "Open / Hold E to Restock Arsenal") or alt and (long and best.ObjectText or (touch and "Hold to pick up" or "Hold "..key.Text.." to pick up")) or (best.ObjectText~="" and best.ObjectText or "Interact")
 	if began and alt then
 		meter.Visible=true
 		meter.Size=UDim2.new(0,268*math.min(1,(os.clock()-began)/B.AlternateHold),0,3)

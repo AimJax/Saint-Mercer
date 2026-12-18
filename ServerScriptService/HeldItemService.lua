@@ -1,3 +1,4 @@
+local mountWeapon=require(script.Parent.ArsenalModels)
 local Service={}
 local function clear(character)
 	if not character then return end
@@ -20,6 +21,11 @@ function Service.Attach(character,kind,profile)
 	model.Name="SMHeldItem"
 	model:SetAttribute("WeaponProfile",profile or "")
 	-- Place the actual grip center at the palm, with the barrel along the hand’s distal axis.
+	if profile and mountWeapon(model,hand,profile) then
+		clear(character)
+		model.Parent=character
+		return true
+	end
 	local mount=CFrame.identity
 	if kind=="Pistol" then
 		local attachment=hand:FindFirstChild("RightGripAttachment")
@@ -70,6 +76,10 @@ function Service.Attach(character,kind,profile)
 		piece("Receiver",Vector3.new(.30,.32,1.45),CFrame.new(0,.25,-.35),dark,Enum.Material.Metal)
 		piece("Stock",Vector3.new(.27,.27,.68),CFrame.new(0,.25,.68),dark)
 		piece("Front",Vector3.new(.20,.20,.66),CFrame.new(0,.25,-1.38),dark,Enum.Material.Metal)
+	local muzzle=Instance.new("Attachment")
+		muzzle.Name="Muzzle"
+		muzzle.Position=Vector3.new(0,0,-.33)
+		muzzle.Parent=model.Front
 	elseif kind=="ArmorPlate" then
 		model.PrimaryPart=piece("Plate",Vector3.new(.85,1.05,.13),CFrame.new(0,-.3,-.13),Color3.fromRGB(65,71,66))
 	elseif kind=="Flashlight" then
